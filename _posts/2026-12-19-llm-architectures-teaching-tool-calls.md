@@ -15,8 +15,6 @@ pin: false
 published: false
 ---
 
-{% include hl-legend.html %}
-
 > **Provisional draft, for review on 2026-11-21.** Every number below comes from **Qwen2.5-0.5B-Instruct on my Mac** (fp32 and greedy decoding, both printed in each capture's Setup), and that model is only the comparison row. The post's own model, 1.5B or 3B, will be picked by the rule in [Setup](#setup), and every result after training comes from GPU runs that haven't been made yet. §3 includes BFCL, a public benchmark, scored the same way on the same model on its eval items (every item except the slice held back for Milestone 0), and [§5](#what-sft-changed) and [§6](#ready-for-rl) are outlines: they say what will be measured, with no numbers and no predicted results.
 {: .prompt-warning }
 
