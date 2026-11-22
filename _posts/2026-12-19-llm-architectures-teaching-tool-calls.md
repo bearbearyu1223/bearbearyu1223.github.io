@@ -462,7 +462,7 @@ On a task where no tool fits, there are two: **declined** (no tag, which is righ
 
 #### Our tasks
 
-The next three blocks come from `cmd_score` in `tinytools/src/tinytools/cli.py`, with the outcome rules in `tinytools/src/tinytools/classify.py`:
+The replies come from `cmd_score` in `tinytools/src/tinytools/cli.py`, and the next three blocks from `cmd_rescore` in the same file, which re-checks those saved replies with the current checkers (the capture's Setup says so), with the outcome rules in `tinytools/src/tinytools/classify.py`:
 
 <!-- RECEIPT: r3b-calls -->
 ```text
@@ -512,7 +512,13 @@ The next three blocks come from `cmd_score` in `tinytools/src/tinytools/cli.py`,
   declined.
 ```
 
-The second table under each counts replies that hit the **token cap**: generation stops after 512 new tokens (the limit in the capture's Setup), and a reply still going at that point is cut off. On our tasks that happened once, to a tricky-args reply, which counts as unparseable.
+The second table under each counts replies that hit the **token cap**: generation stops after 512 new tokens, and a reply still going at that point is cut off. On our tasks that happened once, to a tricky-args reply, which counts as unparseable. The capture's Setup gives the limit, and says the blocks above were re-checked from the saved replies:
+
+<!-- RECEIPT: r3b-setup -->
+```text
+  max new tokens                     512
+  checked by                         rescore of the saved replies
+```
 
 This is the 0.5B comparison model, not the post's model. On the 800 tasks that need a call it's right on 424, and its most common mistake is wrong arguments, 174 replies, against 102 wrong function, 98 no call and 2 unparseable. It never makes the wrong number of calls, which makes sense on tasks that each need one call. So the shape is mostly there already, which fits Qwen's note that these models were pre-trained on calling templates, and what goes wrong is mostly choosing and filling. Tricky arguments are where it struggles, 60 of 200 right against 364 of 600 on plain ones; [§1](#what-a-tool-call-is)'s calendar task, with "the 4th of next month" and "three hours", is one of the tricky ones.
 
@@ -520,7 +526,7 @@ On the 200 tasks where no tool fits, it declines 94 times and calls a tool anywa
 
 Exact match is right on 499 of the 1,000 tasks and execution match on 518, and the difference is the 19 replies listed in [§2](#checking-a-call).
 
-The harness is checked the same way, by scoring two fixed answer sheets (also from `cmd_score`): the reference calls themselves, which should get everything right, and a model that never calls, which should get only the no-tool-fits tasks right:
+The harness is checked the same way, by scoring two fixed answer sheets (in the same capture): the reference calls themselves, which should get everything right, and a model that never calls, which should get only the no-tool-fits tasks right:
 
 <!-- RECEIPT: r3b-controls -->
 ```text
@@ -667,6 +673,11 @@ Some rows go on past a call: the tool's result comes back and the assistant answ
   no call, empty tool list              248        0       248
   1 tool, with a call (left out)       2264        -         0
   total                               10782       14      8504
+
+  subtotal                        converted  dropped  each arm
+  --------------------------------------------------------------
+  no call (the three rows above)       1538        9      1529
+  all but the left-out rows            8518       14      8504
   dropped: from both arms, by reason (checked after truncation):
   reason                                rows
   --------------------------------------------
