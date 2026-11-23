@@ -57,7 +57,7 @@ uv run tinytools score --model Qwen/Qwen2.5-0.5B-Instruct --split test
 scripts/lambda.sh run milestone0  # Milestone 0, on a rented GPU (below)
 ```
 
-**The model.** The candidates are [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) and [Qwen2.5-3B-Instruct](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct), with [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct), post 8's model, scored as one comparison row. The model carries into posts 10 and 11, and post 11's tasks take several steps, which is why 0.5B isn't a candidate. Before anything is trained, a cheap first run, which I call **Milestone 0**, scores each candidate on a separate development set of tasks that no published number uses, and a fixed rule picks the smaller model that still leaves room: one whose greedy answers aren't already nearly all right, and which gives a mix of right and wrong answers on enough tasks for post 10's reward to work with. The rule and its verdict are printed in the capture. It runs on one rented A100 GPU (40 GB, from Lambda), as the commands in `tinytools/experiments/milestone0.toml`, with a hard limit of 4 hours and a $10 cap; the runner terminates the machine through Lambda's API when the run ends, however it ends. [PENDING: Milestone 0's receipt.] One licensing note: 0.5B and 1.5B are Apache-2.0, while 3B is under the Qwen Research licence, "FOR NON-COMMERCIAL PURPOSES ONLY", and anything derived from it has to carry that notice ([3B model card](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct)).
+**The model.** The post's model is [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct), trained with LoRA at rank 16 ([post 6](/posts/llm-architectures-lora/)). The candidates were it and [Qwen2.5-3B-Instruct](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct), with [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct), post 8's model, scored as one comparison row. The model carries into posts 10 and 11, and post 11's tasks take several steps, which is why 0.5B wasn't a candidate. Before anything was trained, a cheap first run, which I call **Milestone 0**, scored each candidate on a separate development set of tasks that no published number uses, and a fixed rule was to pick the smaller model that still leaves room: one whose greedy answers aren't already nearly all right, and which gives a mix of right and wrong answers on enough tasks for post 10's reward to work with. It runs on one rented A100 GPU (40 GB, from Lambda), as the commands in `tinytools/experiments/milestone0.toml`, with a hard limit of 4 hours and a $10 cap; the runner terminates the machine through Lambda's API when the run ends, however it ends. No model met the whole rule, so the choice came back to me; [§3](#choosing-the-model) has the rule, the verdict and what picking 1.5B gives up. One licensing note: 0.5B and 1.5B are Apache-2.0, while 3B is under the Qwen Research licence, "FOR NON-COMMERCIAL PURPOSES ONLY", and anything derived from it has to carry that notice ([3B model card](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct)).
 
 **Decoding.** Greedy decoding and sampling at temperature $$T$$ mean what they meant in [post 8 §2](/posts/llm-architectures-learning-from-rewards/#a-checkable-task). This draft's numbers are greedy on the Mac; the published ones will all come from one engine (tinytools' batched generation, `tinytools/src/tinytools/engine.py`) on one A100 GPU, and never mix Mac and GPU numbers in one comparison.
 
@@ -607,7 +607,152 @@ _The untrained 0.5B model on both test sets, before any training. On tasks that 
 
 BFCL's one-call categories go better for it than our tasks do, and most of the misses there are wrong arguments too. What BFCL adds is calls in parallel, which none of our tasks ask for, and there it makes the wrong number of calls 41 and 16 times, a mistake it never makes on our one-call tasks. On irrelevance it calls a tool anyway more often than it declines, the same habit as on our no-tool-fits tasks. BFCL's own verdict gives it 100 rather than 98, because BFCL also passes a reply whose `<tool_call>` doesn't decode.
 
-[PENDING: Milestone 0's rows for the candidates, base and instruct.]
+#### Choosing the model {#choosing-the-model}
+
+Everything above is the 0.5B comparison model. The post's model was picked before any training by Milestone 0 ([Setup](#setup)), on data no published number uses: the 200 tasks of our **dev split** (the development set beside the test set in [§2](#checking-a-call)'s task table) and the 10% slice of each BFCL category held back from the eval items. The run was `scripts/lambda.sh run milestone0`, the commands in `tinytools/experiments/milestone0.toml` at tinytools commit `a926140`, on one A100 40 GB; it took 0.96 hours and cost $1.91. Every block in this subsection comes from `cmd_milestone0` in `tinytools/src/tinytools/cli.py`, which runs `run` in `tinytools/src/tinytools/milestone0.py`, with the rule in the same file (`verdict`).
+
+The rule was fixed before any of these numbers existed. Two of its conditions ask that the model isn't already nearly all right, so that SFT has room to show an effect: (a) on our tasks and (b) on BFCL. One asks for signal for post 10's reward: (c) enough **mixed groups**, tasks where the model's 8 samples at temperature 1 include right and wrong answers, since a group that's all right or all wrong gets no push ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)). And (d) is a floor, so a model that never calls can't qualify by leaving room everywhere:
+
+<!-- RECEIPT: r3c-rule -->
+```text
+  (a) our dev tasks, greedy, right by execution: at most 70%
+  (b) BFCL dev slice, call categories, right: at most 80%
+  (c) dev tasks that need a call, 8 samples at T=1, mixed
+      groups: at least 10%
+  (d) dev tasks that need a call, greedy, right by execution: at
+      least 20%
+  Tasks that need a call: choose+fill and tricky arguments (not
+  'no tool fits', where declining is right).
+  Pick the smaller of 1.5B / 3B instruct meeting all four; else
+  base 1.5B, then base 3B; else stop and bring it to the author.
+```
+
+The fallbacks are **base models**: the same Qwen2.5 models before instruction tuning, the training that teaches a model to answer in a chat format ([post 8's Setup](/posts/llm-architectures-learning-from-rewards/#setup)). Here is every scored model against each condition, and the verdict:
+
+<!-- RECEIPT: r3c-verdict -->
+```text
+  (a) our dev tasks, greedy, right by execution
+  model                role               count   needs      met
+  ----------------------------------------------------------------
+  1.5B instruct   candidate  121 of 200 (60.5%)  <= 70%      met
+  3B instruct     candidate  161 of 200 (80.5%)  <= 70%  not met
+  1.5B base        fallback   40 of 200 (20.0%)  <= 70%      met
+  3B base          fallback   40 of 200 (20.0%)  <= 70%      met
+  0.5B instruct  comparison   93 of 200 (46.5%)  <= 70%      met
+
+  (b) BFCL dev slice, call categories, greedy right
+  model                role              count   needs      met
+  ---------------------------------------------------------------
+  1.5B instruct   candidate  86 of 100 (86.0%)  <= 80%  not met
+  3B instruct     candidate  89 of 100 (89.0%)  <= 80%  not met
+  1.5B base        fallback    0 of 100 (0.0%)  <= 80%      met
+  3B base          fallback    0 of 100 (0.0%)  <= 80%      met
+  0.5B instruct  comparison  64 of 100 (64.0%)  <= 80%      met
+
+  (c) call-needing dev tasks, mixed groups of 8 at T=1
+  model                role              count   needs      met
+  ---------------------------------------------------------------
+  1.5B instruct   candidate  68 of 160 (42.5%)  >= 10%      met
+  3B instruct     candidate  44 of 160 (27.5%)  >= 10%      met
+  1.5B base        fallback    0 of 160 (0.0%)  >= 10%  not met
+  3B base          fallback    0 of 160 (0.0%)  >= 10%  not met
+  0.5B instruct  comparison  87 of 160 (54.4%)  >= 10%      met
+
+  (d) call-needing dev tasks, greedy, right by execution
+  model                role               count   needs      met
+  ----------------------------------------------------------------
+  1.5B instruct   candidate  100 of 160 (62.5%)  >= 20%      met
+  3B instruct     candidate  130 of 160 (81.3%)  >= 20%      met
+  1.5B base        fallback     0 of 160 (0.0%)  >= 20%  not met
+  3B base          fallback     0 of 160 (0.0%)  >= 20%  not met
+  0.5B instruct  comparison   73 of 160 (45.6%)  >= 20%      met
+
+  model                role  (a)  (b)  (c)  (d)  qualifies
+  ----------------------------------------------------------
+  1.5B instruct   candidate  met  not  met  met         no
+  3B instruct     candidate  not  not  met  met         no
+  1.5B base        fallback  met  met  not  not         no
+  3B base          fallback  met  met  not  not         no
+  0.5B instruct  comparison  met  met  met  met        yes
+
+  verdict                            stop
+    stop: no candidate or fallback qualifies; bring it to the author
+```
+
+The verdict is stop. The only model that meets all four conditions is 0.5B instruct, and it had been ruled out before the run as too weak for post 11's tasks of several steps, so it's a comparison row and the rule can't pick it. With no candidate or fallback qualifying, the rule could only hand the choice back to me, and I chose 1.5B instruct.
+
+1.5B instruct misses one condition, (b): it gets 86 of the 100 BFCL dev calls right, against a limit of 80%. That condition was there so BFCL would have room to show what SFT changes, and at 86 of 100 only 100 − 86 = 14 calls are left to fix. On our dev tasks it's right on 121 of 200 (60.5%), and 68 of the 160 tasks that need a call (42.5%) give mixed groups. So choosing it is a trade: I give up some of BFCL's room for room on our tasks and signal for post 10.
+
+3B instruct is out by the rule itself. It fails (a), at 161 of 200 (80.5%) against at most 70%, as well as (b), at 89 of 100.
+
+1.5B instruct was also my prior before the run; Milestone 0 measured what picking it gives up.
+
+The base models never write a call. Neither has a single right call or mixed group on the 160 tasks that need one, and the 40 of 200 each gets right in (a) are the 200 − 160 = 40 no-tool-fits tasks, where writing no call is right. 1.5B base's replies (3B base's table is the same):
+
+<!-- RECEIPT: r3c-base -->
+```text
+1.5B base (fallback): Qwen/Qwen2.5-1.5B
+--------------------------------------------------------------------------
+  Our dev tasks, greedy: replies by outcome
+  kind           n  no call  unparse  wrong fn  wrong n  bad args  right
+  ------------------------------------------------------------------------
+  choose+fill  120      120        0         0        0         0      0
+  tricky args   40       40        0         0        0         0      0
+  total        160      160        0         0        0         0      0
+```
+
+Their replies run on instead, until generation stops at the 512-token cap. 1.5B base hit the cap on 199 of its 200 greedy replies on our dev tasks:
+
+<!-- RECEIPT: r3c-base-cap -->
+```text
+  Wall clock (varies run to run)
+  pass         items  s/item  new tokens/item  hit token cap
+  ------------------------------------------------------------
+  ours greedy    200    0.43              510            199
+  ours x8        200    2.90             3155           1004
+  bfcl greedy    124    0.64              504            121
+```
+
+Greedy decoding should give the same reply every time, and Milestone 0 checks that on the GPU. It ran 1.5B instruct's greedy pass over the 200 dev tasks twice, and all 200 replies came back byte-identical:
+
+<!-- RECEIPT: r3c-twice -->
+```text
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+  tasks                              200 of our dev tasks, greedy
+  replies byte-identical             200 of 200
+  outcomes that changed              0
+  Both passes ran in one process, one after the other; a second
+  process (a rerun of the command) is the stronger test.
+```
+
+Last, how to train it. A **full fine-tune** updates every weight in the model; LoRA freezes them and trains small low-rank adapter matrices beside them ([post 6](/posts/llm-architectures-lora/)), here at rank 16 on every attention and MLP projection. Milestone 0 timed a few training steps of each on rows from the real SFT set ([§4](#sft-and-the-control)):
+
+<!-- RECEIPT: r3c-timing -->
+```text
+  rows                               data/sft/real.jsonl (8504 rows)
+    used                             16, the first with 1024+ tokens
+  batch x sequence length            4 x 1024, no padding
+    scored tokens in those rows      1724
+  Each row is cut to its last 1024 tokens (its assistant turn is
+  at the end); masked tokens as in training (sft.py).
+  steps                              1 warm-up + 3 timed
+  A step: forward, backward, AdamW update; timed after a sync.
+  dtype (weights, grads, optimizer)  bfloat16
+  LoRA                               rank 16, alpha 32, attention + MLP
+  LoRA on q, k, v, o, gate, up and down in every layer.
+  gradient checkpointing             off
+  model                              the instruct model of each size
+
+  size    method  trainable  s/step  peak GB  loss, step 1
+  ----------------------------------------------------------
+  1.5B  LoRA r16      18.5M   0.297     21.9         0.583
+  1.5B      full    1543.7M   0.340     28.8         0.583
+  3B    LoRA r16      29.9M   0.503     31.9         0.623
+  3B        full          -       -        -             -
+  3B full: out of memory
+```
+
+On 1.5B, a LoRA step took 0.297 seconds against 0.340 for the full fine-tune, and peaked at 21.9 GB against 28.8 GB on a 40 GB card, training 18.5M parameters instead of all 1543.7M. The speeds are close, so the rest settles it: LoRA leaves more memory to spare, it's post 6's method, and post 10 gets its frozen reference model for free by switching the adapter off ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)). So the post's model is 1.5B instruct with a rank-16 LoRA adapter.
 
 ---
 
