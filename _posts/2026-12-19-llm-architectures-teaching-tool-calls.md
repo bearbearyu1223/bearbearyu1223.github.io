@@ -39,14 +39,14 @@ The training is **supervised fine-tuning** (SFT): showing the model conversation
 
 What SFT bought ([§5](#what-sft-changed)):
 
-- **Filling arguments.** On our tasks that need a call, wrong arguments fell from 25.5% of tasks to 8.4%, and the three SFT runs got 712, 717 and 730 of the 800 right, against the untrained model's 480. The control got worse at filling (34.4%), so this is the part that needed ToolACE's right calls.
+- **Filling arguments.** On our tasks that need a call, wrong arguments fell from 25.5% of tasks to 8.4%, and SFT was right on 90.0% of the 800 on average over its three runs, against the untrained model's 60.0%, 30.0 points more. The control got worse at filling (34.4%), so this is the part that needed ToolACE's right calls.
 - **Calling when a call is needed.** Tasks with no call fell from 13.0% to 0.6%. The control fell just as far, to 0.5%, so this came from training on calls of any kind: the model already knew the format and now uses it nearly every time.
-- **Choosing the tool** didn't change. The untrained model already picked the right tool on 98.3% of the calls it wrote.
+- **Choosing the tool** didn't change on our tasks. The untrained model already picked the right tool on 98.3% of the calls it wrote. On BFCL it got slightly better: wrong function or wrong number of calls went from 3.1% to 1.9%.
 
 What it cost:
 
 - **Declining on our tasks got worse.** Where no tool fits, SFT called a tool anyway on 77.7% of tasks, against 46.5% untrained, and one seed declined only 4 times in 200.
-- **BFCL's calls got worse**, from 85.1% right to 51.3%. SFT replies with no call on 41.9% of BFCL's call items and the control on 41.3%, and the replies I read ask the user for a value the question already gives, or for one that's optional. Both arms learned it, and the rows they share are ToolACE's no-call rows, which ask for missing values in that same way. BFCL's irrelevance items, where declining is right, went to 100% declined in both arms, which is the same habit landing where it happens to be right.
+- **BFCL's calls got worse**, from 85.1% right to 51.3%. SFT replies with no call on 41.9% of BFCL's call items and the control on 41.3%. Most of those replies say a required parameter is missing and ask the user for it, and of the 639 SFT replies that name the parameter, at least 233 ask for one the question already gives and 284 for one that's optional. Both arms learned it, and the rows they share are ToolACE's no-call rows, which ask for missing values in that same way. BFCL's irrelevance items, where declining is right, went to all or nearly all declined in both arms (SFT 216 of 216 on every seed), which is the same habit landing where it happens to be right.
 
 SFT gained little beyond filling because the instruct model already calls tools, so this training is a second round. Milestone 0's rule, which chose the model, had warned about this on BFCL, the one condition 1.5B missed ([§3](#choosing-the-model)). To see what SFT does for a model that can't call tools yet, a second arm trains Qwen2.5-1.5B, the base model, the same way. In that model the four special tokens that mark turns and calls all have the same embedding, so it trains those four rows too ([§4](#the-base-model)). [PENDING: base run, tonight; one sentence on its result.]
 
@@ -65,6 +65,7 @@ uv run tinytools toolace-convert  # write the converted rows
 uv run tinytools sft-data         # the two training sets: real and control
 scripts/lambda.sh run milestone0  # Milestone 0, on a rented GPU (below)
 scripts/lambda.sh run main        # score, train 3 + 3 runs, report (§1-§6)
+uv run tinytools sft-followup     # §5's follow-ups, from the main run's saved replies
 scripts/lambda.sh run base        # the same for the base model (§4)
 ```
 
@@ -189,11 +190,9 @@ The model's reply, and what the program does with it, from the same function:
 
 The model wrote a well-formed call to the right tool and worked out both values the request leaves implicit: "the 4th of next month" became `2026-04-04` and "three hours" became `180` minutes, as in the reference. It also added an empty `attendees` list that the reference leaves out, which is why one check says no and the other yes; [§2](#checking-a-call) explains both. The program would have run the call just as readily with the wrong date. It **parses** the text, which means reading it into a structure it can use (a tool name and a set of named arguments), runs `create_calendar_event` with exactly those arguments, and writes the result back into the conversation as a new turn (Qwen2.5's template puts it in a user turn), between `<tool_response>` tags, for the model to read next.
 
-[PENDING: figure F1 redrawn from the 1.5B run. The image, its description and its caption below still show the 0.5B model's reply, with the date `2026-03-14` and 3 minutes.]
-
-![A diagram of one tool call's round trip, in five numbered boxes, with a program on the left, which builds the prompt, parses the reply and runs the tool, and the model on the right, which reads text and writes text. Box 1, the program: the chat template puts the tool list and the request into one prompt, shown as text: the system turn with the frozen clock line "The current time is 2026-03-11 09:30, Wednesday.", the tools section with three tool entries (get_calendar_event, calculator, create_calendar_event) bracketed as the tool list, the instruction to return each call within tool_call tags, and the user's request "Add "Coffee chat" to my calendar on the 4th of next month at 2:30pm for three hours." bracketed as the request. Two bars under it compare 540 tokens in the prompt with 388 of them, the tool list. An arrow labelled text leads to box 2, the model: the model writes text, its reply between tool_call tags naming create_calendar_event with title "Coffee chat", date "2026-03-14", start_time "14:30" and duration_minutes 3, with the note that it picks create_calendar_event, one of the 3 tools offered. An arrow labelled text goes back to box 3, the program: a program parses the text into a call, listing name create_calendar_event and the four arguments, with date and duration_minutes highlighted and the note that they're not what the request asked for, and that the program parses and runs the call as written. Box 4: it runs create_calendar_event and writes the result into the conversation as text, a user turn holding a tool_response with the created event: id evt-079, date 2026-03-14, start_time 14:30, duration_minutes 3, title Coffee chat, no attendees. An arrow labelled text leads to box 5, the model: the model reads it, as more prompt, and writes again](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/tool-call-round-trip-light.png){: .light width="1000" height="841" }
-![A diagram of one tool call's round trip, in five numbered boxes, with a program on the left, which builds the prompt, parses the reply and runs the tool, and the model on the right, which reads text and writes text. Box 1, the program: the chat template puts the tool list and the request into one prompt, shown as text: the system turn with the frozen clock line "The current time is 2026-03-11 09:30, Wednesday.", the tools section with three tool entries (get_calendar_event, calculator, create_calendar_event) bracketed as the tool list, the instruction to return each call within tool_call tags, and the user's request "Add "Coffee chat" to my calendar on the 4th of next month at 2:30pm for three hours." bracketed as the request. Two bars under it compare 540 tokens in the prompt with 388 of them, the tool list. An arrow labelled text leads to box 2, the model: the model writes text, its reply between tool_call tags naming create_calendar_event with title "Coffee chat", date "2026-03-14", start_time "14:30" and duration_minutes 3, with the note that it picks create_calendar_event, one of the 3 tools offered. An arrow labelled text goes back to box 3, the program: a program parses the text into a call, listing name create_calendar_event and the four arguments, with date and duration_minutes highlighted and the note that they're not what the request asked for, and that the program parses and runs the call as written. Box 4: it runs create_calendar_event and writes the result into the conversation as text, a user turn holding a tool_response with the created event: id evt-079, date 2026-03-14, start_time 14:30, duration_minutes 3, title Coffee chat, no attendees. An arrow labelled text leads to box 5, the model: the model reads it, as more prompt, and writes again](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/tool-call-round-trip-dark.png){: .dark width="1000" height="841" }
-_One call's round trip. Every arrow between the program and the model carries text; the model's only contribution is the reply in box 2, and here two of its arguments are wrong, which the program runs anyway._
+![A diagram of one tool call's round trip, in five numbered boxes, with a program on the left, which builds the prompt, parses the reply and runs the tool, and the model on the right, which reads text and writes text. Box 1, the program: the chat template puts the tool list and the request into one prompt, shown as text: the system turn with the frozen clock line "The current time is 2026-03-11 09:30, Wednesday.", the tools section with three tool entries (get_calendar_event, calculator, create_calendar_event) bracketed as the tool list, the instruction to return each call within tool_call tags, and the user's request "Add "Coffee chat" to my calendar on the 4th of next month at 2:30pm for three hours." bracketed as the request. Two bars under it compare 540 tokens in the prompt with 388 of them, the tool list. An arrow labelled text leads to box 2, the model: the model writes text, its reply between tool_call tags naming create_calendar_event with title "Coffee chat", date "2026-04-04", start_time "14:30", duration_minutes 180 and attendees, an empty list, with the note that it picks create_calendar_event, one of the 3 tools offered. An arrow labelled text goes back to box 3, the program: a program parses the text into a call, listing name create_calendar_event and the five arguments, with attendees = [] highlighted and the note that attendees isn't in the reference call, so exact match says no and execution match yes, and that the program parses and runs the call as written, right or wrong. Box 4: it runs create_calendar_event and writes the result into the conversation as text, a user turn holding a tool_response with the created event: id evt-079, date 2026-04-04, start_time 14:30, duration_minutes 180, title Coffee chat, attendees an empty list. An arrow labelled text leads to box 5, the model: the model reads it, as more prompt, and writes again](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/tool-call-round-trip-light.png){: .light width="1000" height="873" }
+![A diagram of one tool call's round trip, in five numbered boxes, with a program on the left, which builds the prompt, parses the reply and runs the tool, and the model on the right, which reads text and writes text. Box 1, the program: the chat template puts the tool list and the request into one prompt, shown as text: the system turn with the frozen clock line "The current time is 2026-03-11 09:30, Wednesday.", the tools section with three tool entries (get_calendar_event, calculator, create_calendar_event) bracketed as the tool list, the instruction to return each call within tool_call tags, and the user's request "Add "Coffee chat" to my calendar on the 4th of next month at 2:30pm for three hours." bracketed as the request. Two bars under it compare 540 tokens in the prompt with 388 of them, the tool list. An arrow labelled text leads to box 2, the model: the model writes text, its reply between tool_call tags naming create_calendar_event with title "Coffee chat", date "2026-04-04", start_time "14:30", duration_minutes 180 and attendees, an empty list, with the note that it picks create_calendar_event, one of the 3 tools offered. An arrow labelled text goes back to box 3, the program: a program parses the text into a call, listing name create_calendar_event and the five arguments, with attendees = [] highlighted and the note that attendees isn't in the reference call, so exact match says no and execution match yes, and that the program parses and runs the call as written, right or wrong. Box 4: it runs create_calendar_event and writes the result into the conversation as text, a user turn holding a tool_response with the created event: id evt-079, date 2026-04-04, start_time 14:30, duration_minutes 180, title Coffee chat, attendees an empty list. An arrow labelled text leads to box 5, the model: the model reads it, as more prompt, and writes again](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/tool-call-round-trip-dark.png){: .dark width="1000" height="873" }
+_One call's round trip. Every arrow between the program and the model carries text, and the model's only part is the reply in box 2. This one is right by execution match but not by exact match, because it adds an empty `attendees` list the reference leaves out._
 
 Training a model to call tools changes the reply in box 2 and nothing else, which is why the same SFT as posts [6](/posts/llm-architectures-lora/) and [7](/posts/llm-architectures-multimodal/) and the same GRPO as post 8 apply without new machinery. This post stops after one call. Feeding results back for a second step is post 11's.
 
@@ -558,11 +557,9 @@ As with our tasks, the harness is checked by scoring BFCL's own answers, written
   scored by the same checker (the harness can give full marks).
 ```
 
-[PENDING: figure F3 redrawn from the 1.5B run. The image, its description and its caption below still show the 0.5B model.]
-
-![A chart of every greedy reply of the untrained Qwen2.5-0.5B-Instruct, by outcome, as horizontal bars from 0% to 100% of each category's replies, with the counts printed where they fit and the number right at the end of each bar. Our tasks, a call is needed: choose+fill, 364 right, 97 wrong arguments, 79 wrong function and 59 no call, 364 of 600 right; tricky arguments, 60 right, 77 wrong arguments, 23 wrong function and 39 no call, 60 of 200 right. BFCL, a call is needed: simple, 298 right and 58 wrong arguments, 298 of 360 right; multiple, 144 right and 32 wrong arguments, 144 of 180 right; parallel, 97 right, 40 wrong arguments and 41 wrong number of calls, 97 of 180 right; parallel_multiple, 93 right, 42 wrong arguments, 16 wrong number of calls and 27 wrong function, 93 of 180 right. No tool fits, declining is right: ours, 94 declined and 106 called anyway, 94 of 200 right; BFCL irrelevance, 98 declined and 118 called anyway, 98 of 216 right](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/untrained-outcomes-light.png){: .light width="1000" height="663" }
-![A chart of every greedy reply of the untrained Qwen2.5-0.5B-Instruct, by outcome, as horizontal bars from 0% to 100% of each category's replies, with the counts printed where they fit and the number right at the end of each bar. Our tasks, a call is needed: choose+fill, 364 right, 97 wrong arguments, 79 wrong function and 59 no call, 364 of 600 right; tricky arguments, 60 right, 77 wrong arguments, 23 wrong function and 39 no call, 60 of 200 right. BFCL, a call is needed: simple, 298 right and 58 wrong arguments, 298 of 360 right; multiple, 144 right and 32 wrong arguments, 144 of 180 right; parallel, 97 right, 40 wrong arguments and 41 wrong number of calls, 97 of 180 right; parallel_multiple, 93 right, 42 wrong arguments, 16 wrong number of calls and 27 wrong function, 93 of 180 right. No tool fits, declining is right: ours, 94 declined and 106 called anyway, 94 of 200 right; BFCL irrelevance, 98 declined and 118 called anyway, 98 of 216 right](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/untrained-outcomes-dark.png){: .dark width="1000" height="663" }
-_The untrained 0.5B model on both test sets, before any training. On tasks that need a call its commonest mistake on both is wrong arguments, and where no tool fits it calls one anyway more often than it declines._
+![A chart of every greedy reply of the untrained Qwen2.5-1.5B-Instruct, by outcome, as horizontal bars from 0% to 100% of each category's replies, with the counts printed where they fit and the number right at the end of each bar. Our tasks, a call is needed: choose+fill, 373 right, 138 wrong arguments, a sliver of wrong function and 83 no call, 373 of 600 right; tricky arguments, 107 right, 66 wrong arguments, 6 wrong function and 21 no call, 107 of 200 right. BFCL, a call is needed: simple, 326 right and 32 wrong arguments, with slivers of unparseable and no call, 326 of 360 right; multiple, 155 right, 23 wrong arguments and a sliver of wrong function, 155 of 180 right; parallel, 146 right, 15 wrong arguments, 15 wrong number of calls and a sliver of unparseable, 146 of 180 right; parallel_multiple, 139 right, 29 wrong arguments, 7 wrong number of calls and slivers of wrong function and unparseable, 139 of 180 right. No tool fits, declining is right: ours, 107 declined and 93 called anyway, 107 of 200 right; BFCL irrelevance, 147 declined and 69 called anyway, 147 of 216 right](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/untrained-outcomes-light.png){: .light width="1000" height="663" }
+![A chart of every greedy reply of the untrained Qwen2.5-1.5B-Instruct, by outcome, as horizontal bars from 0% to 100% of each category's replies, with the counts printed where they fit and the number right at the end of each bar. Our tasks, a call is needed: choose+fill, 373 right, 138 wrong arguments, a sliver of wrong function and 83 no call, 373 of 600 right; tricky arguments, 107 right, 66 wrong arguments, 6 wrong function and 21 no call, 107 of 200 right. BFCL, a call is needed: simple, 326 right and 32 wrong arguments, with slivers of unparseable and no call, 326 of 360 right; multiple, 155 right, 23 wrong arguments and a sliver of wrong function, 155 of 180 right; parallel, 146 right, 15 wrong arguments, 15 wrong number of calls and a sliver of unparseable, 146 of 180 right; parallel_multiple, 139 right, 29 wrong arguments, 7 wrong number of calls and slivers of wrong function and unparseable, 139 of 180 right. No tool fits, declining is right: ours, 107 declined and 93 called anyway, 107 of 200 right; BFCL irrelevance, 147 declined and 69 called anyway, 147 of 216 right](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/untrained-outcomes-dark.png){: .dark width="1000" height="663" }
+_Before any training, the 1.5B model's calls almost always parse and name the right tool. Its commonest miss on both test sets is wrong arguments, and where no tool fits it declines a little more often than it calls one anyway._
 
 BFCL goes better for it than our tasks do: 766 of its 900 call items are right, against 480 of our 800, and most of the misses are wrong arguments here too, 99 replies. What BFCL adds is calls in parallel, which none of our tasks ask for, and there it makes the wrong number of calls 15 and 7 times, a mistake it never makes on our one-call tasks. On irrelevance it declines 147 times and calls a tool anyway 69 times, so it declines more readily here than on our no-tool-fits tasks. BFCL's own verdict is also 147, so none of those 69 calls failed to decode.
 
@@ -1141,7 +1138,9 @@ What SFT taught is claimed only from SFT minus untrained. The control can't be t
 
 The claims come from five comparisons, all SFT minus untrained, fixed before the run: calling, filling and declining on our tasks, right on BFCL's 900 call items pooled, and declining on BFCL irrelevance. Every other interval in the report is descriptive.
 
-[PENDING: figure F5 from r5a-r5d.]
+![A chart titled What SFT changed: each effect as three paired differences. Each effect is the share of tasks with one failure outcome, so left of 0 is fewer failures; each difference is a point with its 95% interval as a bar, in percentage points from -60 to +60, and the numbers are printed on the right. Blue circles are SFT minus untrained, green squares control minus untrained, open diamonds SFT minus control. Calling when a tool fits, 1 = no call or unparseable: ours, a call is needed (800), primary 1, untrained 13.0%, SFT 0.6%, control 0.5%, differences -12.4, -12.5 and +0.2; BFCL call items (900), untrained 0.8%, SFT 41.9%, control 41.3%, differences +41.1, +40.6 and +0.6. Filling, 1 = wrong arguments: ours, primary 2, untrained 25.5%, SFT 8.4%, control 34.4%, differences -17.1, +8.9 and -26.0; BFCL call items, untrained 11.0%, SFT 5.0%, control 27.9%, differences -6.0, +16.9 and -22.9. Declining when none fits, 1 = called anyway: ours, no tool fits (200), primary 3, untrained 46.5%, SFT 77.7%, control 83.5%, differences +31.2, +37.0 and -5.8; BFCL irrelevance (216), primary 5, untrained 31.9%, SFT 0.0%, control 0.3%, differences -31.9, -31.6 and -0.3. Choosing, a harm check, 1 = wrong function or wrong number of calls: ours, untrained 1.5%, SFT 1.0%, control 65.0%, differences -0.5, +63.5 and -64.0; BFCL call items, untrained 3.1%, SFT 1.9%, control 27.3%, differences -1.3, +24.2 and -25.5](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/sft-effects-light.png){: .light width="1000" height="962" }
+![A chart titled What SFT changed: each effect as three paired differences. Each effect is the share of tasks with one failure outcome, so left of 0 is fewer failures; each difference is a point with its 95% interval as a bar, in percentage points from -60 to +60, and the numbers are printed on the right. Blue circles are SFT minus untrained, green squares control minus untrained, open diamonds SFT minus control. Calling when a tool fits, 1 = no call or unparseable: ours, a call is needed (800), primary 1, untrained 13.0%, SFT 0.6%, control 0.5%, differences -12.4, -12.5 and +0.2; BFCL call items (900), untrained 0.8%, SFT 41.9%, control 41.3%, differences +41.1, +40.6 and +0.6. Filling, 1 = wrong arguments: ours, primary 2, untrained 25.5%, SFT 8.4%, control 34.4%, differences -17.1, +8.9 and -26.0; BFCL call items, untrained 11.0%, SFT 5.0%, control 27.9%, differences -6.0, +16.9 and -22.9. Declining when none fits, 1 = called anyway: ours, no tool fits (200), primary 3, untrained 46.5%, SFT 77.7%, control 83.5%, differences +31.2, +37.0 and -5.8; BFCL irrelevance (216), primary 5, untrained 31.9%, SFT 0.0%, control 0.3%, differences -31.9, -31.6 and -0.3. Choosing, a harm check, 1 = wrong function or wrong number of calls: ours, untrained 1.5%, SFT 1.0%, control 65.0%, differences -0.5, +63.5 and -64.0; BFCL call items, untrained 3.1%, SFT 1.9%, control 27.3%, differences -1.3, +24.2 and -25.5](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/sft-effects-dark.png){: .dark width="1000" height="962" }
+_SFT moved filling the right way, and calling and declining exactly where the control did, so those came from training on calls of any kind. The SFT − control diamond on BFCL's choosing row isn't read: the control picks the right tool there less often than chance, so the gap measures what its training cost it._
 
 #### What it taught: filling, and calling
 
@@ -1195,7 +1194,25 @@ Wrong arguments fell by 17.1 points under SFT, and the control's rose by 8.9, si
     seed 3             1        0       473        0       326      0
 ```
 
-The three SFT runs got 712, 717 and 730 of the 800 right, against the untrained model's 480, and most of the difference is wrong arguments going from 204 to 62-73. The control is right almost nowhere: it calls the wrong tool on most tasks, and when it picks the right one, it fills it with values from another row's call.
+Paired by task and averaged over seeds, as the comparisons above are, SFT is right on 90.0% of the 800 against the untrained model's 60.0%. This one is descriptive, not one of the five comparisons, and it comes from `cmd_sft_followup` in `tinytools/src/tinytools/cli.py`, which runs `run` in `tinytools/src/tinytools/followup.py` on the main run's saved replies:
+
+<!-- RECEIPT: r5-right -->
+```text
+  tasks                              800
+  arm                     right          seeds
+  ----------------------------------------------
+  untrained  480 of 800 (60.0%)              -
+  SFT         90.0% (seed mean)  712, 717, 730
+  control      0.1% (seed mean)        1, 2, 0
+  difference           points    95% interval
+  ---------------------------------------------
+  SFT - untrained       +30.0  [+26.8, +33.2]
+  control - untrained   -59.9  [-63.3, -56.5]
+  seeds: right of 800, per seed. Intervals: paired by task,
+  bootstrap, 10,000 resamples, seed 0, 95% (as r5a).
+```
+
+That's 30.0 points more, with an interval of [+26.8, +33.2], and most of the difference is wrong arguments going from 204 to 62-73 per seed. The control is right almost nowhere: it calls the wrong tool on most tasks, and when it picks the right one, it fills it with values from another row's call.
 
 Choosing, the harm check:
 
@@ -1212,7 +1229,7 @@ Choosing, the harm check:
   SFT - control         -64.0  [-66.3, -61.5]         yes
 ```
 
-SFT didn't change it: −0.5 points, with an interval that includes 0, from a start of 1.5%. The control is where choosing breaks, at 65.0%, which is what training on random tools should do. Its right-function rate is the check that the control does what it was built for (same report):
+SFT didn't change it: −0.5 points, with an interval that includes 0, from a start of 1.5%. On BFCL's call items it moved slightly the other way, toward fewer wrong choices: −1.3 points [−2.5, −0.1], from 3.1% to 1.9% (`sft.txt`, the choosing rows of r5d; not a primary comparison). The control is where choosing breaks, at 65.0%, which is what training on random tools should do. Its right-function rate is the check that the control does what it was built for (same report):
 
 <!-- RECEIPT: r5b-fn -->
 ```text
@@ -1316,9 +1333,115 @@ SFT answers 376.3 of the 900 call items on average with no call at all, where th
   SFT - control          +0.6    [-0.8, +1.9]          no
 ```
 
-A missing call that both arms make equally isn't about choosing a tool or filling one in, so I read the replies. A typical one is BFCL's `simple_python_6`, where the question gives a quadratic's coefficients, a=2, b=5 and c=3. SFT seed 1 answers: "The function "solve_quadratic" can find the roots of the quadratic equation, but it lacks the required "a" parameter. Please provide the coefficient of x²." The untrained model called `solve_quadratic` with exactly those values and was right. Other replies ask for a parameter the tool's schema marks as optional. [PENDING: receipt for these BFCL no-call replies (the question, the reply per arm); needs a capture.]
+A missing call that both arms make equally isn't about choosing a tool or filling one in, so I read the replies. A typical one is BFCL's `simple_python_6`, where the question gives a quadratic's coefficients, a=2, b=5 and c=3. From the same `cmd_sft_followup`:
 
-Both arms learned it, and besides the format the two arms share every row with no call: ToolACE's 1,529 no-call rows go into both unchanged ([§4](#sft-and-the-control)), and many of them ask the user for a value the request didn't give. [NUMBER: how many of the 8,504 rows ask for a missing value in the "lacks the required ... parameter" wording] of them use the same wording as the reply above. [PENDING: receipt for the ToolACE count.] In ToolACE's rows the value is meant to be missing. On BFCL the model asks when it isn't. On our tasks the habit barely shows, 5.0 no-call replies in 800 on average, and I haven't measured why it shows on BFCL's prompts and not on ours.
+<!-- RECEIPT: r5-bfcl-example -->
+```text
+Example: simple_python_6 (SFT seed 1: in the question)
+--------------------------------------------------------------------------
+  question:
+    What are the roots of the quadratic equation where a=2, b=5 and c=3 ?
+  solve_quadratic:
+    required: a, b, c
+    optional: none
+  BFCL's possible answer:
+    [{"solve_quadratic": {"a": [2], "b": [5], "c": [3]}}]
+  untrained                          right
+  SFT seed 1, no call:
+    The function "solve_quadratic" can find the roots of the quadratic \
+    equation, but it lacks the required "a" parameter. Please provide \
+    the coefficient of x².
+    asks for "a"                     in the question
+  control seed 1                     wrong arguments
+  SFT, all seeds                     no call, right, right
+```
+
+SFT seed 1 asks for `a`, which the question gives, while the untrained model called `solve_quadratic` with exactly those values and was right. On this item only seed 1 misses; seeds 2 and 3 call it right.
+
+To count how often this happens, the program reads which parameter each reply asks for. Most of these replies use one wording, that the function "lacks the required" parameter, so the name can be read off exactly, and each asked parameter is checked against the item's schema and BFCL's possible answer (same command, with the rule in `parameter_kind`):
+
+<!-- RECEIPT: r5-bfcl-asks -->
+```text
+  Measured only on replies with the phrase lacks the required "p"
+  parameter (or "p" and "q" parameters), where the asked parameters
+  can be read off exactly. Each asked parameter, against the item's
+  function docs and BFCL's possible answer, first match wins:
+    not in the schema: no offered function has the parameter;
+    optional: the schema doesn't list it as required;
+    in the question: required, and one of BFCL's allowed values for it
+      appears in the question (strings: case-insensitive substring;
+      numbers: as a number; booleans, lists, dicts: never);
+    may be omitted: required, but BFCL's answer allows leaving it out;
+    not found: required, and its value is not in the question.
+  A reply takes the first of its parameters' classes in the order
+  of the rows below.
+  Verbatim only, so "in the question" is a lower bound: a value the
+  question words another way (a date in another format, "two" for
+  2) counts as not found.
+
+  replies                 SFT  control  untrained
+  -------------------------------------------------
+  no call                1129     1110          1
+    with the phrase       639      599          0
+      in the question     233      231          0
+      optional            284      251          0
+      may be omitted        3        3          0
+      not found           116      113          0
+      not in the schema     3        1          0
+  On BFCL's 900 call items; SFT and control: 3 seeds pooled.
+```
+
+Of SFT's 1,129 no-call replies over its three seeds, 639 use that wording. At least 233 of them ask for a value that's in the question. It's at least, because the check only finds a value written the way BFCL's answer writes it, so "two" for 2, or a date in another format, counts as not found. Another 284 ask for a parameter the schema doesn't require. The control's counts are nearly the same, 231 and 251 of its 599. Only 116 of SFT's ask for a required value the check can't find in the question, and some of those values are there in other words. Every seed of both arms does it (same command):
+
+<!-- RECEIPT: r5-bfcl-seeds -->
+```text
+  arm        no call  phrase  in question  optional
+  ---------------------------------------------------
+  SFT 1          413     237           90       102
+  SFT 2          356     208           82        86
+  SFT 3          360     194           61        96
+  control 1      376     214           86        87
+  control 2      427     227           94        90
+  control 3      307     158           51        74
+  phrase: with the phrase; in question, optional: two of its
+  classes above. Per seed, of 900 call items.
+```
+
+Both arms learned it, and besides the format the two arms share every row with no call: ToolACE's 1,529 no-call rows go into both unchanged ([§4](#sft-and-the-control)), and many of them ask the user for a value the request didn't give. The same command sorts those rows by the wording of their first reply, and sorts SFT's and the control's BFCL no-call replies the same way (`opening_kind`):
+
+<!-- RECEIPT: r5-wording -->
+```text
+  Each no-call row by its first assistant turn, first match wins:
+    1 template: the turn opens "The [given] question|query", then
+      "lacks" or "does not provide";
+    2 lacks the required: it contains that phrase (the SFT replies'
+      wording);
+    3 asks outright: please / could you / can you / would you, then
+      provide, specify, share, tell, confirm, give or let me know;
+    4 no function fits: a fixed phrase list ("none of the", "no
+      functions", "do not support", "cannot be used", ...);
+    5 other. A keyword rule: classes name the wording, not the intent.
+
+  wording               ToolACE   SFT  control  untr
+  ----------------------------------------------------
+  1 template                304   369      424     0
+  2 lacks the required      204   665      617     0
+  3 asks outright           289    36       25     1
+  4 no function fits        557    23       29     0
+  5 other                   175    36       15     0
+  total                    1529  1129     1110     1
+  ToolACE: the no-call rows (both arms train on them). SFT, control:
+  their no-call replies on BFCL's 900 call items, seeds pooled;
+  untr: the untrained model's. No call: no <tool_call> tag (strict).
+
+  rows with "lacks the required"     235 of 8504
+    in a no-call row's first turn    235
+  Any assistant turn containing the phrase, whatever its class above.
+```
+
+Of the 8,504 training rows, 235 contain "lacks the required", all of them in a no-call row's first turn. The two wordings that report a missing value, the template ("The question lacks...") and "lacks the required", are 304 and 204 of ToolACE's 1,529 no-call rows, about a third. They're 369 and 665 of SFT's 1,129 BFCL no-call replies, and 424 and 617 of the control's 1,110, nearly all of them. ToolACE's other ways of not calling, asking outright and saying no function fits, are 289 and 557 of its rows, and only 36 and 23 of SFT's replies. So both trained models narrowed ToolACE's several ways of not calling down to the two that say a value is missing. The classes are a keyword rule on the wording, not a judgement of what a reply means, but the shift is large.
+
+In ToolACE's rows the value is meant to be missing. On BFCL the model says it's missing when it's in the question, or not required at all. On our tasks the habit barely shows, 5.0 no-call replies in 800 on average, and I haven't measured why it shows on BFCL's prompts and not on ours.
 
 Last, declining on BFCL's irrelevance items:
 
@@ -1411,7 +1534,9 @@ The control, for contrast:
 
 48.8% of the tasks go from mixed to all wrong, 42.5 points beyond the floor. Training on random calls removes the signal a reward needs. SFT, trained on the same rows with the right calls, loses mixed groups mostly to all right instead.
 
-[PENDING: figure F6 from r6a.]
+![A chart titled Where the 400 tasks that need a call move, from the untrained model's group to the trained model's. Groups of 8 answers at T = 1: all wrong, mixed, all right; the noise floor is the untrained model sampled again, no training. For each movement, three horizontal bars as a share of the 400 tasks: the noise floor in grey with its 95% interval, SFT in blue and the control in green, each the mean of 3 seeds, and on the right SFT minus floor and control minus floor in points with 95% intervals. Mixed to all right, SFT taught it, less left for a reward: floor 8.0%, SFT 29.5%, control 0.0%; SFT minus floor +21.5 [+17.2, +25.9], control minus floor -8.0 [-10.8, -5.5]. All wrong to mixed, new signal for a reward: floor 3.0%, SFT 9.4%, control 0.0%; +6.4 [+3.8, +9.2] and -3.0 [-4.8, -1.5]. Mixed to all wrong, damage: floor 6.3%, SFT 0.7%, control 48.8%; -5.6 [-8.1, -3.2] and +42.5 [+37.6, +47.3]. All wrong to all wrong, neither model gets it in 8 tries: floor 16.8%, SFT 3.6%, control 19.8%; -13.2 [-16.5, -9.9] and +3.0 [+1.5, +4.8]](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/group-movements-light.png){: .light width="1000" height="588" }
+![A chart titled Where the 400 tasks that need a call move, from the untrained model's group to the trained model's. Groups of 8 answers at T = 1: all wrong, mixed, all right; the noise floor is the untrained model sampled again, no training. For each movement, three horizontal bars as a share of the 400 tasks: the noise floor in grey with its 95% interval, SFT in blue and the control in green, each the mean of 3 seeds, and on the right SFT minus floor and control minus floor in points with 95% intervals. Mixed to all right, SFT taught it, less left for a reward: floor 8.0%, SFT 29.5%, control 0.0%; SFT minus floor +21.5 [+17.2, +25.9], control minus floor -8.0 [-10.8, -5.5]. All wrong to mixed, new signal for a reward: floor 3.0%, SFT 9.4%, control 0.0%; +6.4 [+3.8, +9.2] and -3.0 [-4.8, -1.5]. Mixed to all wrong, damage: floor 6.3%, SFT 0.7%, control 48.8%; -5.6 [-8.1, -3.2] and +42.5 [+37.6, +47.3]. All wrong to all wrong, neither model gets it in 8 tries: floor 16.8%, SFT 3.6%, control 19.8%; -13.2 [-16.5, -9.9] and +3.0 [+1.5, +4.8]](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/group-movements-dark.png){: .dark width="1000" height="588" }
+_Beyond what sampling again moves, SFT's mixed groups mostly become all right, and a few all-wrong tasks become mixed. The control sends 48.8% of the tasks from mixed to all wrong._
 
 So both models leave a reward enough to work with. The untrained model has more mixed groups; SFT has fewer, on a model that's right more often. Which one post 10 starts from is its first question.
 
