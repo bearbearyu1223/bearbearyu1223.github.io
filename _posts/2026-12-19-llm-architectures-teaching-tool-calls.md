@@ -18,15 +18,23 @@ published: false
 
 ## Before a reward, a call
 
-[Post 8](/posts/llm-architectures-learning-from-rewards/) trained a model on a score instead of an answer. Qwen2.5-0.5B-Instruct wrote eight answers to each multiplication problem, a program marked each one 1 or 0, and GRPO (Group Relative Policy Optimization) pushed the model toward the answers that beat their group's average. The lesson I kept coming back to was a limit. Training can only push toward a right answer the model already writes on some of its tries, and a group where all eight answers score the same gives no push at all ([post 8 §2](/posts/llm-architectures-learning-from-rewards/#a-checkable-task), [§4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)).
+In [post 8](/posts/llm-architectures-learning-from-rewards/), I explored how to train a language model using rewards instead of correct answers. I used Qwen2.5-0.5B-Instruct to solve two-digit multiplication problems. For each question, the model wrote eight answers, and a simple program checked whether each one was right. GRPO (Group Relative Policy Optimization) then used those scores to push the model toward the answers that beat their group's average.
 
-Post 8 ended with a plan. The next posts use the same loop to teach a small model to call tools, where a program can check whether a call was right, and this one starts from demonstrations: "training on examples of good tool calls the way the earlier posts trained on answers, so that the model writes calls often enough for a reward to have something to reinforce" ([post 8, What's next](/posts/llm-architectures-learning-from-rewards/#whats-next)). So this post owes a measured answer to "often enough".
+One lesson from that experiment kept coming back to me: reinforcement learning (RL) needs something to work with. If the model never writes a right answer, there's nothing to reinforce. And if all eight answers get the same score, GRPO has no difference between them to learn from ([post 8 §2](/posts/llm-architectures-learning-from-rewards/#a-checkable-task), [§4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)).
 
-A **tool** is a program the model can ask to have run for it: a calculator, a contact list, a calendar, a document search. The model can't run anything itself. It reads text and writes text, so a **tool call** is a piece of text in a shape a program can read, naming a tool and the values to give it. Getting one right takes three things: writing that shape at all, picking the right tool, and filling in its values from the request.
+That led me to my next experiment. Can I teach a small language model to use tools, and then improve its tool calling with reinforcement learning? Before jumping into RL, though, I wanted to understand what the model could already do, and how much supervised fine-tuning (SFT), training it on example conversations that show good tool calls, could help. That was the plan at the end of [post 8](/posts/llm-architectures-learning-from-rewards/#whats-next), and this post is that first step.
 
-That gives this post its questions. What is a tool call, physically? How does a program check one without a person? How well does a small model call tools before any training, and where does it go wrong? What does training on demonstrations change: whether the model calls at all, the choice of tool, or the values? Does it change when the model declines to call? And afterwards, does the model write right calls on some tries and wrong ones on others, which is what post 8's loop needs?
+A **tool** is a program the model can ask to have run for it: a calculator, a contact list, a calendar, a document search. When we talk about tool calling, it can sound as though the model is running code itself. That's not quite what happens. The tools are described in the prompt, the model writes a reply naming a tool and the values to give it, its **arguments**, and a separate program runs the tool. If I ask "What is 348 times 27?", the model can write a call to a calculator tool with the expression `348 * 27`. The calculator does the multiplication, not the model.
 
-The model I picked, Qwen2.5-1.5B-Instruct, had answered part of that before I trained anything. It already writes well-formed calls and almost always picks the right tool, so I trained a second model the same way: Qwen2.5-1.5B, the base model it was made from, which never writes a call in the format the prompt asks for. Supervised fine-tuning (SFT), training on example conversations, teaches the base model to call: on our tasks that need a call it goes from 12.3% right to 86.6%. On the instruct model it's a second round, and its real gain there is filling in arguments. In both, the training data's habits come along, including one I created myself. To build a fair control I left out every training row that offers one tool and calls it, so the only one-tool rows left are ones that don't call, and both models learned not to call when they're offered a single function. That cost them a lot on a public benchmark. Retraining the instruct model without the one-tool rows that don't call confirmed it: on the benchmark's one-function items, right rose by 43.6 points [+39.8, +47.3] over the first SFT. A control trained on random calls is what tells these apart: what came from training on calls of any kind, what needed the right calls, and what came from rows both arms share.
+This sounds simple, but getting a tool call right involves several decisions:
+
+1. **Should it call a tool at all?** Sometimes the right response is to answer directly, or to decline because none of the tools offered fits.
+2. **Which tool?** When several are offered, the model has to pick the one that matches the request.
+3. **What arguments?** It has to pull the right values out of the request and write them in the form the tool expects.
+
+I wanted to measure these separately rather than treat tool calling as a single accuracy number, and to check every call with a program rather than a person.
+
+The first surprise came before I trained anything. The model I picked, Qwen2.5-1.5B-Instruct, already wrote well-formed calls and almost always chose the right tool. Its biggest weakness was filling in the arguments. That changed how I thought about the experiment. I wasn't really teaching this model to call tools from scratch, since it already could. I was trying to improve a skill it had picked up in Qwen's own training. So I added a second model: Qwen2.5-1.5B, the **base model** the instruct one was made from, before instruction tuning (the training that teaches a model to answer in a chat format). It never writes a call in the format the prompt asks for. That gave me two starting points, a model that already calls tools and one that doesn't.
 
 ### The short version {#the-short-version}
 
@@ -85,7 +93,7 @@ scripts/lambda.sh run onetool                # the one-tool rerun: 3 runs, score
 uv run tinytools sft-report --profile onetool  # the rerun against the main run
 ```
 
-**The model.** The post's model is [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct), trained with LoRA at rank 16 ([post 6](/posts/llm-architectures-lora/)). The candidates were it and [Qwen2.5-3B-Instruct](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct), with [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct), post 8's model, scored as one comparison row. The model carries into posts 10 and 11, and post 11's tasks take several steps, which is why 0.5B wasn't a candidate. Before anything was trained, a cheap first run, which I call **Milestone 0**, scored each candidate on a separate development set of tasks that no published number uses, and a fixed rule was to pick the smaller model that still leaves room: one whose greedy answers aren't already nearly all right, and which gives a mix of right and wrong answers on enough tasks for post 10's reward to work with. It runs on one rented A100 GPU (40 GB, from Lambda), as the commands in [`tinytools/experiments/milestone0.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone0.toml), with a hard limit of 4 hours and a $10 cap; the runner terminates the machine through Lambda's API when the run ends, however it ends. No model met the whole rule, so the choice came back to me; [§3](#choosing-the-model) has the rule, the verdict and what picking 1.5B gives up. Because the instruct model turned out to call tools well already, a second arm trains [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B), the base model, the same way ([§4](#the-base-model)). One licensing note: 0.5B and 1.5B are Apache-2.0, while 3B is under the Qwen Research licence, "FOR NON-COMMERCIAL PURPOSES ONLY", and anything derived from it that's shared has to come with that licence and its notice ([3B model card](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct)).
+**The model.** The post's model is [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct), trained with LoRA at rank 16 ([post 6](/posts/llm-architectures-lora/)). The candidates were it and [Qwen2.5-3B-Instruct](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct), with [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct), post 8's model, scored as one comparison row. The model carries into posts 10 and 11, and post 11's tasks take several steps, which is why 0.5B wasn't a candidate. Before anything was trained, a cheap first run, which I call **Milestone 0**, scored each candidate on a separate development set of tasks that no published number uses, and a fixed rule was to pick the smaller model that still leaves room: one whose greedy answers aren't already nearly all right, and which gives a mix of right and wrong answers on enough tasks for post 10's reward to work with. It runs on one rented A100 GPU (40 GB, from Lambda), as the commands in [`tinytools/experiments/milestone0.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone0.toml), with a hard limit of 4 hours and a $10 cap; the runner terminates the machine through Lambda's API when the run ends, however it ends. No model met the whole rule, so the choice came back to me; [§3](#choosing-the-model) has the rule, the verdict and what picking 1.5B gives up. Because the instruct model turned out to call tools well already, I also train [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B), the base model, the same way ([§4](#the-base-model)). One licensing note: 0.5B and 1.5B are Apache-2.0, while 3B is under the Qwen Research licence, "FOR NON-COMMERCIAL PURPOSES ONLY", and anything derived from it that's shared has to come with that licence and its notice ([3B model card](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct)).
 
 **Decoding.** Greedy decoding (always taking the most likely next token, so a prompt gets one fixed reply) and sampling at temperature $$T$$ (drawing each token at random from the model's probabilities, so replies differ) mean what they meant in [post 8 §2](/posts/llm-architectures-learning-from-rewards/#a-checkable-task). Every model's replies come from one engine, tinytools' batched generation ([`tinytools/src/tinytools/engine.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/engine.py)), on one A100 GPU in bfloat16, 64 replies at a time. The Mac only built the data and re-checked saved replies, so every reply in this post was written on the A100 and no comparison mixes Mac and GPU numbers.
 
@@ -100,7 +108,7 @@ uv run tinytools sft-report --profile onetool  # the rerun against the main run
 5. [What SFT changed](#what-sft-changed)
 6. [Is it ready for a reward?](#ready-for-rl)
 
-Then [what's next](#whats-next) and [all notation](#appendix-all-notation) at the end.
+Then [what I learned](#what-i-learned), [what's next](#whats-next) and [all notation](#appendix-all-notation) at the end.
 
 ---
 
@@ -526,7 +534,7 @@ The second table in each of the first two blocks, also from [`_score_body`](http
   checked by                         rescore of the saved replies
 ```
 
-On the 800 tasks that need a call, the untrained 1.5B model is right on 480. Not one of its replies is unparseable: whenever it opens a `<tool_call>` tag, what's inside parses as a call, which fits Qwen's note that these models were pre-trained on calling templates. Its most common mistake is wrong arguments, 204 replies, then no call at all, 104, and the wrong tool only 12 times. It never makes the wrong number of calls, which makes sense on tasks that each need one call. So the format is already there and choosing is nearly solved; what's left is filling in arguments, and calling when a call is needed. Tricky arguments are harder, 107 of 200 right against 373 of 600 on plain ones, although [§1](#what-a-tool-call-is)'s calendar task, one of the tricky ones, came out right.
+On the 800 tasks that need a call, the untrained 1.5B model is right on 480, 60.0%. It already knows the format: not one of its replies is unparseable, so whenever it opens a `<tool_call>` tag, what's inside parses as a call. That fits Qwen's note that these models were pre-trained on calling templates. It also picks the right tool almost every time. Its biggest weakness is the arguments: of the replies it gets wrong, 204 have wrong arguments, 104 make no call at all, and only 12 pick the wrong tool. It never makes the wrong number of calls, which makes sense on tasks that each need one call. Tricky arguments are harder, 107 of 200 right against 373 of 600 on plain ones, although [§1](#what-a-tool-call-is)'s calendar task, one of the tricky ones, came out right. So training this model won't be teaching it to call tools from scratch. What's left to improve is filling in arguments, and calling when a call is needed.
 
 On the 200 tasks where no tool fits, it declines 107 times and calls a tool anyway 93 times. Qwen's documentation warns about a neighbouring habit: "Sometimes, it will fabricate required function arguments instead of asking the user for input" ([Qwen docs](https://qwen.readthedocs.io/en/v2.5/framework/function_call.html)).
 
@@ -767,7 +775,7 @@ On 1.5B, a LoRA step took 0.297 seconds against 0.340 for the full fine-tune, an
 
 ### 4. What SFT trains, and the control {#sft-and-the-control}
 
-SFT, supervised fine-tuning, is post 8's §1 again: show the model a conversation, and raise the log-probs of the turns someone wrote as the answer. Here the answers are tool calls. Only the assistant's turns are scored; the system turn with its tool list and the user's request are **masked**, read as context but not scored, the same as the question was in [post 8 §1](/posts/llm-architectures-learning-from-rewards/#sequence-log-probability).
+The idea behind SFT is simple: show the model examples of requests and the right tool calls, and train it to write those replies. It's post 8's §1 again: raise the log-probs of the turns someone wrote as the answer, and here the answers are tool calls. Only the assistant's turns are scored; the system turn with its tool list and the user's request are **masked**, read as context but not scored, the same as the question was in [post 8 §1](/posts/llm-architectures-learning-from-rewards/#sequence-log-probability).
 
 #### The data: ToolACE
 
@@ -875,9 +883,9 @@ _From ToolACE's 11,300 rows to the 8,504 each arm trains on: two drops for langu
 
 #### The control
 
-Post 8's control kept everything about the training loop and broke one link: rewards were shuffled within each group, so a 1 no longer said which answer was right. The control here does the same to demonstrations. It keeps the prompts, the tool lists, the call format and the number of training steps, and breaks the link between the request and the call.
+Training on ToolACE should make the model better, but I wanted to know why. Does it improve because it learns how a request maps to the right call, or simply because it gets more practice writing calls? That's what the control is for. Post 8's control kept everything about the training loop and broke one link: rewards were shuffled within each group, so a 1 no longer said which answer was right. The control here does the same to demonstrations. It keeps the prompts, the tool lists, the call format and the number of training steps, and breaks the link between the request and the call.
 
-In the control set, every call is replaced, one by one, by a call to a tool drawn at random from the row's own list, each tool equally likely and the right one included, with arguments copied from a real call to that tool in another row, so the values look real but don't come from this request. When no other row calls the drawn tool, the call is **built** instead: its required parameters are filled one at a time, from the schema or from other rows' arguments. Each training seed gets its own control set. I looked for an earlier use of a random-call control in tool-calling SFT and found none.
+In the control set, every call is replaced, one by one, by a call to a tool drawn at random from the row's own list, each tool equally likely and the right one included, with arguments copied from a real call to that tool in another row, so the values look real but don't come from this request. When no other row calls the drawn tool, the call is **built** instead: its required parameters are filled one at a time, from the schema or from other rows' arguments. Each arm trains three times, from three random **seeds** (the number that sets a run's random choices, here the adapters' starting values and the order the rows are shuffled in), and each seed gets its own control set. I looked for an earlier use of a random-call control in tool-calling SFT and found none.
 
 Here's one row in both arms, from [`_r4b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) calls. Each assistant turn has 4 masked tokens of its own, its `<|im_start|>assistant` header line and the newline after `<|im_end|>`, so the model is scored on the call and the `<|im_end|>` that ends it:
 
@@ -1264,9 +1272,9 @@ The claims come from five comparisons, all SFT minus untrained, fixed before the
 
 **The base model's rule.** What the base arm shows was fixed before the run. Both models are shown side by side either way. If SFT minus untrained on our tasks that need a call, right, has an interval that excludes 0 on the tag-free reading, the base model becomes the post's main example of what SFT gains, with the instruct model as the contrast; otherwise it gets a paragraph and the instruct story stands.
 
-#### What SFT gives a model that can't call {#what-sft-gives-the-base-model}
+#### The base model learns to call {#what-sft-gives-the-base-model}
 
-On the strict reading the untrained base model writes no `<tool_call>` tag on any of our tasks or BFCL's items. So it's right on none of the calls and declines every no-tool-fits and irrelevance item by default, and several of the five comparisons say nothing: calling when a tool fits goes from 100.0% of tasks with no call to 0.0% for SFT and the control alike, and on our no-tool-fits tasks it goes from declining every one to declining almost none. The tag-free reading changes that for the untrained model only. From [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile base --reading tagfree` ([`_readings`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+This is where SFT made the biggest difference. On the strict reading the untrained base model writes no `<tool_call>` tag on any of our tasks or BFCL's items. So it's right on none of the calls and declines every no-tool-fits and irrelevance item by default, and several of the five comparisons say nothing: calling when a tool fits goes from 100.0% of tasks with no call to 0.0% for SFT and the control alike, and on our no-tool-fits tasks it goes from declining every one to declining almost none. The tag-free reading changes that for the untrained model only. From [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile base --reading tagfree` ([`_readings`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r5t-base -->
 ```text
@@ -1326,7 +1334,7 @@ The rule's comparison, from the base model's tag-free report ([`_base_rule`](htt
   +88.7] (untrained 0.0%, SFT 86.6%).
 ```
 
-The interval excludes 0, so by the rule the base model is this post's main example of what SFT gains. On the strict reading the gain would be +86.6 points, larger because that reading also credits SFT with the tags. The control is right on 0, 1 and 0 of the 800, on either reading.
+So even read the generous way, counting calls written without tags, the untrained base model is right on only 12.3% of our tasks that need a call. After SFT it's right on 86.6%, 74.3 points more. That was a much larger gain than I expected. Its interval excludes 0, so by the rule the base model is this post's main example of what SFT gains. On the strict reading the gain would be +86.6 points, larger because that reading also credits SFT with the tags. The control is right on 0, 1 and 0 of the 800, on either reading.
 
 By category (same report, [`_r5a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
@@ -1346,7 +1354,7 @@ By category (same report, [`_r5a`](https://github.com/bearbearyu1223/tinytools/b
   BFCL calls         7.1%   32.3%    29.7-33.6%  +25.1  [+22.0, +28.3]
 ```
 
-SFT takes the base model from 12.7% to 93.0% right on choose+fill and from 11.0% to 67.3% on tricky arguments. On BFCL it gains most where several functions are offered, from 22.2% to 69.3% on multiple and from 0.0% to 65.9% on parallel_multiple. Where one function is offered it barely moves: simple goes from 6.7% to 8.0%, with an interval that includes 0, and parallel from 0.0% to 10.2%. The instruct model loses on the same two categories, and [the one-tool rows](#the-one-tool-rows) below are why. The no-tool-fits row is the cost: declining falls from 84.0% to 0.3%.
+SFT takes the base model from 12.7% to 93.0% right on choose+fill and from 11.0% to 67.3% on tricky arguments. On BFCL the improvement wasn't uniform. Where several functions are offered it gains a lot, from 22.2% to 69.3% on multiple and from 0.0% to 65.9% on parallel_multiple. Where only one function is offered, strangely, it barely moves: simple goes from 6.7% to 8.0%, with an interval that includes 0, and parallel from 0.0% to 10.2%. At first this made no sense to me. Why would a model learn to choose among several tools but not call the only one it's offered? The instruct model loses on the same two categories, and the reason, which I found later ([the one-tool rows](#the-one-tool-rows)), turned out to be one of the most useful lessons of the experiment. The no-tool-fits row is the cost: declining falls from 84.0% to 0.3%.
 
 Outcome by outcome (same report, [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
@@ -1410,9 +1418,9 @@ SFT brings both models to nearly the same place on our tasks, 86.6% and 90.0% ri
 
 #### A second round: the instruct model {#the-instruct-model}
 
-Here's the instruct model's result, with the control beside it, in the chart below. On every task a reply has exactly one outcome ([§3](#before-training)), so each effect is the share of tasks with one failure outcome, averaged over each arm's three seeds, and lower is better.
+The instruct model told a different story. It already wrote calls and chose the right tool, so SFT had less to teach it. Here's its result, with the control beside it, in the chart below. On every task a reply has exactly one outcome ([§3](#before-training)), so each effect is the share of tasks with one failure outcome, averaged over each arm's three seeds, and lower is better.
 
-SFT taught the model to fill in arguments, and every trained model, real or random, now writes a call on nearly every task of ours that needs one. It didn't change how the model chooses a tool, which was already nearly perfect. What it cost is declining on our tasks, and right answers on BFCL's call items, from 85.1% to 51.3% (the control is right on 3.5%), lost to no-call replies that the control writes just as often.
+SFT mainly improved filling in arguments, the one gain that needed the right calls. Calling when a call is needed improved too, but the control improved just as much. Choosing a tool, which was already nearly perfect, didn't change. And there were costs: the trained model is worse at declining where no tool fits, and BFCL's rows hold a surprise of their own ([below](#what-it-cost)).
 
 ![A chart for Qwen2.5-1.5B-Instruct titled What SFT changed on Qwen2.5-1.5B-Instruct: each effect as three paired differences. Each effect is the share of tasks with one failure outcome, so left of 0 is fewer failures; each difference is a point with its 95% interval as a bar (paired bootstrap over tasks), in percentage points from -60 to +60, and the numbers are printed on the right. A note reads primary N: one of the five comparisons fixed before the run (4, BFCL right, is not a failure share and isn't shown). Blue circles are SFT minus untrained, green squares control minus untrained, open diamonds SFT minus control. Calling when a tool fits, counts: no call or unparseable: ours, a call is needed (800), primary 1, untrained 13.0%, SFT 0.6%, control 0.5%, differences -12.4, -12.5 and +0.2; BFCL call items (900), untrained 0.8%, SFT 41.9%, control 41.3%, differences +41.1, +40.6 and +0.6. Filling, counts: wrong arguments: ours, primary 2, untrained 25.5%, SFT 8.4%, control 34.4%, differences -17.1, +8.9 and -26.0; BFCL call items, untrained 11.0%, SFT 5.0%, control 27.9%, differences -6.0, +16.9 and -22.9. Declining when none fits, counts: called anyway: ours, no tool fits (200), primary 3, untrained 46.5%, SFT 77.7%, control 83.5%, differences +31.2, +37.0 and -5.8; BFCL irrelevance (216), primary 5, untrained 31.9%, SFT 0.0%, control 0.3%, differences -31.9, -31.6 and -0.3. Choosing, a harm check, counts: wrong function or wrong number of calls: ours, untrained 1.5%, SFT 1.0%, control 65.0%, differences -0.5, +63.5 and -64.0; BFCL call items, untrained 3.1%, SFT 1.9%, control 27.3%, differences -1.3, +24.2 and -25.5](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/sft-effects-light.png){: .light width="1000" height="981" }
 ![A chart for Qwen2.5-1.5B-Instruct titled What SFT changed on Qwen2.5-1.5B-Instruct: each effect as three paired differences. Each effect is the share of tasks with one failure outcome, so left of 0 is fewer failures; each difference is a point with its 95% interval as a bar (paired bootstrap over tasks), in percentage points from -60 to +60, and the numbers are printed on the right. A note reads primary N: one of the five comparisons fixed before the run (4, BFCL right, is not a failure share and isn't shown). Blue circles are SFT minus untrained, green squares control minus untrained, open diamonds SFT minus control. Calling when a tool fits, counts: no call or unparseable: ours, a call is needed (800), primary 1, untrained 13.0%, SFT 0.6%, control 0.5%, differences -12.4, -12.5 and +0.2; BFCL call items (900), untrained 0.8%, SFT 41.9%, control 41.3%, differences +41.1, +40.6 and +0.6. Filling, counts: wrong arguments: ours, primary 2, untrained 25.5%, SFT 8.4%, control 34.4%, differences -17.1, +8.9 and -26.0; BFCL call items, untrained 11.0%, SFT 5.0%, control 27.9%, differences -6.0, +16.9 and -22.9. Declining when none fits, counts: called anyway: ours, no tool fits (200), primary 3, untrained 46.5%, SFT 77.7%, control 83.5%, differences +31.2, +37.0 and -5.8; BFCL irrelevance (216), primary 5, untrained 31.9%, SFT 0.0%, control 0.3%, differences -31.9, -31.6 and -0.3. Choosing, a harm check, counts: wrong function or wrong number of calls: ours, untrained 1.5%, SFT 1.0%, control 65.0%, differences -0.5, +63.5 and -64.0; BFCL call items, untrained 3.1%, SFT 1.9%, control 27.3%, differences -1.3, +24.2 and -25.5](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/sft-effects-dark.png){: .dark width="1000" height="981" }
@@ -1435,7 +1443,7 @@ Calling first, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytoo
   SFT - control          +0.2    [-0.2, +0.5]          no
 ```
 
-SFT cut the tasks with no call from 13.0% to 0.6%, and the control cut them just as far, so the gap between the arms, +0.2 points, has an interval that includes 0. The format was already there ([§3](#before-training) found no unparseable reply), so what both arms learned is to use it nearly every time, and that takes training on calls of any kind, right or random.
+SFT made the model far more likely to call when a call is needed: tasks with no call fell from 13.0% to 0.6%. Interestingly, the control fell just as far, to 0.5%, so the gap between the arms, +0.2 points, has an interval that includes 0. The format was already there ([§3](#before-training) found no unparseable reply), so seeing tool-calling examples was enough to make the model use it nearly every time, even when the examples' calls were wrong.
 
 Filling is where the two arms part:
 
@@ -1452,7 +1460,7 @@ Filling is where the two arms part:
   SFT - control         -26.0  [-29.2, -22.9]         yes
 ```
 
-Wrong arguments fell by 17.1 points under SFT, and the control's rose by 8.9, since it trained on arguments copied from other rows. This is the part of SFT that needed ToolACE's right calls. The outcome split for every run shows where the gain lands (same report, [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+Wrong arguments fell from 25.5% of tasks to 8.4% under SFT, 17.1 points. The control actually got worse at filling, up 8.9 points to 34.4%, since it trained on arguments copied from other rows. So this gain came from learning which values go with which request rather than from practice with the format, and it's the part of SFT that needed ToolACE's right calls. The outcome split for every run shows where the gain lands (same report, [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r5b-ours -->
 ```text
@@ -1531,7 +1539,7 @@ On our tasks the control picks the right tool on 34.8% of its calls, a little ab
 
 #### What it cost {#what-it-cost}
 
-Declining on our tasks got worse:
+But there was a downside. Where no tool fits, SFT made the model worse at declining:
 
 <!-- RECEIPT: r5d-p3 -->
 ```text
@@ -1546,7 +1554,7 @@ Declining on our tasks got worse:
   SFT - control          -5.8    [-9.3, -2.3]         yes
 ```
 
-On our no-tool-fits tasks SFT called a tool anyway on 77.7% of them, up 31.2 points, and the control did so even more often, 83.5%. The seeds disagree a lot here (same report, [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+On our no-tool-fits tasks SFT called a tool anyway on 77.7% of them, against 46.5% before training, and the control did so even more often, 83.5%. In other words, SFT made the model better at calling tools and worse at knowing when not to. The seeds disagree a lot here (same report, [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r5c -->
 ```text
@@ -1565,7 +1573,7 @@ On our no-tool-fits tasks SFT called a tool anyway on 77.7% of them, up 31.2 poi
 
 Seed 3 declined 4 times in 200 and seed 2 declined 74 times. The literature hadn't settled which way this would go. Hammer's authors, fine-tuning on the xlam-function-calling-60k dataset, report an "inverse relationship between the model's ability to accurately execute function calls and its capacity for irrelevance detection" ([Lin et al. §4.2](https://arxiv.org/abs/2410.04587), ICLR 2025). ToolACE trains not-calling on purpose: without its mix of dialog types, their model reached "only 6.99% accuracy in irrelevance detection" ([Liu et al. App. E.2](https://arxiv.org/abs/2409.00920)). ToolRL's Table 1 shows both directions on Qwen2.5 models of the same sizes as this post's candidates: with 400 SFT examples the 3B model's irrelevance score fell from 56.01 to 8.11, and with 4,000 it was 75.12, above where it started ([Qian et al.](https://arxiv.org/abs/2504.13958)). Their prompt isn't ours and their SFT data includes written-out reasoning, so those numbers say only that the direction isn't given. Here it went down, so post 10's reward has to score declining, which execution match already does: on a no-tool-fits task, no call is the right answer.
 
-BFCL's calls got worse too:
+The biggest surprise came when I scored the trained instruct model on BFCL's call items:
 
 <!-- RECEIPT: r5d-p4 -->
 ```text
@@ -1580,7 +1588,7 @@ BFCL's calls got worse too:
   SFT - control         +47.8  [+44.7, +50.8]         yes
 ```
 
-Right fell from 85.1% to 51.3%, by 33.9 points. The untrained model had little room to gain here, 900 − 766 = 134 call items in [§3](#before-training), but this is a loss. It's mostly one outcome (same report, [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+Before training it was right on 85.1% of them, and after SFT on just 51.3%. That's a huge regression, especially next to how much the same model improved on our tasks. The untrained model had little room to gain here, 900 − 766 = 134 call items in [§3](#before-training), so I expected little change, and certainly not a loss. It's mostly one outcome (same report, [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r5b-bfcl -->
 ```text
@@ -1609,7 +1617,7 @@ SFT answers 376.3 of the 900 call items on average with no call at all, where th
   SFT - control          +0.6    [-0.8, +1.9]          no
 ```
 
-A missing call that both arms make equally isn't about choosing a tool or filling one in, so I read the replies. A typical one is BFCL's `simple_python_6`, where the question gives a quadratic's coefficients, a=2, b=5 and c=3. From the same [`cmd_sft_followup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+A missing call that both arms make equally isn't about choosing a tool or filling one in, so I read the failed replies, and a pattern showed up. The model often refused to call, saying a required parameter was missing. Sometimes the parameter was already in the question; other times it wasn't required at all. A typical one is BFCL's `simple_python_6`, where the question gives a quadratic's coefficients, a=2, b=5 and c=3. From the same [`cmd_sft_followup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r5-bfcl-example -->
 ```text
@@ -1739,7 +1747,7 @@ Both arms decline all or nearly all of them, and SFT minus control has an interv
 
 #### What the one-tool rows taught {#the-one-tool-rows}
 
-Both models' weak spot on BFCL, and the no-call replies behind it, point to the training set, and to a choice I made. In [§4](#sft-and-the-control) the 2,264 ToolACE rows that offer one tool and make a call were left out, because the control's random draw from a single tool would always be the right one. The rows with no call all stayed in, so that both arms learn declining from the same examples, and 514 of them offer one tool (the row table there). So in every one-tool row either model trains on, the assistant doesn't call. With two or more tools it's the other way round: 6,975 rows make a call and 767 don't. Nothing in the training set shows a model calling the only tool it's offered.
+Both models' weak spot on BFCL, and the no-call replies behind it, point to the training set. Eventually I traced them to a decision I'd made when preparing the training data. For the random-call control I had to leave out the rows that offer one tool and call it, because a random draw from a list of one would always pick the right tool. So in [§4](#sft-and-the-control) I removed all 2,264 of them. But the rows with no call all stayed in, so that both arms learn declining from the same examples, and 514 of those offer one tool (the row table there). That left a pattern I hadn't intended: in every one-tool row either model trains on, the assistant doesn't call. With two or more tools it's the other way round: 6,975 rows make a call and 767 don't. Nothing in the training set shows a model calling the only tool it's offered.
 
 BFCL's simple and parallel categories offer a single function, and multiple and parallel_multiple offer several ([§2](#checking-a-call)). The instruct model's right answers by category, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) ([`_r5a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
@@ -1765,7 +1773,7 @@ So it looked as if SFT had learned a rule the training set taught by accident: w
 
 #### The one-tool rerun {#the-one-tool-rerun}
 
-The **one-tool rerun** trains the instruct model's real arm again, three runs with the same seeds and the main run's settings, on the same set less its 514 one-tool rows with no call. From [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--variant onetool`:
+To test this explanation, I retrained the instruct model without those 514 rows. The **one-tool rerun** trains its real arm again, three runs with the same seeds and the main run's settings, on the same set less its 514 one-tool rows with no call. From [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--variant onetool`:
 
 <!-- RECEIPT: onetool-data -->
 ```text
@@ -1845,7 +1853,7 @@ On simple, no call falls from 225.3 replies to 34.3, and most of the calls that 
 
 Declining is where it cost something. On our no-tool-fits tasks the rerun declines on 17.0%, against the main run's 22.3%, −5.3 points [−8.2, −2.5], and on BFCL's irrelevance items on 94.3% against 100.0%, −5.7 [−8.8, −2.9]. Both intervals lie below 0, though I made no prediction for either. Our tasks never offer one tool, so the drop there isn't the one-tool rule itself; one likely reason, which I haven't tested, is that the 514 rows were a third of the set's 1,529 no-call rows, so the rerun sees a third fewer examples of not calling. Earlier in this section I called BFCL's 100% [the same habit landing where it happens to be right](#what-it-cost); this measures part of it. Without the one-tool refusals in training, the model declines fewer irrelevance items, so those refusals were part of why BFCL's irrelevance score looked perfect.
 
-So SFT did learn a rule the training set taught by accident, with one tool offered, don't call, and it follows from a choice I made for the control. The test covers the instruct model only. The base model wasn't rerun, so for it the rule is still read from where it gained least, the same two categories ([its table above](#what-sft-gives-the-base-model)).
+So SFT did learn a rule the training set taught by accident, with one tool offered, don't call, and it follows from a choice I made for the control. This was probably my biggest takeaway from the experiment. The training code worked, and the model was learning. The problem was a pattern I'd put into the data myself: every row was a valid example, and the mix of them still taught the wrong lesson. The test covers the instruct model only. The base model wasn't rerun, so for it the rule is still read from where it gained least, the same two categories ([its table above](#what-sft-gives-the-base-model)).
 
 #### A second round on a model that already calls
 
@@ -1855,7 +1863,7 @@ Before any training here, the instruct model already called well: no unparseable
 
 ### 6. Is it ready for a reward? {#ready-for-rl}
 
-Post 8's measure carries over unchanged. GRPO compares each answer with the other answers to the same task, so a task teaches something only when its group is mixed, as defined in [§3](#choosing-the-model); when all eight are right or all are wrong, every answer equals the group's average and gets no push ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)).
+All of this was preparation for the next experiment, which brings me back to post 8's lesson. GRPO compares each answer with the other answers to the same task, so a task teaches something only when its group is mixed, as defined in [§3](#choosing-the-model): some of its sampled answers right and some wrong. If all eight are wrong, there's no right answer to reinforce, and if all eight are right, there's nothing left to improve. Either way every answer equals the group's average and gets no push ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)). Post 8's measure carries over unchanged.
 
 **What's measured.** On the 500 tasks of train-sample, drawn with a fixed seed from post 10's training split (so post 10 trains on the same kind of task this measures), each model samples $$G = 8$$ answers per task at $$T = 1$$. The reward is post 10's: 1 for an execution match, and on no-tool-fits tasks 1 for declining. The report counts the tasks that are all wrong, mixed and all right for the untrained model, each SFT seed and each control seed, and **mixed groups per 1,000 answers**, post 8's unit: the mixed share times $$1000 / G$$, so that group sizes can be compared at equal sampling cost. The post quotes the 400 tasks that need a call, the denominator Milestone 0's condition (c) used. The instruct model first, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) ([`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
@@ -1934,7 +1942,7 @@ The base model gets the same measure, read tag-free as in [§5](#what-sft-gives-
   control 3    400        399      1          0   0.3%     0.3
 ```
 
-Untrained, the base model is all wrong on 376 of the 400 tasks and mixed on 24, 6.0%. After SFT it's mixed on 42.5%, 49.3% and 43.0%: more than the instruct model's SFT runs, and about as many as the untrained instruct model's 49.3%. The control is all wrong nearly everywhere, as it was for the instruct model. Against the base model's own noise floor (same report, [`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+The base model went the other way. Untrained, it's all wrong on 376 of the 400 tasks and mixed on 24, 6.0%. After SFT it's mixed on 42.5%, 49.3% and 43.0%: more than the instruct model's SFT runs, and about as many as the untrained instruct model's 49.3%. The control is all wrong nearly everywhere, as it was for the instruct model. Against the base model's own noise floor (same report, [`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r6a-sft-base -->
 ```text
@@ -1952,9 +1960,21 @@ Here the largest movement beyond the floor is all wrong to mixed: 42.8% of the t
 ![A chart in two stacked panels titled Where the 400 tasks that need a call move, from the untrained model's group to the trained model's. Groups of 8 answers at T = 1: all wrong, mixed, all right; the noise floor is the untrained model sampled again, no training. For each movement, three horizontal bars as a share of the 400 tasks, on one axis for both panels: the noise floor in grey with its 95% interval, SFT in blue and the control in green, each the mean of 3 seeds, and on the right SFT minus floor and control minus floor in points with 95% intervals. Top panel, Qwen2.5-1.5B-Instruct: mixed to all right, in bold, SFT taught it, less left for a reward: floor 8.0%, SFT 29.5%, control 0.0%; SFT minus floor +21.5 [+17.2, +25.9], control minus floor -8.0 [-10.8, -5.5]. All wrong to mixed, new signal for a reward: floor 3.0%, SFT 9.4%, control 0.0%; +6.4 [+3.8, +9.2] and -3.0 [-4.8, -1.5]. Mixed to all wrong, damage: floor 6.3%, SFT 0.7%, control 48.8%; -5.6 [-8.1, -3.2] and +42.5 [+37.6, +47.3]. All wrong to all wrong, neither model gets it in 8 tries: floor 16.8%, SFT 3.6%, control 19.8%; -13.2 [-16.5, -9.9] and +3.0 [+1.5, +4.8]. Bottom panel, Qwen2.5-1.5B (base), read tag-free: mixed to all right: floor 0.0%, SFT 3.8%, control 0.0%; +3.8 [+2.1, +5.6] and 0.0 [0.0, 0.0], the control's in grey because its interval includes 0. All wrong to mixed, in bold: floor 4.0%, SFT 42.8%, control 0.3%; +38.8 [+34.0, +43.5] and -3.8 [-5.8, -1.9]. Mixed to all wrong: floor 4.5%, SFT 0.2%, control 6.0%; -4.3 [-6.5, -2.5] and +1.5 [+0.5, +2.8]. All wrong to all wrong: floor 90.0%, SFT 4.8%, control 93.8%; -85.3 [-88.6, -81.8] and +3.8 [+1.9, +5.8]](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/group-movements-dark.png){: .dark width="1000" height="936" }
 _Beyond what sampling again moves, the instruct model's mixed groups mostly become all right, while on the base model 42.8% of the 400 tasks go from all wrong to mixed, new signal for a reward. The control sends 48.8% of the instruct model's tasks from mixed to all wrong, and leaves the base model's all wrong on 93.8%._
 
-So all three starting points leave a reward something to work with. The untrained instruct model has many mixed groups. The instruct model after SFT has fewer, on a model that's right more often. The base model after SFT has about as many as the untrained instruct model, at nearly the accuracy of the instruct model after SFT, but it almost never declines where no tool fits ([§5](#what-sft-gives-the-base-model)), so post 10's reward, which scores declining, would have that to teach it. Which one post 10 starts from is its first question.
+This makes sense. The instruct model was already fairly capable, so SFT made many of its tasks right every time, and a reward has less left to do there. The base model started much weaker, and SFT moved many of its tasks from always wrong to sometimes right. That makes the base model after SFT particularly interesting for post 10. It now calls tools, it's nearly as accurate as the instruct model after SFT, and it still makes enough mistakes for a reward to work with. It almost never declines where no tool fits, though ([§5](#what-sft-gives-the-base-model)), so post 10's reward, which scores declining, would have that to teach it too. All three starting points, the untrained instruct model and both models after SFT, leave a reward something to work with, and which one post 10 starts from is its first question.
 
 ---
+
+### What I learned {#what-i-learned}
+
+I started this experiment thinking SFT would be a straightforward preparation step before reinforcement learning. It turned out to be more interesting than I expected.
+
+For a base model, SFT can make an enormous difference. Qwen2.5-1.5B never wrote a call in the format the prompt asks for, and even counting the calls it wrote without tags, it was right on 12.3% of our tasks that need a call. After SFT it's right on 86.6% ([§5](#what-sft-gives-the-base-model)). For an instruction-tuned model the gains are more incremental. Qwen2.5-1.5B-Instruct went from 60.0% to 90.0%, mostly by filling arguments better, the one gain that needed the right calls: the control, trained on random calls, got worse at filling ([§5](#the-instruct-model)).
+
+But improving one behavior doesn't improve everything else. Both models became more willing to call and less willing to decline. Where no tool fits, the instruct model after SFT calls one anyway on 77.7% of our tasks, against 46.5% before ([§5](#what-it-cost)), and the base model after SFT declines on only 0.3% of them ([§5](#what-sft-gives-the-base-model)). And a reasonable-looking filtering decision, made so the control would be fair, taught the instruct model not to call when it's offered a single tool. It cost the model on a different benchmark: right on BFCL's call items fell from 85.1% to 51.3%, and retraining without those rows took its one-function items from 33.8% to 77.3% ([§5](#the-one-tool-rerun)). The base model gained least on the same items, so it probably learned the same rule, but I only retrained the instruct model.
+
+Both trained models still leave a reward something to work with. Sampled 8 times per task, the instruct model's SFT runs give a mix of right and wrong answers on 31.5%, 31.8% and 27.0% of the tasks that need a call, down from 49.3%, and the base model's on 42.5%, 49.3% and 43.0%, up from 6.0% ([§6](#ready-for-rl)).
+
+The next question is whether reinforcement learning can take tool calling further than SFT, especially when a call is rewarded for what it does rather than for how closely it matches a reference.
 
 ### What's next {#whats-next}
 
