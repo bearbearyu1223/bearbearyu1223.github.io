@@ -26,7 +26,7 @@ A **tool** is a program the model can ask to have run for it: a calculator, a co
 
 That gives this post its questions. What is a tool call, physically? How does a program check one without a person? How well does a small model call tools before any training, and where does it go wrong? What does training on demonstrations change: whether the model calls at all, the choice of tool, or the values? Does it change when the model declines to call? And afterwards, does the model write right calls on some tries and wrong ones on others, which is what post 8's loop needs?
 
-The model I picked, Qwen2.5-1.5B-Instruct, had answered part of that before I trained anything. It already writes well-formed calls and almost always picks the right tool, so I trained a second model the same way: Qwen2.5-1.5B, the base model it was made from, which never writes a call in the format the prompt asks for. Supervised fine-tuning (SFT), training on example conversations, teaches the base model to call: on our tasks that need a call it goes from 12.3% right to 86.6%. On the instruct model it's a second round, and its real gain there is filling in arguments. In both, the training data's habits come along, including one I created myself. To build a fair control I left out every training row that offers one tool and calls it, so the only one-tool rows left are ones that don't call, and both models learned not to call when they're offered a single function. That cost them a lot on a public benchmark. A control trained on random calls is what tells these apart: what came from training on calls of any kind, what needed the right calls, and what came from rows both arms share.
+The model I picked, Qwen2.5-1.5B-Instruct, had answered part of that before I trained anything. It already writes well-formed calls and almost always picks the right tool, so I trained a second model the same way: Qwen2.5-1.5B, the base model it was made from, which never writes a call in the format the prompt asks for. Supervised fine-tuning (SFT), training on example conversations, teaches the base model to call: on our tasks that need a call it goes from 12.3% right to 86.6%. On the instruct model it's a second round, and its real gain there is filling in arguments. In both, the training data's habits come along, including one I created myself. To build a fair control I left out every training row that offers one tool and calls it, so the only one-tool rows left are ones that don't call, and both models learned not to call when they're offered a single function. That cost them a lot on a public benchmark. Retraining the instruct model without those rows confirmed it: on the benchmark's one-function items, right rose by 43.6 points [+39.8, +47.3]. A control trained on random calls is what tells these apart: what came from training on calls of any kind, what needed the right calls, and what came from rows both arms share.
 
 ### The short version {#the-short-version}
 
@@ -55,7 +55,7 @@ What it cost:
 - **Declining on our tasks got worse.** Where no tool fits, SFT called a tool anyway on 77.7% of tasks, against 46.5% untrained, and one seed declined only 4 times in 200.
 - **BFCL's calls got worse**, from 85.1% right to 51.3%. SFT replies with no call on 41.9% of BFCL's call items and the control on 41.3%. Most of those replies say a required parameter is missing and ask the user for it, and of the 639 SFT replies over its three seeds that name the parameter, at least 229 ask for one the question already gives and 284 for one that's optional. BFCL's irrelevance items, where declining is right, went to all or nearly all declined in both arms (SFT 216 of 216 on every seed), which is the same habit landing where it happens to be right.
 
-Both models end up weakest on the same BFCL categories, simple and parallel, the two that offer a single function: the instruct model lost most there, and the base model gained least. The explanation is a choice I made for the control ([§5](#the-one-tool-rows)). The control's random draw from a one-tool row would always pick the right tool, so I left out all 2,264 training rows that offer one tool and call it. The 514 one-tool rows that make no call stayed in. So in every one-tool row either model trains on, the assistant doesn't call, and SFT learned that rule. Those no-call replies borrow ToolACE's wording for asking the user for a missing value, which is why they say a parameter is missing. Our tasks always offer 3 to 5 tools, and there both models call, even when no tool fits.
+Both models end up weakest on the same BFCL categories, simple and parallel, the two that offer a single function: the instruct model lost most there, and the base model gained least. The explanation is a choice I made for the control ([§5](#the-one-tool-rows)). The control's random draw from a one-tool row would always pick the right tool, so I left out all 2,264 training rows that offer one tool and call it. The 514 one-tool rows that make no call stayed in. So in every one-tool row either model trains on, the assistant doesn't call, and SFT learned that rule. I tested it by training the instruct model again without those 514 rows: right on BFCL's simple and parallel items went from 33.8% to 77.3%, +43.6 points [+39.8, +47.3], close to the untrained model's 87.4%, at a small cost in declining ([§5](#the-one-tool-rerun)). Those no-call replies borrow ToolACE's wording for asking the user for a missing value, which is why they say a parameter is missing. Our tasks always offer 3 to 5 tools, and there both models call, even when no tool fits.
 
 SFT gained little beyond filling on the instruct model because it already calls tools. Milestone 0's rule, which chose the model, had warned about this on BFCL, the one condition 1.5B missed ([§3](#choosing-the-model)), and that's why the base model is in the post.
 
@@ -80,6 +80,9 @@ uv run tinytools sft-followup     # §5's follow-ups, from the main run's saved 
 scripts/lambda.sh run base        # the same for the base model (§4)
 uv run tinytools sft-report --reading tagfree                 # §5's tag-free reading,
 uv run tinytools sft-report --profile base --reading tagfree  # from the saved replies
+uv run tinytools sft-data --variant onetool  # the real set less its one-tool rows (§5)
+scripts/lambda.sh run onetool                # the one-tool rerun: 3 runs, scored
+uv run tinytools sft-report --profile onetool  # the rerun against the main run
 ```
 
 **The model.** The post's model is [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct), trained with LoRA at rank 16 ([post 6](/posts/llm-architectures-lora/)). The candidates were it and [Qwen2.5-3B-Instruct](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct), with [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct), post 8's model, scored as one comparison row. The model carries into posts 10 and 11, and post 11's tasks take several steps, which is why 0.5B wasn't a candidate. Before anything was trained, a cheap first run, which I call **Milestone 0**, scored each candidate on a separate development set of tasks that no published number uses, and a fixed rule was to pick the smaller model that still leaves room: one whose greedy answers aren't already nearly all right, and which gives a mix of right and wrong answers on enough tasks for post 10's reward to work with. It runs on one rented A100 GPU (40 GB, from Lambda), as the commands in [`tinytools/experiments/milestone0.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone0.toml), with a hard limit of 4 hours and a $10 cap; the runner terminates the machine through Lambda's API when the run ends, however it ends. No model met the whole rule, so the choice came back to me; [§3](#choosing-the-model) has the rule, the verdict and what picking 1.5B gives up. Because the instruct model turned out to call tools well already, a second arm trains [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B), the base model, the same way ([§4](#the-base-model)). One licensing note: 0.5B and 1.5B are Apache-2.0, while 3B is under the Qwen Research licence, "FOR NON-COMMERCIAL PURPOSES ONLY", and anything derived from it that's shared has to come with that licence and its notice ([3B model card](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct)).
@@ -1756,9 +1759,90 @@ BFCL's simple and parallel categories offer a single function, and multiple and 
   BFCL calls        85.1%   51.3%    47.6-53.3%  -33.9  [-37.2, -30.4]
 ```
 
-Its losses sit on the one-function side: simple fell 56.5 points and parallel 48.0, while multiple fell 6.5 and parallel_multiple's change, −1.9, has an interval that includes 0. The base model shows the same split from the other direction ([its table above](#what-sft-gives-the-base-model)): it gained 47.0 and 65.9 points where several functions are offered, and 1.3 and 10.2 where one is. The misses are mostly no-call replies. The reports count outcomes over BFCL's four call categories pooled, not by category, but after SFT the wrong calls of every kind are few: for the instruct model, on average 10.3 with the wrong function, 6.3 with the wrong number of calls and 45.0 with wrong arguments, out of 900 ([the outcome table above](#what-it-cost)), far fewer than its misses on simple alone, where it's right on 34.1%. Our tasks always offer 3 to 5 tools ([§2](#checking-a-call)), so on them both models call, even when no tool fits.
+Its losses sit on the one-function side: simple fell 56.5 points and parallel 48.0, while multiple fell 6.5 and parallel_multiple's change, −1.9, has an interval that includes 0. The base model shows the same split from the other direction ([its table above](#what-sft-gives-the-base-model)): it gained 47.0 and 65.9 points where several functions are offered, and 1.3 and 10.2 where one is. The misses are mostly no-call replies: the instruct model's SFT gives no call on 225.3 of simple's 360 items and 112.3 of parallel's 180, on average over its seeds ([the per-category table below](#the-one-tool-rerun)). Our tasks always offer 3 to 5 tools ([§2](#checking-a-call)), so on them both models call, even when no tool fits.
 
-So SFT learned a rule the training set taught by accident: with one tool offered, don't call. ToolACE's clarification wording is how those refusals read, which is why most of them say a parameter is missing, but the wording isn't the cause. Both arms share the one-tool rows, so the control learned the rule too. It follows from a choice I made for the control, and a rerun that also leaves out the 514 one-tool rows with no call would test it ([What's next](#whats-next)).
+So it looked as if SFT had learned a rule the training set taught by accident: with one tool offered, don't call. ToolACE's clarification wording would be how those refusals read, which is why most of them say a parameter is missing, but not their cause. Both arms share the one-tool rows, so the control would learn the rule too. A pattern across categories is still a guess, though, so I tested it.
+
+#### The one-tool rerun {#the-one-tool-rerun}
+
+The **one-tool rerun** trains the instruct model's real arm again, three runs with the same seeds and the main run's settings, on the same set less its 514 one-tool rows with no call. From [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--variant onetool`:
+
+<!-- RECEIPT: onetool-data -->
+```text
+  training rows, the full real set   8504
+    left out (no call, 1 tool)       514
+    this variant                     7990
+  With the one-tool rows that call already out (the control can't
+  randomise one tool), no training row offers a single tool.
+```
+
+The set is the only change, so with 514 fewer rows each run takes 1,000 optimizer steps instead of 1,064. There's no control this time, since the question is what the real arm learned, and the untrained model isn't scored again: its model, tasks, prompts and decoding are the main run's, so its scores are too.
+
+I fixed the prediction and the rule for reading it before the run. On BFCL's one-function call items, simple and parallel together, right should rise against the main run's real arm, and the prediction counts as confirmed if the 95% interval of that difference lies wholly above 0. I also predicted that the multi-function items and our tasks would barely move, since none of their prompts offers one tool, and made no prediction for declining. The report prints the rule beside its result, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile onetool` ([`_primary`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py) in [`tinytools/src/tinytools/onetool.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py)):
+
+<!-- RECEIPT: onetool-primary -->
+```text
+  Leaving out the one-tool no-call rows raises right on BFCL's
+  one-function call items; confirmed if the interval excludes 0
+  upward. Paired by task, seed means.
+
+  primary: right on BFCL's one-function call items (simple + parallel,
+  540), onetool real - main real: +43.6 points [+39.8, +47.3], excludes 0
+  upward: yes -> confirmed
+  (untrained 87.4%, main real 33.8%, onetool real 77.3%; bootstrap, 10,000
+  resamples, seed 0, 95%, over 540 items.)
+```
+
+Confirmed. On those 540 items the main run's SFT was right on 33.8%, and the rerun is right on 77.3%, +43.6 points [+39.8, +47.3], most of the way back to the untrained model's 87.4%. The comparisons beside it (same report, [`_beside`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py)):
+
+<!-- RECEIPT: onetool-beside -->
+```text
+  set, share                    n    main  onetool  points    95% interval
+  ------------------------------------------------------------------------
+    --
+  one-function, right *       540   33.8%    77.3%   +43.6  [+39.8, +47.3]
+  one-function, no call       540   62.5%    10.4%   -52.1  [-55.7, -48.3]
+  multi-function, right       360   77.5%    81.5%    +4.0    [+2.1, +5.9]
+  multi-function, no call     360   10.7%     6.0%    -4.7    [-6.4, -3.1]
+  ours, call tasks, right     800   90.0%    89.8%    -0.2    [-0.9, +0.6]
+  ours, no fit, declined      200   22.3%    17.0%    -5.3    [-8.2, -2.5]
+  BFCL irrelevance, declined  216  100.0%    94.3%    -5.7    [-8.8, -2.9]
+  * the primary comparison, above. points: onetool - main real.
+  one-function: BFCL simple + parallel; multi-function: multiple +
+  parallel_multiple; ours, call tasks: the kinds that need a call;
+  no fit / irrelevance: declined is right. Predicted before the run:
+  multi-function and our tasks barely move (our tasks never offer
+  one tool); declining: no prediction.
+```
+
+The gain came from the no-call replies: on the one-function items, leaving out the 514 rows took the share with no call from 62.5% to 10.4%. The multi-function items moved a little, right up 4.0 points [+2.1, +5.9], and our call tasks didn't move, −0.2 [−0.9, +0.6], as predicted. By category, with each outcome counted (same report, [`_bfcl_outcomes`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py)):
+
+<!-- RECEIPT: onetool-categories -->
+```text
+  category         arm    n  right  no call  bad args  wrong fn  wrong n
+  ------------------------------------------------------------------------
+  simple     untrained  360    326        1        32         0        0
+             main real       122.7    225.3      11.0       0.0      0.3
+               onetool       292.0     34.3      33.0       0.0      0.0
+  parallel   untrained  180    146        0        15         0       15
+             main real        59.7    112.3       3.7       0.0      4.3
+               onetool       125.7     22.0      18.7       0.0     13.7
+  multiple   untrained  180    155        0        23         2        0
+             main real       143.3     25.0      10.3       1.0      0.3
+               onetool       155.3     12.3      11.0       1.3      0.0
+  par_multi  untrained  180    139        0        29         4        7
+             main real       135.7     13.7      20.0       9.3      1.3
+               onetool       138.0      9.3      20.0      11.3      1.3
+  Counts, greedy; main real and onetool: the mean over their seeds.
+  The rest of n is unparseable replies. simple and parallel offer
+  one function; multiple and par_multi several.
+```
+
+On simple, no call falls from 225.3 replies to 34.3, and most of the calls that come back are right. Wrong arguments come back with them, to about the untrained model's count (33.0 against 32), because a model that doesn't call can't fill a value wrongly. The rerun still gives no call on 34.3 simple items and 22.0 parallel ones, where the untrained model gave 1 and 0, which is most of what keeps it below 87.4%. On multiple, no call halves, from 25.0 to 12.3, which is most of the multi-function gain.
+
+Declining is where it cost something. On our no-tool-fits tasks the rerun declines on 17.0%, against the main run's 22.3%, −5.3 points [−8.2, −2.5], and on BFCL's irrelevance items on 94.3% against 100.0%, −5.7 [−8.8, −2.9]. Both intervals lie below 0, though I made no prediction for either. Earlier in this section I called BFCL's 100% [the same habit landing where it happens to be right](#what-it-cost); this measures part of it. Without the one-tool refusals in training, the model declines fewer irrelevance items, so those refusals were part of why BFCL's irrelevance score looked perfect.
+
+So SFT did learn a rule the training set taught by accident, with one tool offered, don't call, and it follows from a choice I made for the control. The test covers the instruct model only. The base model wasn't rerun, so for it the rule is still read from where it gained least, the same two categories ([its table above](#what-sft-gives-the-base-model)).
 
 #### A second round on a model that already calls
 
@@ -1873,7 +1957,7 @@ So all three starting points leave a reward something to work with. The untraine
 
 Post 10 runs post 8's loop on tool calls: GRPO on our tasks' training split, with execution match as the reward. Its first question is the one this post leaves open: does SFT before reinforcement learning help? Post 10 could start from the untrained instruct model, which has more mixed groups and doesn't ask for values it's already been given, from the instruct model after SFT, which fills arguments better and has fewer tasks left to learn, from the base model after SFT, which has the most mixed groups of the trained models but almost never declines, or from more than one, side by side. I'll decide that when I plan post 10, from [§6](#ready-for-rl)'s numbers.
 
-One rerun would test [§5](#the-one-tool-rows)'s explanation of the BFCL loss before then. It would leave out the 514 one-tool rows with no call as well, in both arms and for both models, so that no one-tool row trains at all, and check whether simple and parallel recover. I haven't decided whether to run it, or whether its answer belongs in this post or the next.
+[The one-tool rerun](#the-one-tool-rerun) shapes what post 10 trains on, whichever start it picks. Both models SFT trained on the full set carry the one-tool habit, and the base model after SFT, the start with the most mixed groups, wasn't rerun without it. So the direction for now is to add tasks that offer a single tool to post 10's training set, made by our own task generator, and to read whether reinforcement learning removes the habit on BFCL's simple and parallel items. BFCL never goes into training; it stays a test the model hasn't seen. Which model post 10 starts from is still decided in its plan.
 
 Post 11 lets calls feed into further calls: a tool's result comes back, and the model uses it for the next step, which needs tasks with state, like a database, and a way to keep tool results out of the loss.
 
@@ -1912,6 +1996,7 @@ The terms this post leans on; anything not listed is defined where it first appe
 | the four effects | calling when a tool fits, filling arguments, declining when none fits, choosing the tool (a harm check) | §5 |
 | strict, tag-free reading | a call counts only between `<tool_call>` tags; a reply that opens with a call's JSON counts too | §5 |
 | one-tool rows | training rows that offer a single tool; only those with no call are trained on | §4, §5 |
+| one-tool rerun | the instruct model's real arm trained again without the 514 one-tool rows with no call, so no training row offers one tool | §5, 7,990 rows |
 | bootstrap interval | the middle 95% of a difference recomputed over tasks drawn with replacement | §5 |
 | mixed group | a task's $$G$$ samples include right and wrong answers | §3, §6, $$G = 8$$ |
 | noise floor | how far tasks move between groups when the untrained model is just sampled again | §6 |
