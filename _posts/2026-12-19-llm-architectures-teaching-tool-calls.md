@@ -60,7 +60,7 @@ When several functions were offered, SFT improved right answers a lot: on the `m
 
 When only one function was offered, the improvement was much smaller. Right answers barely moved on `simple` (6.7% to 8.0%) and `parallel` (0.0% to 10.2%).
 
-This surprised me. **Why would a model learn to choose among several functions but still struggle when there's only one?** The answer turned out to have more to do with how I prepared the training data than with the model itself. I come back to it in [§5](#the-one-tool-rows).
+This surprised me. **Why would a model learn to choose among several functions but still struggle when there's only one?** The answer most likely has more to do with how I prepared the training data than with the model itself. I come back to it in [§5](#the-one-tool-rows).
 
 There was also a downside. Before training, the base model declined on 84.0% of our tasks where no tool fits, mostly because it rarely called anything. After SFT it declines on 0.3%. SFT taught it to call, including when it shouldn't.
 
