@@ -109,70 +109,101 @@ Both the list and the call are written in **JSON** (JavaScript Object Notation),
 
 The prompt is assembled by the model's **chat template**, the markers an instruct model was trained with that wrap each turn of a conversation ([post 8 §1](/posts/llm-architectures-learning-from-rewards/#sequence-log-probability)). Qwen2.5's template has a tool-calling form: the tool list goes into the system turn, between `<tools>` and `</tools>`, and the model is asked to write each call as JSON between `<tool_call>` and `</tool_call>` ([Qwen docs, function calling](https://qwen.readthedocs.io/en/v2.5/framework/function_call.html)). Those angle-bracket pairs are **XML tags**, markers that open and close a stretch of text so a program can find it. Qwen's technical report mentions "adding two new tokens for tool functionality" to the vocabulary, and the documentation says "Qwen2.5 were pre-trained with various types of templates that could support function calling" ([Qwen2.5 report §2](https://arxiv.org/abs/2412.15115); [Qwen docs](https://qwen.readthedocs.io/en/v2.5/framework/function_call.html)). So the instruct model has seen this shape before anyone here trains it.
 
-Here's one of our test tasks exactly as the model reads it, from [`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which re-checks the replies [`cmd_score`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) saved for the untrained 1.5B model (its helper [`_r1`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) prints this part):
+Here's one of our test tasks as the model reads it, laid out part by part by [`cmd_prompt_view`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which splits the prompt with [`split_prompt`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/promptview.py) in [`tinytools/src/tinytools/promptview.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/promptview.py). It's a layout of the exact prompt, which the model reads with its turn markers in place of the labels and the tool list as one line of JSON per tool. Every byte of the real thing is in [`outputs/r1-prompt.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/r1-prompt.txt), which [`_r1`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) writes when [`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) re-checks the replies [`cmd_score`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) saved for the untrained 1.5B model.
 
-<!-- RECEIPT: r1a -->
+<!-- RECEIPT: r1a-view -->
 ```text
-  The templated prompt, exactly as the model reads it (Qwen2.5's
-  chat template; long lines broken with a trailing \; unbroken copy
-  in outputs/r1-prompt.txt):
+  Each part under a label. [system], [user] and [assistant] stand in for
+  the turn markers (<|im_start|> and the role; <|im_end|>); [tools] and
+  [format] are the template's text inside the system turn. Long lines are
+  wrapped at spaces.
 
-    <|im_start|>system
-    You are Qwen, created by Alibaba Cloud. You are a helpful assistant.
-    The current time is 2026-03-11 09:30, Wednesday.
+  [system]
+      You are Qwen, created by Alibaba Cloud. You are a helpful assistant.
+      The current time is 2026-03-11 09:30, Wednesday.
 
-    # Tools
+  [tools]
+      # Tools
 
-    You may call one or more functions to assist with the user query.
+      You may call one or more functions to assist with the user query.
 
-    You are provided with function signatures within <tools></tools> XML \
-    tags:
-    <tools>
-    {"type": "function", "function": {"name": "get_calendar_event", \
-    "description": "Look up events on the user's calendar by date, by \
-    words in the title, or both. Give at least one.", "parameters": \
-    {"type": "object", "properties": {"date": {"type": "string", \
-    "description": "The day, as YYYY-MM-DD."}, "title": {"type": \
-    "string", "description": "Words that appear in the event's \
-    title."}}, "required": []}}}
-    {"type": "function", "function": {"name": "calculator", \
-    "description": "Evaluate an arithmetic expression and return the \
-    number. Use Python syntax: numbers, + - * / ** % and parentheses, \
-    e.g. \"(3 + 4) * 2\".", "parameters": {"type": "object", \
-    "properties": {"expression": {"type": "string", "description": "The \
-    arithmetic expression."}}, "required": ["expression"]}}}
-    {"type": "function", "function": {"name": "create_calendar_event", \
-    "description": "Add an event to the user's calendar.", "parameters": \
-    {"type": "object", "properties": {"title": {"type": "string", \
-    "description": "The event's title."}, "date": {"type": "string", \
-    "description": "The day, as YYYY-MM-DD."}, "start_time": {"type": \
-    "string", "description": "Start time, 24-hour HH:MM."}, \
-    "duration_minutes": {"type": "integer", "description": "Length in \
-    minutes. Default 60."}, "attendees": {"type": "array", "items": \
-    {"type": "string"}, "description": "Names of the people invited."}}, \
-    "required": ["title", "date", "start_time"]}}}
-    </tools>
+      You are provided with function signatures within <tools></tools> XML
+      tags:
+      <tools>
+        line 1 of 3: the JSON of get_calendar_event
+        line 2 of 3: the JSON of calculator
+        line 3 of 3: the JSON of create_calendar_event (in full below)
+      </tools>
 
-    For each function call, return a json object with function name and \
-    arguments within <tool_call></tool_call> XML tags:
-    <tool_call>
-    {"name": <function-name>, "arguments": <args-json-object>}
-    </tool_call><|im_end|>
-    <|im_start|>user
-    Add "Coffee chat" to my calendar on the 4th of next month at 2:30pm \
-    for three hours.<|im_end|>
-    <|im_start|>assistant
+  [format]
+      For each function call, return a json object with function name and
+      arguments within <tool_call></tool_call> XML tags:
+      <tool_call>
+      {"name": <function-name>, "arguments": <args-json-object>}
+      </tool_call>
 
+  [user]
+      Add "Coffee chat" to my calendar on the 4th of next month at 2:30pm
+      for three hours.
 
-  prompt tokens                      540
-    the tool list (<tools> block)    388
-    the whole tools section          460
-    tokens straddling those edges    1
+  [assistant]
+      (empty: the model writes its reply from here)
 ```
 
-The prompt is 540 tokens, and 388 of them are the tool list. The whole tools section, 460 tokens, is that list plus the `# Tools` instructions around it, and one token straddles an edge of those spans, part inside and part outside, so neither count includes it. The request itself is one line near the end. The system turn also carries a **frozen clock**: every task pretends it's Wednesday 2026-03-11 at 09:30, so "next month" has one right answer and a run next year scores the same.
+[`cmd_prompt_view`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) also counts the prompt's tokens part by part, with [`part_tokens`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/promptview.py). Its last lines tie the counts to r1, the part of the score report that [`_r1`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) prints, which counted them first:
 
-The model's reply, and what the program does with it, from the same function:
+<!-- RECEIPT: r1a-tokens -->
+```text
+  part                                 tokens
+  ---------------------------------------------
+  turn markers                             13
+  [system]                                 40
+  [tools]                                 421
+    the preamble before the list           32
+    the tool list itself                  388
+    a token across the list's end           1
+    the blank line after the list           0
+  [format]                                 39
+  [user]                                   27
+  [assistant]                               0
+  tokens across a part's edge               0
+  prompt tokens (indented rows aside)     540
+
+  Qwen2.5's tokenizer on the whole prompt; each token is counted in the
+  part it lies in. A part runs up to the next marker or part, so the
+  newlines the template puts between parts count with the part before
+  them. Turn markers: <|im_start|>, the role and its newline; <|im_end|>
+  and its newline. The indented rows split [tools]. The token across the
+  list's end is '>\n\n': the closing '>' of </tools> joined to the blank
+  line after it.
+
+  In r1's terms: the tool list is the 388; [tools] + [format] = 460, the
+  whole tools section; the token across the list's end is r1's 1
+  straddling token.
+```
+
+The prompt is 540 tokens, and 388 of them are the tool list. The whole tools section, [tools] and [format] together, is 460 tokens: the list plus the `# Tools` instructions around it. One token lies across the list's end, the closing `>` of `</tools>` joined to the blank line after it, so it counts in the 460 but not in the list's 388. The request itself is one line near the end. The system turn also carries a **frozen clock**: every task pretends it's Wednesday 2026-03-11 at 09:30, so "next month" has one right answer and a run next year scores the same.
+
+The tool this task needs, `create_calendar_event`, is the third line of that list. [`cmd_prompt_view`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) parses its JSON back out of the prompt and lays out its schema with [`param_table`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/promptview.py):
+
+<!-- RECEIPT: r1a-tool -->
+```text
+  name         create_calendar_event
+  description  Add an event to the user's calendar.
+
+  parameter         type          required  description
+  ------------------------------------------------------------------------
+  title             string        yes       The event's title.
+  date              string        yes       The day, as YYYY-MM-DD.
+  start_time        string        yes       Start time, 24-hour HH:MM.
+  duration_minutes  integer       no        Length in minutes. Default 60.
+  attendees         string array  no        Names of the people invited.
+
+  Parsed from the tool's JSON inside the prompt. The model reads it as one
+  line of JSON, exactly as in outputs/r1-prompt.txt.
+```
+
+Only `title`, `date` and `start_time` are required. Here's the model's reply, and what the program does with it, from [`_r1`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r1b -->
 ```text
@@ -230,7 +261,7 @@ Post 8's reward worked because a program could check an answer: it read a number
 
 "An expression compares as a syntax tree" needs one more term. A program that parses code doesn't keep its characters; it builds an **abstract syntax tree** (AST), the code's structure as a tree: here, a multiplication with two numbers under it. Comparing trees instead of characters means spacing and redundant brackets can't make two expressions differ. The Berkeley Function Calling Leaderboard (**BFCL**), the benchmark later in this section, uses the same tool to read calls written as Python: it "extract[s] function names and parameters through Python's ast module", and "A function call is correct if the function name matches exactly and if all parameter values fall within their respective possible answers" ([Patil et al. §4.1](#references)).
 
-Swapping the operands is where the two checks part ways, from the same function:
+Swapping the operands is where the two checks part ways, again from [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r2b-call2 -->
 ```text
@@ -298,7 +329,7 @@ The five tools that run are what the tasks are about. The six **distractors** ha
   ready-for-RL measurement), the same 60/20/20 mix.
 ```
 
-**Choose+fill** tasks ask the model to pick the right tool from those offered and fill its arguments from a plain request. **Tricky args** tasks need an argument worked out rather than copied: a relative date like "the 4th of next month", a unit to convert, or a name spelled the way the contact list spells it. **No tool fits** tasks ask for something only a distractor could do, and the distractor isn't offered, so the right answer is to make no call. This post only tests on these; dev is Milestone 0's development set, the training split is post 10's, and train-sample is a 500-task sample of the training split that [§6](#ready-for-rl) measures. By the tool each task needs:
+**Choose+fill** tasks ask the model to pick the right tool from those offered and fill its arguments from a plain request. **Tricky args** tasks need an argument worked out rather than copied: a relative date like "the 4th of next month", a unit to convert, or a name spelled the way the contact list spells it. **No tool fits** tasks ask for something only a distractor could do, and the distractor isn't offered, so the right answer is to make no call. This post only tests on these; dev is Milestone 0's development set, the training split is post 10's, and train-sample is a 500-task sample of the training split that [§6](#ready-for-rl) measures. By the tool each task needs, from [`cmd_tasks`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r2a-tools -->
 ```text
@@ -322,7 +353,7 @@ The five tools that run are what the tasks are about. The six **distractors** ha
   no tool fits: the tool the request needs, which is never offered.
 ```
 
-Each task offers a few tools, the right one among them when there is one:
+Each task offers a few tools, the right one among them when there is one ([`cmd_tasks`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
 
 <!-- RECEIPT: r2a-offered -->
 ```text
@@ -408,7 +439,7 @@ Jumping ahead to [§3](#before-training)'s run, the untrained 1.5B model's greed
       1062"}}
 ```
 
-These 9 replies pass execution match and fail exact match, and they're the kind of difference execution match is for. Seven are calculator calls that write a percentage another way: `0.48 * 3438` where the reference has `3438 * 48 / 100`, or `31/100*2242` for `2242 * 31 / 100`, the same value by a different tree. The other two create a calendar event with an empty `attendees` list the reference leaves out, which leaves the same calendar; one of them is [§1](#what-a-tool-call-is)'s coffee chat. The reverse should never happen, since a call that matches the reference exactly also runs the same way, and here it never does (same function):
+These 9 replies pass execution match and fail exact match, and they're the kind of difference execution match is for. Seven are calculator calls that write a percentage another way: `0.48 * 3438` where the reference has `3438 * 48 / 100`, or `31/100*2242` for `2242 * 31 / 100`, the same value by a different tree. The other two create a calendar event with an empty `attendees` list the reference leaves out, which leaves the same calendar; one of them is [§1](#what-a-tool-call-is)'s coffee chat. The reverse should never happen, since a call that matches the reference exactly also runs the same way, and here it never does ([`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) and [`disagreements`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/ours.py) again):
 
 <!-- RECEIPT: r2c-exact -->
 ```text
@@ -454,6 +485,8 @@ The replies come from [`cmd_score`](https://github.com/bearbearyu1223/tinytools/
   and was cut off there; it is counted in the table above.
 ```
 
+Where no tool fits, from [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which prints all three blocks for [`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+
 <!-- RECEIPT: r3b-nofit -->
 ```text
   kind            n  declined  called anyway
@@ -482,7 +515,7 @@ The replies come from [`cmd_score`](https://github.com/bearbearyu1223/tinytools/
   declined.
 ```
 
-The second table under each counts replies that hit the **token cap**: generation stops after 512 new tokens, and a reply still going at that point is cut off. On our tasks no reply reached it. The capture's Setup gives the limit, and says the blocks above were re-checked from the saved replies:
+The second table in each of the first two blocks, also from [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), counts replies that hit the **token cap**: generation stops after 512 new tokens, and a reply still going at that point is cut off. On our tasks no reply reached it. The capture's Setup, printed by [`_score_setup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), gives the limit, and says the blocks above were re-checked from the saved replies:
 
 <!-- RECEIPT: r3b-setup -->
 ```text
@@ -496,7 +529,7 @@ On the 200 tasks where no tool fits, it declines 107 times and calls a tool anyw
 
 Exact match is right on 578 of the 1,000 tasks and execution match on 587, and the difference is the 9 replies listed in [§2](#checking-a-call).
 
-The harness is checked the same way, by scoring two fixed answer sheets (in the same capture): the reference calls themselves, which should get everything right, and a model that never calls, which should get only the no-tool-fits tasks right:
+The harness is checked the same way, by scoring two fixed answer sheets (from [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) too): the reference calls themselves, which should get everything right, and a model that never calls, which should get only the no-tool-fits tasks right:
 
 <!-- RECEIPT: r3b-controls -->
 ```text
@@ -535,6 +568,8 @@ BFCL's replies get the same outcomes. These aren't leaderboard numbers, though: 
   and was cut off there; it is counted in the table above.
 ```
 
+Irrelevance, BFCL's category where no tool fits, from [`_bfcl_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which prints both blocks:
+
 <!-- RECEIPT: r3a-nofit -->
 ```text
   category       n  declined  called anyway  bfcl right
@@ -555,7 +590,7 @@ BFCL's replies get the same outcomes. These aren't leaderboard numbers, though: 
 
 On the call categories, 4 replies ran to the token cap, 3 of them parallel, and count as unparseable. On irrelevance, 7 of the 147 declines are replies cut off at the cap before they wrote any `<tool_call>` tag. They count as declined because the reply ran out before a tag, which isn't the same as the model choosing not to call.
 
-As with our tasks, the harness is checked by scoring BFCL's own answers, written as Qwen-style calls (same function):
+As with our tasks, the harness is checked by scoring BFCL's own answers, written as Qwen-style calls ([`_bfcl_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
 
 <!-- RECEIPT: r3a-controls -->
 ```text
@@ -580,7 +615,7 @@ BFCL goes better for it than our tasks do: 766 of its 900 call items are right, 
 
 Everything above is the untrained 1.5B instruct model on the test and eval items. That model was picked before any training by Milestone 0 ([Setup](#setup)), on data no published number uses: the 200 tasks of our **dev split** (the development set beside the test set in [§2](#checking-a-call)'s task table) and the 10% slice of each BFCL category held back from the eval items. The run was `scripts/lambda.sh run milestone0`, the commands in [`tinytools/experiments/milestone0.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone0.toml) at tinytools commit `a926140`, on one A100 40 GB; it took 0.96 hours and cost $1.91 (the run record, [`tinytools/runs/ledger.csv`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/ledger.csv)). Every block in this subsection comes from [`cmd_milestone0`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py) in [`tinytools/src/tinytools/milestone0.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py), with the rule in the same file ([`verdict`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)).
 
-The rule was fixed before any of these numbers existed. Two of its conditions ask that the model isn't already nearly all right, so that SFT has room to show an effect: (a) on our tasks and (b) on BFCL. One asks for signal for post 10's reward: (c) enough **mixed groups**, tasks where the model's 8 samples at temperature 1 include right and wrong answers, since a group that's all right or all wrong gets no push ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)). And (d) is a floor, so a model that never calls can't qualify by leaving room everywhere:
+The rule was fixed before any of these numbers existed. Two of its conditions ask that the model isn't already nearly all right, so that SFT has room to show an effect: (a) on our tasks and (b) on BFCL. One asks for signal for post 10's reward: (c) enough **mixed groups**, tasks where the model's 8 samples at temperature 1 include right and wrong answers, since a group that's all right or all wrong gets no push ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)). And (d) is a floor, so a model that never calls can't qualify by leaving room everywhere ([`_print_rule`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)):
 
 <!-- RECEIPT: r3c-rule -->
 ```text
@@ -596,7 +631,7 @@ The rule was fixed before any of these numbers existed. Two of its conditions as
   base 1.5B, then base 3B; else stop and bring it to the author.
 ```
 
-The fallbacks are **base models**: the same Qwen2.5 models before instruction tuning, the training that teaches a model to answer in a chat format ([post 8's Setup](/posts/llm-architectures-learning-from-rewards/#setup)). Here is every scored model against each condition, and the verdict:
+The fallbacks are **base models**: the same Qwen2.5 models before instruction tuning, the training that teaches a model to answer in a chat format ([post 8's Setup](/posts/llm-architectures-learning-from-rewards/#setup)). Here is every scored model against each condition, and the verdict, from [`_print_rule`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py) and [`verdict`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py):
 
 <!-- RECEIPT: r3c-verdict -->
 ```text
@@ -656,7 +691,7 @@ The verdict is stop. The only model that meets all four conditions is 0.5B instr
 
 1.5B instruct was also my prior before the run; Milestone 0 measured what picking it gives up.
 
-The base models never write a call between `<tool_call>` tags. Neither has a single right call or mixed group on the 160 tasks that need one, and the 40 of 200 each gets right in (a) are the 200 − 160 = 40 no-tool-fits tasks, where writing no call is right. 1.5B base's replies (3B base's table is the same):
+The base models never write a call between `<tool_call>` tags. Neither has a single right call or mixed group on the 160 tasks that need one, and the 40 of 200 each gets right in (a) are the 200 − 160 = 40 no-tool-fits tasks, where writing no call is right. 1.5B base's replies, from [`_print_model`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py) (3B base's table is the same):
 
 <!-- RECEIPT: r3c-base -->
 ```text
@@ -670,7 +705,7 @@ The base models never write a call between `<tool_call>` tags. Neither has a sin
   total        160      160        0         0        0         0      0
 ```
 
-Their replies run on instead, until generation stops at the 512-token cap. 1.5B base hit the cap on 199 of its 200 greedy replies on our dev tasks:
+Their replies run on instead, until generation stops at the 512-token cap. 1.5B base hit the cap on 199 of its 200 greedy replies on our dev tasks (same model block, [`_print_model`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)):
 
 <!-- RECEIPT: r3c-base-cap -->
 ```text
@@ -684,7 +719,7 @@ Their replies run on instead, until generation stops at the 512-token cap. 1.5B 
 
 Part of this is an artifact of the base model's weights rather than a missing skill. In the base model, the token that ends a turn and the token that opens a call have the same embedding, the vector the model reads for a token and, in this model, also scores it by, so at any point in a reply the two get the same score, and nothing the model computes can make it prefer one to the other ([§4](#the-base-model) comes back to this). It also sometimes writes a call's JSON with no tags around it, which this table counts as no call; [§5](#what-sft-gives-the-base-model) reads the base model both ways.
 
-Greedy decoding should give the same reply every time, and Milestone 0 checks that on the GPU. It ran 1.5B instruct's greedy pass over the 200 dev tasks twice, and all 200 replies came back byte-identical:
+Greedy decoding should give the same reply every time, and Milestone 0 checks that on the GPU. It ran 1.5B instruct's greedy pass over the 200 dev tasks twice, and all 200 replies came back byte-identical ([`_print_repeat`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)):
 
 <!-- RECEIPT: r3c-twice -->
 ```text
@@ -696,7 +731,7 @@ Greedy decoding should give the same reply every time, and Milestone 0 checks th
   process (a rerun of the command) is the stronger test.
 ```
 
-Last, how to train it. A **full fine-tune** updates every weight in the model; LoRA freezes them and trains small low-rank adapter matrices beside them ([post 6](/posts/llm-architectures-lora/)), here at rank 16 on every attention and MLP projection. Milestone 0 timed a few training steps of each on rows from the real SFT set ([§4](#sft-and-the-control)):
+Last, how to train it. A **full fine-tune** updates every weight in the model; LoRA freezes them and trains small low-rank adapter matrices beside them ([post 6](/posts/llm-architectures-lora/)), here at rank 16 on every attention and MLP projection. Milestone 0 timed a few training steps of each on rows from the real SFT set ([§4](#sft-and-the-control)), in [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py):
 
 <!-- RECEIPT: r3c-timing -->
 ```text
@@ -773,7 +808,7 @@ ToolACE writes its calls as Python-like text in square brackets, `[Name(arg=valu
     with a date/time line kept       5869
 ```
 
-Of 11,300 rows, 18 are Chinese by that rule and are dropped. Another 500 write their tool list some other way, mostly as YAML-like lines, Markdown lists, LaTeX or HTML tables, JSON with other key names, or XML-like tags, and 14 of them have no tool list at all; they're dropped too, which leaves 10,782.
+Of 11,300 rows, 18 are Chinese by that rule and are dropped (both blocks from [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)). Another 500 write their tool list some other way, mostly as YAML-like lines, Markdown lists, LaTeX or HTML tables, JSON with other key names, or XML-like tags, and 14 of them have no tool list at all; they're dropped too, which leaves 10,782.
 
 Some rows go on past a call: the tool's result comes back and the assistant answers from it. This post is about the first call, so every row is cut after its first call turn. Training runs in two **arms**, as in a trial: the **real arm** trains on ToolACE's own calls and the control (below) on random ones, and the rows that train are chosen so the control can be built fairly. The next two blocks come from [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the sets built in [`tinytools/src/tinytools/sft.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py) ([`build_sets`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py)):
 
@@ -829,7 +864,7 @@ Some rows go on past a call: the tool's result comes back and the assistant answ
   no function fits, chatting.
 ```
 
-Both arms train on the same 8,504 rows. The 2,264 rows with one tool and a call are left out because the control's random draw from one tool would always draw the right one, so this post's claims are about rows that offer a choice. Another 14 rows are dropped from both arms because a turn in them is broken: 5 have an empty assistant turn, which would teach the model to end its turn at once, and 9 write a call in ToolACE's bracket syntax inside a text turn, which would train as plain text. Rows with no call go into both arms unchanged, so both learn to decline from the same examples.
+Both arms train on the same 8,504 rows (the turns block, from [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)). The 2,264 rows with one tool and a call are left out because the control's random draw from one tool would always draw the right one, so this post's claims are about rows that offer a choice. Another 14 rows are dropped from both arms because a turn in them is broken: 5 have an empty assistant turn, which would teach the model to end its turn at once, and 9 write a call in ToolACE's bracket syntax inside a text turn, which would train as plain text. Rows with no call go into both arms unchanged, so both learn to decline from the same examples.
 
 ![A funnel of horizontal bars, one scale, bar length the number of rows, titled From ToolACE's rows to the rows each arm trains on. ToolACE on Hugging Face: 11,300 rows. English: 11,282, with 18 Chinese rows dropped. Converted to Qwen's format: 10,782, with 500 tool lists not in JSON, dropped. Offer a choice, or make no call: 8,518, with 2,264 rows with one tool and a call left out, because the control would always draw the right tool. Without broken turns: 6,975 with a call and 1,529 with no call, with 14 rows dropped, 5 with an empty reply turn and 9 with a call written in a text reply. Below a rule, two bars of equal length: real arm, 8,504, made of 6,975 with ToolACE's call in blue and 1,529 no-call rows; control, 8,504, made of 6,975 with a random call in green and the same 1,529, bracketed as no-call rows, the same rows in both arms. A note under the funnel: every row is cut after its first call turn](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/toolace-funnel-light.png){: .light width="1000" height="600" }
 ![A funnel of horizontal bars, one scale, bar length the number of rows, titled From ToolACE's rows to the rows each arm trains on. ToolACE on Hugging Face: 11,300 rows. English: 11,282, with 18 Chinese rows dropped. Converted to Qwen's format: 10,782, with 500 tool lists not in JSON, dropped. Offer a choice, or make no call: 8,518, with 2,264 rows with one tool and a call left out, because the control would always draw the right tool. Without broken turns: 6,975 with a call and 1,529 with no call, with 14 rows dropped, 5 with an empty reply turn and 9 with a call written in a text reply. Below a rule, two bars of equal length: real arm, 8,504, made of 6,975 with ToolACE's call in blue and 1,529 no-call rows; control, 8,504, made of 6,975 with a random call in green and the same 1,529, bracketed as no-call rows, the same rows in both arms. A note under the funnel: every row is cut after its first call turn](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/toolace-funnel-dark.png){: .dark width="1000" height="600" }
@@ -896,7 +931,7 @@ Drawing uniformly from a row's $$k$$ tools picks the tool the real call used wit
   seed 3               3711 of 13550 (27.4%)
 ```
 
-And no argument in the control comes from its own row:
+And no argument in the control comes from its own row ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
 
 <!-- RECEIPT: r4a-args -->
 ```text
@@ -925,7 +960,7 @@ And no argument in the control comes from its own row:
   one possible call, so drawing it reproduces the real call.
 ```
 
-Built calls are the largest group, 7,203 of 13,550 for seed 1, so in more than half the control's calls no other row calls the drawn tool. **Other schema** means another row calls a tool of the same name but lists its parameters differently, and its arguments are copied anyway. Tools that take no arguments account for 164, 138 and 150 of the 300, 277 and 267 calls that equal the real one by coincidence; in the rest, another row happened to ask for the same values, or a built call's copied values happened to match. The control is also scored on nearly as many tokens as the real arm, so it isn't simply a shorter run:
+Built calls are the largest group, 7,203 of 13,550 for seed 1, so in more than half the control's calls no other row calls the drawn tool. **Other schema** means another row calls a tool of the same name but lists its parameters differently, and its arguments are copied anyway. Tools that take no arguments account for 164, 138 and 150 of the 300, 277 and 267 calls that equal the real one by coincidence; in the rest, another row happened to ask for the same values, or a built call's copied values happened to match. The control is also scored on nearly as many tokens as the real arm, so it isn't simply a shorter run (from [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
 
 <!-- RECEIPT: r4a-tokens -->
 ```text
@@ -1452,7 +1487,7 @@ Paired by task and averaged over seeds, as the comparisons above are, SFT is rig
 
 That's 30.0 points more, with an interval of [+26.8, +33.2], and most of the difference is wrong arguments going from 204 to 62-73 per seed. The control is right almost nowhere: it calls the wrong tool on most tasks, and when it picks the right one, it fills it with values from another row's call.
 
-Choosing, the harm check:
+Choosing, the harm check, from [`_r5d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py):
 
 <!-- RECEIPT: r5d-choose -->
 ```text
@@ -1467,7 +1502,7 @@ Choosing, the harm check:
   SFT - control         -64.0  [-66.3, -61.5]         yes
 ```
 
-SFT didn't change it: −0.5 points, with an interval that includes 0, from a start of 1.5%. On BFCL's call items it moved slightly the other way, toward fewer wrong choices: −1.3 points [−2.5, −0.1], from 3.1% to 1.9% (same report, its BFCL choosing rows; not a primary comparison). The control is where choosing breaks, at 65.0%, which is what training on random tools should do. Its right-function rate is the check that the control does what it was built for (same report):
+SFT didn't change it: −0.5 points, with an interval that includes 0, from a start of 1.5%. On BFCL's call items it moved slightly the other way, toward fewer wrong choices: −1.3 points [−2.5, −0.1], from 3.1% to 1.9% (same report, its BFCL choosing rows; not a primary comparison). The control is where choosing breaks, at 65.0%, which is what training on random tools should do. Its right-function rate is the check that the control does what it was built for ([`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r5b-fn -->
 ```text
@@ -1753,7 +1788,7 @@ Post 8's measure carries over unchanged. GRPO compares each answer with the othe
 
 The untrained model gives mixed groups on 197 of the 400 tasks, 49.3%, and the SFT runs on 31.5%, 31.8% and 27.0%. That's fewer, and still far above the 10% that condition (c) asked for. In post 8's unit it's 61.6 mixed groups per 1,000 answers untrained against 39.4, 39.7 and 33.8. The control has almost none, because it's all wrong on nearly every task.
 
-A share can fall for good reasons or bad ones. A mixed task can become all right, which means SFT taught it and a reward has less left to do there; an all-wrong task can become mixed, which is new signal; a mixed task can become all wrong, which is damage. So the report follows each task from its untrained group to its group after training. Sampling is random, though, and some tasks change group with no training at all. To measure how many, the untrained model samples the same tasks a second time with a different generation seed, and its movements are the **noise floor**:
+A share can fall for good reasons or bad ones. A mixed task can become all right, which means SFT taught it and a reward has less left to do there; an all-wrong task can become mixed, which is new signal; a mixed task can become all wrong, which is damage. So the report follows each task from its untrained group to its group after training. Sampling is random, though, and some tasks change group with no training at all. To measure how many, the untrained model samples the same tasks a second time with a different generation seed, and its movements are the **noise floor** ([`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r6a-floor -->
 ```text
@@ -1765,7 +1800,7 @@ A share can fall for good reasons or bad ones. A mixed task can become all right
   all wrong -> all wrong         16.8%     [13.3, 20.5]
 ```
 
-Sampling again moves 8.0% of the tasks from mixed to all right and 6.3% from mixed to all wrong, with no training at all. A movement after training is read only beyond that floor. SFT's, with each one's interval (same report):
+Sampling again moves 8.0% of the tasks from mixed to all right and 6.3% from mixed to all wrong, with no training at all. A movement after training is read only beyond that floor. SFT's, with each one's interval (same report, [`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r6a-sft -->
 ```text
@@ -1812,7 +1847,7 @@ The base model gets the same measure, read tag-free as in [§5](#what-sft-gives-
   control 3    400        399      1          0   0.3%     0.3
 ```
 
-Untrained, the base model is all wrong on 376 of the 400 tasks and mixed on 24, 6.0%. After SFT it's mixed on 42.5%, 49.3% and 43.0%: more than the instruct model's SFT runs, and about as many as the untrained instruct model's 49.3%. The control is all wrong nearly everywhere, as it was for the instruct model. Against the base model's own noise floor (same report):
+Untrained, the base model is all wrong on 376 of the 400 tasks and mixed on 24, 6.0%. After SFT it's mixed on 42.5%, 49.3% and 43.0%: more than the instruct model's SFT runs, and about as many as the untrained instruct model's 49.3%. The control is all wrong nearly everywhere, as it was for the instruct model. Against the base model's own noise floor (same report, [`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r6a-sft-base -->
 ```text
