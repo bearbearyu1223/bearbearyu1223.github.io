@@ -1968,11 +1968,9 @@ This makes sense. The instruct model was already fairly capable, so SFT made man
 
 I started this experiment thinking SFT would be a straightforward preparation step before reinforcement learning. It turned out to be more interesting than I expected.
 
-For a base model, SFT can make an enormous difference. Qwen2.5-1.5B never wrote a call in the format the prompt asks for, and even counting the calls it wrote without tags, it was right on 12.3% of our tasks that need a call. After SFT it's right on 86.6% ([§5](#what-sft-gives-the-base-model)). For an instruction-tuned model the gains are more incremental. Qwen2.5-1.5B-Instruct went from 60.0% to 90.0%, mostly by filling arguments better, the one gain that needed the right calls: the control, trained on random calls, got worse at filling ([§5](#the-instruct-model)).
+For a base model, SFT can make an enormous difference, teaching it to write structured calls and pick the right tool. For an instruction-tuned model, the gains are more incremental and mostly come from filling in arguments more accurately.
 
-But improving one behavior doesn't improve everything else. Both models became more willing to call and less willing to decline. Where no tool fits, the instruct model after SFT calls one anyway on 77.7% of our tasks, against 46.5% before ([§5](#what-it-cost)), and the base model after SFT declines on only 0.3% of them ([§5](#what-sft-gives-the-base-model)). And a reasonable-looking filtering decision, made so the control would be fair, taught the instruct model not to call when it's offered a single tool. It cost the model on a different benchmark: right on BFCL's call items fell from 85.1% to 51.3%, and retraining without those rows took its one-function items from 33.8% to 77.3% ([§5](#the-one-tool-rerun)). The base model gained least on the same items, so it probably learned the same rule, but I only retrained the instruct model.
-
-Both trained models still leave a reward something to work with. Sampled 8 times per task, the instruct model's SFT runs give a mix of right and wrong answers on 31.5%, 31.8% and 27.0% of the tasks that need a call, down from 49.3%, and the base model's on 42.5%, 49.3% and 43.0%, up from 6.0% ([§6](#ready-for-rl)).
+But improving one behavior doesn't necessarily improve everything else. The model can become more willing to call tools while becoming less willing to decline. And a seemingly reasonable data-filtering decision can introduce a pattern that seriously hurts performance on a different benchmark.
 
 The next question is whether reinforcement learning can take tool calling further than SFT, especially when a call is rewarded for what it does rather than for how closely it matches a reference.
 
