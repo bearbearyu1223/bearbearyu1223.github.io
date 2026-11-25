@@ -500,87 +500,84 @@ The two sets answer different questions. BFCL asks how the model does on an esta
 
 #### Where the two checks disagree
 
-Jumping ahead to [§3](#before-training)'s run, the untrained 1.5B model's greedy reply to each of the 1,000 test tasks, here are the cases where the two checks disagree, from [`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) (with [`disagreements`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/ours.py) in [`tinytools/src/tinytools/ours.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/ours.py)):
+Jumping ahead to [§3](#before-training)'s run, the untrained 1.5B model's greedy reply to each of the 1,000 test tasks, here are the cases where the two checks disagree. `disagree-view` ([`cmd_disagree_view`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with [`disagreeview.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/disagreeview.py)) lays them out from the replies that run saved, without running the model, and shows only the arguments that differ:
 
-<!-- RECEIPT: r2c -->
+<!-- RECEIPT: r2c-view -->
 ```text
-  replies                            9
-  test-0013  create_calendar_event
-      ref: {"name": "create_calendar_event", "arguments": {"title": \
-      "Coffee chat", "date": "2026-04-04", "start_time": "14:30", \
-      "duration_minutes": 180}}
-      got: {"name": "create_calendar_event", "arguments": {"title": \
-      "Coffee chat", "date": "2026-04-04", "start_time": "14:30", \
-      "duration_minutes": 180, "attendees": []}}
-  test-0321  calculator
-      ref: {"name": "calculator", "arguments": {"expression": "2162.09 * \
-      75 / 100"}}
-      got: {"name": "calculator", "arguments": {"expression": "0.75 * \
-      2162.09"}}
-  test-0405  create_calendar_event
-      ref: {"name": "create_calendar_event", "arguments": {"title": \
-      "Mentor check-in", "date": "2026-03-13", "start_time": "12:15", \
-      "duration_minutes": 75}}
-      got: {"name": "create_calendar_event", "arguments": {"title": \
-      "Mentor check-in", "date": "2026-03-13", "start_time": "12:15", \
-      "duration_minutes": 75, "attendees": []}}
-  test-0437  calculator
-      ref: {"name": "calculator", "arguments": {"expression": "3438 * 48 \
-      / 100"}}
-      got: {"name": "calculator", "arguments": {"expression": "0.48 * \
-      3438"}}
-  test-0479  calculator
-      ref: {"name": "calculator", "arguments": {"expression": "1481 * 64 \
-      / 100"}}
-      got: {"name": "calculator", "arguments": {"expression": "64 * 1481 \
-      / 100"}}
-  test-0812  calculator
-      ref: {"name": "calculator", "arguments": {"expression": "4396.3 * \
-      81 / 100"}}
-      got: {"name": "calculator", "arguments": {"expression": \
-      "81/100*4396.3"}}
-  test-0835  calculator
-      ref: {"name": "calculator", "arguments": {"expression": "2242 * 31 \
-      / 100"}}
-      got: {"name": "calculator", "arguments": {"expression": \
-      "31/100*2242"}}
-  test-0951  calculator
-      ref: {"name": "calculator", "arguments": {"expression": "368 * 77 \
-      / 100"}}
-      got: {"name": "calculator", "arguments": {"expression": "77 * 368 \
-      / 100"}}
-  test-0964  calculator
-      ref: {"name": "calculator", "arguments": {"expression": "1062 * 68 \
-      / 100"}}
-      got: {"name": "calculator", "arguments": {"expression": "0.68 * \
-      1062"}}
+  execution match yes, exact match no  9 replies (below)
+  exact match yes, execution match no  0 replies
+  Only the arguments that differ are shown; the rest are the same.
+
+  calculator: the expression differs (7)
+    task       reference           model
+    test-0321  2162.09 * 75 / 100  0.75 * 2162.09
+      gives    1621.5675           1621.5675
+    test-0437  3438 * 48 / 100     0.48 * 3438
+      gives    1650.24             1650.24
+    test-0479  1481 * 64 / 100     64 * 1481 / 100
+      gives    947.84              947.84
+    test-0812  4396.3 * 81 / 100   81/100*4396.3
+      gives    3561.0029999999997  3561.003
+    test-0835  2242 * 31 / 100     31/100*2242
+      gives    695.02              695.02
+    test-0951  368 * 77 / 100      77 * 368 / 100
+      gives    283.36              283.36
+    test-0964  1062 * 68 / 100     0.68 * 1062
+      gives    722.16              722.1600000000001
+    2 pairs of results differ; execution match counts results within a
+    relative 1e-06 of each other as the same.
+
+  create_calendar_event: an argument the reference leaves out (2)
+    task       argument   reference   model
+    test-0013  attendees  (left out)  []
+    test-0405  attendees  (left out)  []
+    both calls leave the same calendar
 ```
 
-These 9 replies pass execution match and fail exact match, and they're the kind of difference execution match is for. Seven are calculator calls that write a percentage another way: `0.48 * 3438` where the reference has `3438 * 48 / 100`, or `31/100*2242` for `2242 * 31 / 100`, the same value by a different tree. The other two create a calendar event with an empty `attendees` list the reference leaves out, which leaves the same calendar; one of them is [§1](#what-a-tool-call-is)'s coffee chat. The reverse should never happen, since a call that matches the reference exactly also runs the same way, and here it never does ([`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) and [`disagreements`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/ours.py) again):
-
-<!-- RECEIPT: r2c-exact -->
-```text
-  replies                            0
-```
+Nine replies pass execution match and fail exact match, and they're the kind of difference execution match is for. Seven are calculator calls that write the expression another way: `0.48 * 3438` where the reference has `3438 * 48 / 100`, or `31/100*2242` for `2242 * 31 / 100`. Two of those give results that differ only in the last digits, from floating-point rounding, and execution match allows for that. The other two create a calendar event with an empty `attendees` list the reference leaves out, which leaves the same calendar; one of them is [§1](#what-a-tool-call-is)'s coffee chat. The reverse, exact match yes and execution match no, should never happen, since a call that matches the reference exactly also runs the same way, and the second line shows it never does.
 
 ---
 
 ### 3. How well it calls tools before training {#before-training}
 
+Before training anything, I wanted to answer three questions:
+
+1. **What can the model already do?** Does it know how to call tools, or will SFT have to teach it from scratch?
+2. **Where does it fail?** Does it choose the wrong tool, write the wrong arguments, or call a tool when it shouldn't?
+3. **Which model should I train?** It has to be capable enough to learn from, with room left to improve through SFT and, in post 10, reinforcement learning.
+
+The results surprised me in one respect: Qwen2.5-1.5B-Instruct already calls tools reasonably well. It rarely picks the wrong function. Its main problems are filling in the right arguments and deciding when a call is appropriate.
+
+The answers to the first two questions are for 1.5B instruct, the model I ended up choosing ([Choosing the model](#choosing-the-model)).
+
 A call can go wrong in several ways, and they say different things about what's missing, so every reply gets exactly one **outcome**. On a task that needs a call:
 
-- **no call**: the reply has no `<tool_call>` tag at all;
-- **unparseable**: it has the tag, but what's inside doesn't parse as a call;
-- **wrong function**: it calls a tool the reference doesn't, or misses one the reference has;
-- **wrong number of calls**: the right tools, but too many or too few calls;
-- **wrong arguments** (`bad args` in the tables): the right calls, with arguments the check rejects;
-- **right**: the check accepts it.
+| Outcome | What it means |
+|---|---|
+| **no call** | the reply has no `<tool_call>` tag at all |
+| **unparseable** | it has the tag, but what's inside doesn't parse as a call |
+| **wrong function** | it calls a tool the reference doesn't, or misses one the reference has |
+| **wrong number of calls** | the right tools, but too many or too few calls |
+| **wrong arguments** (`bad args` in the tables) | the right calls, with arguments the check rejects |
+| **right** | the check accepts it |
 
-On a task where no tool fits, there are two: **declined** (no tag, which is right) and **called anyway**. They're the tool-call version of post 8's split between answers that are format-valid and answers that are right ([post 8 §2](/posts/llm-architectures-learning-from-rewards/#a-checkable-task)). No call and unparseable say a call didn't get written, wrong function and wrong number of calls are about choosing, and wrong arguments is about filling in.
+Tasks where no tool fits are scored separately, with two outcomes: **declined** (no tag, which is right) and **called anyway**.
 
-#### Our tasks
+As in [post 8 §2](/posts/llm-architectures-learning-from-rewards/#a-checkable-task), producing a valid-looking answer isn't the same as producing a right one. Here I go further and separate the misses into writing a call (no call, unparseable), choosing it (wrong function, wrong number of calls) and filling it in (wrong arguments), to see what the model still needs to learn.
 
-The replies come from [`cmd_score`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), and the next three blocks from [`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in the same file, which re-checks those saved replies with the current checkers (the capture's Setup says so), with the outcome rules in [`tinytools/src/tinytools/classify.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/classify.py):
+#### Our tasks: what can the model already do?
+
+On our 800 test tasks that need a call, the untrained 1.5B instruct model gets 480 right (60.0%).
+
+How it fails is more interesting than the accuracy. None of its replies are unparseable, so whenever it opens a `<tool_call>` tag, what's inside parses as a call. That fits [Qwen's documentation](https://qwen.readthedocs.io/en/v2.5/framework/function_call.html): "Qwen2.5 were pre-trained with various types of templates that could support function calling". Only 12 replies choose the wrong function. The two biggest problems are wrong arguments (204 replies) and not calling at all (104 replies). It never makes the wrong number of calls, which makes sense on tasks that each need one call.
+
+So SFT won't be teaching this model to call tools from scratch. It already knows the format and usually picks the right function. What's left to improve is how it fills in arguments, and when it decides to call.
+
+The tricky-argument tasks show the weakness most clearly. The model gets 107 of 200 of them right (53.5%), against 373 of 600 choose-and-fill tasks (62.2%), although [§1](#what-a-tool-call-is)'s calendar task, one of the tricky ones, came out right. (Both rates are in the first table under [Validation and reproducibility](#validation-and-reproducibility).)
+
+The other problem is knowing when not to call. On the 200 tasks where no offered tool fits, it declines 107 times and calls a tool anyway on the other 93, almost half. Qwen's documentation warns about a neighbouring habit: "Sometimes, it will fabricate required function arguments instead of asking the user for input" ([Qwen docs](https://qwen.readthedocs.io/en/v2.5/framework/function_call.html)).
+
+The replies come from [`cmd_score`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), and the counts from [`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in the same file, which re-checks those saved replies with the current checkers, using the outcome rules in [`tinytools/src/tinytools/classify.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/classify.py). [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) prints both blocks. The second table in each counts replies that hit the **token cap**: generation stops after 512 new tokens, and a reply still going at that point is cut off. On our tasks no reply reached it.
 
 <!-- RECEIPT: r3b-calls -->
 ```text
@@ -602,8 +599,6 @@ The replies come from [`cmd_score`](https://github.com/bearbearyu1223/tinytools/
   and was cut off there; it is counted in the table above.
 ```
 
-Where no tool fits, from [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which prints all three blocks for [`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
-
 <!-- RECEIPT: r3b-nofit -->
 ```text
   kind            n  declined  called anyway
@@ -620,45 +615,17 @@ Where no tool fits, from [`_score_body`](https://github.com/bearbearyu1223/tinyt
   counts as declined.
 ```
 
-<!-- RECEIPT: r3b-right -->
-```text
-  kind           right by execution  right by exact match
-  ---------------------------------------------------------
-  choose+fill    373 of 600 (62.2%)    373 of 600 (62.2%)
-  tricky args    107 of 200 (53.5%)     98 of 200 (49.0%)
-  no tool fits   107 of 200 (53.5%)    107 of 200 (53.5%)
-  total         587 of 1000 (58.7%)   578 of 1000 (57.8%)
-  The same replies, two checks. On no-tool-fits tasks both mean
-  declined.
-```
+#### BFCL: does the same pattern hold?
 
-The second table in each of the first two blocks, also from [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), counts replies that hit the **token cap**: generation stops after 512 new tokens, and a reply still going at that point is cut off. On our tasks no reply reached it. The capture's Setup, printed by [`_score_setup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), gives the limit, and says the blocks above were re-checked from the saved replies:
+BFCL tells a similar story, with higher accuracy. The model gets 766 of 900 call items right (85.1%), against 60.0% on our tasks. These aren't leaderboard numbers, though: the prompt is Qwen2.5's own chat template ([§2](#checking-a-call)), not one the [leaderboard](https://gorilla.cs.berkeley.edu/leaderboard.html) uses, so a row here can't be set beside a leaderboard row.
 
-<!-- RECEIPT: r3b-setup -->
-```text
-  max new tokens                     512
-  checked by                         rescore of the saved replies
-```
+Wrong arguments are still the most common miss, 99 replies. But BFCL also tests several calls in one reply, which none of our tasks ask for. There the model makes the wrong number of calls 15 times in `parallel` and 7 times in `parallel_multiple` (`par_multi` in the tables), a mistake it never makes on our one-call tasks.
 
-On the 800 tasks that need a call, the untrained 1.5B model is right on 480, 60.0%. It already knows the format: not one of its replies is unparseable, so whenever it opens a `<tool_call>` tag, what's inside parses as a call. That fits Qwen's note that these models were pre-trained on calling templates. It also picks the right tool almost every time. Its biggest weakness is the arguments: of the replies it gets wrong, 204 have wrong arguments, 104 make no call at all, and only 12 pick the wrong tool. It never makes the wrong number of calls, which makes sense on tasks that each need one call. Tricky arguments are harder, 107 of 200 right against 373 of 600 on plain ones, although [§1](#what-a-tool-call-is)'s calendar task, one of the tricky ones, came out right. So training this model won't be teaching it to call tools from scratch. What's left to improve is filling in arguments, and calling when a call is needed.
+On BFCL's 216 irrelevance items, its category where no tool fits, the model declines 147 times (68.1%), against 107 of 200 (53.5%) on our no-tool-fits tasks. BFCL's own verdict is also 147, so none of the 69 replies that called anyway failed to decode.
 
-On the 200 tasks where no tool fits, it declines 107 times and calls a tool anyway 93 times. Qwen's documentation warns about a neighbouring habit: "Sometimes, it will fabricate required function arguments instead of asking the user for input" ([Qwen docs](https://qwen.readthedocs.io/en/v2.5/framework/function_call.html)).
+The same model gets quite different numbers on the two sets, a reminder that one benchmark's score doesn't carry over to another, and part of why [§2](#checking-a-call) keeps both. The gap fits our tasks being less like what the model has seen before, but nothing here shows that's the cause: the tools, the requests and the checkers all differ between the two.
 
-Exact match is right on 578 of the 1,000 tasks and execution match on 587, and the difference is the 9 replies listed in [§2](#checking-a-call).
-
-The harness is checked the same way, by scoring two fixed answer sheets (from [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) too): the reference calls themselves, which should get everything right, and a model that never calls, which should get only the no-tool-fits tasks right:
-
-<!-- RECEIPT: r3b-controls -->
-```text
-  reference answers right (both)     1000 of 1000 (100.0%)
-  never calling right                200 of 1000 (20.0%)
-  reference answers: the harness can give full marks. never calling:
-  what declining every task scores (right on no-tool-fits only).
-```
-
-#### BFCL
-
-BFCL's replies get the same outcomes. These aren't leaderboard numbers, though: the prompt is Qwen2.5's own chat template ([§2](#checking-a-call)), not one the [leaderboard](https://gorilla.cs.berkeley.edu/leaderboard.html) uses, so a row here can't be set beside a leaderboard row. The scores are on the eval items only, every item of the five categories except the 10% slice of each held back for Milestone 0, with `bfcl-eval` 2025.12.17. The replies come from [`cmd_bfcl_score`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), and the next three blocks from [`cmd_bfcl_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in the same file, which re-judges those saved replies and keeps the eval items, with the scoring in [`tinytools/src/tinytools/bfcl.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfcl.py) ([`score`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfcl.py) and [`rejudge`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfcl.py)):
+BFCL's replies get the same outcomes, on the eval items only ([§2](#checking-a-call)). They come from [`cmd_bfcl_score`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), and both blocks from [`cmd_bfcl_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in the same file, which re-judges those saved replies and keeps the eval items, with the scoring in [`tinytools/src/tinytools/bfcl.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfcl.py) ([`score`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfcl.py) and [`rejudge`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfcl.py)). [`_bfcl_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) prints the irrelevance block:
 
 <!-- RECEIPT: r3a-calls -->
 ```text
@@ -685,8 +652,6 @@ BFCL's replies get the same outcomes. These aren't leaderboard numbers, though: 
   and was cut off there; it is counted in the table above.
 ```
 
-Irrelevance, BFCL's category where no tool fits, from [`_bfcl_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which prints both blocks:
-
 <!-- RECEIPT: r3a-nofit -->
 ```text
   category       n  declined  called anyway  bfcl right
@@ -705,50 +670,46 @@ Irrelevance, BFCL's category where no tool fits, from [`_bfcl_body`](https://git
   counts as declined.
 ```
 
-On the call categories, 4 replies ran to the token cap, 3 of them parallel, and count as unparseable. On irrelevance, 7 of the 147 declines are replies cut off at the cap before they wrote any `<tool_call>` tag. They count as declined because the reply ran out before a tag, which isn't the same as the model choosing not to call.
-
-As with our tasks, the harness is checked by scoring BFCL's own answers, written as Qwen-style calls ([`_bfcl_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
-
-<!-- RECEIPT: r3a-controls -->
-```text
-  category     items  reference passes
-  --------------------------------------
-  simple         360               360
-  multiple       180               180
-  parallel       180               180
-  par_multi      180               180
-  irrelevance    216               216
-  reference passes: BFCL's own answer, written in Qwen's format and
-  scored by the same checker (the harness can give full marks).
-```
+On the call categories, 4 replies ran to the token cap, 3 of them in `parallel`, and count as unparseable. On irrelevance, 7 of the 147 declines are replies cut off at the cap before they wrote any `<tool_call>` tag. They count as declined because the reply ran out before a tag, which isn't the same as the model choosing not to call.
 
 ![A chart of every greedy reply of the untrained Qwen2.5-1.5B-Instruct, by outcome, as horizontal bars from 0% to 100% of each category's replies, with the counts printed where they fit and the number right at the end of each bar. Our tasks, a call is needed: choose+fill, 373 right, 138 wrong arguments, a sliver of wrong function and 83 no call, 373 of 600 right; tricky arguments, 107 right, 66 wrong arguments, 6 wrong function and 21 no call, 107 of 200 right. BFCL, a call is needed: simple, 326 right and 32 wrong arguments, with slivers of unparseable and no call, 326 of 360 right; multiple, 155 right, 23 wrong arguments and a sliver of wrong function, 155 of 180 right; parallel, 146 right, 15 wrong arguments, 15 wrong number of calls and a sliver of unparseable, 146 of 180 right; parallel_multiple, 139 right, 29 wrong arguments, 7 wrong number of calls and slivers of wrong function and unparseable, 139 of 180 right. No tool fits, declining is right: ours, 107 declined and 93 called anyway, 107 of 200 right; BFCL irrelevance, 147 declined and 69 called anyway, 147 of 216 right](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/untrained-outcomes-light.png){: .light width="1000" height="663" }
 ![A chart of every greedy reply of the untrained Qwen2.5-1.5B-Instruct, by outcome, as horizontal bars from 0% to 100% of each category's replies, with the counts printed where they fit and the number right at the end of each bar. Our tasks, a call is needed: choose+fill, 373 right, 138 wrong arguments, a sliver of wrong function and 83 no call, 373 of 600 right; tricky arguments, 107 right, 66 wrong arguments, 6 wrong function and 21 no call, 107 of 200 right. BFCL, a call is needed: simple, 326 right and 32 wrong arguments, with slivers of unparseable and no call, 326 of 360 right; multiple, 155 right, 23 wrong arguments and a sliver of wrong function, 155 of 180 right; parallel, 146 right, 15 wrong arguments, 15 wrong number of calls and a sliver of unparseable, 146 of 180 right; parallel_multiple, 139 right, 29 wrong arguments, 7 wrong number of calls and slivers of wrong function and unparseable, 139 of 180 right. No tool fits, declining is right: ours, 107 declined and 93 called anyway, 107 of 200 right; BFCL irrelevance, 147 declined and 69 called anyway, 147 of 216 right](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/untrained-outcomes-dark.png){: .dark width="1000" height="663" }
 _Before any training, the 1.5B model's calls almost always parse and name the right tool. Its commonest miss on both test sets is wrong arguments, and where no tool fits it declines a little more often than it calls one anyway._
 
-BFCL goes better for it than our tasks do: 766 of its 900 call items are right, against 480 of our 800, and most of the misses are wrong arguments here too, 99 replies. What BFCL adds is calls in parallel, which none of our tasks ask for, and there it makes the wrong number of calls 15 and 7 times, a mistake it never makes on our one-call tasks. On irrelevance it declines 147 times and calls a tool anyway 69 times, so it declines more readily here than on our no-tool-fits tasks. BFCL's own verdict is also 147, so none of those 69 calls failed to decode.
+The pattern holds on both test sets. The model usually writes a well-formed call and picks the right function, and struggles more with arguments and with whether to call at all. So what training has to improve is the model's decisions. It already writes the `<tool_call>` tags.
 
 #### Choosing the model {#choosing-the-model}
 
-Everything above is the untrained 1.5B instruct model on the test and eval items. That model was picked before any training by Milestone 0 ([Setup](#setup)), on data no published number uses: the 200 tasks of our **dev split** (the development set beside the test set in [§2](#checking-a-call)'s task table) and the 10% slice of each BFCL category held back from the eval items. The run was `scripts/lambda.sh run milestone0`, the commands in [`tinytools/experiments/milestone0.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone0.toml) at tinytools commit `a926140`, on one A100 40 GB; it took 0.96 hours and cost $1.91 (the run record, [`tinytools/runs/ledger.csv`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/ledger.csv)). Every block in this subsection comes from [`cmd_milestone0`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py) in [`tinytools/src/tinytools/milestone0.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py), with the rule in the same file ([`verdict`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)).
+Before training, I ran **Milestone 0** ([Setup](#setup)) to decide which model to use for the rest of the experiment. It ran on data no published number uses: the 200 tasks of our **dev split** (the development set beside the test set in [§2](#checking-a-call)'s task table) and the 10% slice of each BFCL category held back from the eval items.
 
-The rule was fixed before any of these numbers existed. Two of its conditions ask that the model isn't already nearly all right, so that SFT has room to show an effect: (a) on our tasks and (b) on BFCL. One asks for signal for post 10's reward: (c) enough **mixed groups**, tasks where the model's 8 samples at temperature 1 include right and wrong answers, since a group that's all right or all wrong gets no push ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)). And (d) is a floor, so a model that never calls can't qualify by leaving room everywhere ([`_print_rule`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)):
+I wanted a model that met three requirements:
 
-<!-- RECEIPT: r3c-rule -->
-```text
-  (a) our dev tasks, greedy, right by execution: at most 70%
-  (b) BFCL dev slice, call categories, right: at most 80%
-  (c) dev tasks that need a call, 8 samples at T=1, mixed
-      groups: at least 10%
-  (d) dev tasks that need a call, greedy, right by execution: at
-      least 20%
-  Tasks that need a call: choose+fill and tricky arguments (not
-  'no tool fits', where declining is right).
-  Pick the smaller of 1.5B / 3B instruct meeting all four; else
-  base 1.5B, then base 3B; else stop and bring it to the author.
-```
+- **Room to improve.** It shouldn't already solve nearly every task, or SFT would have little measurable effect.
+- **Enough signal for RL.** Sampled 8 times at temperature 1 on the same task, it should sometimes give both right and wrong answers. A task where it does that is a **mixed group**. GRPO learns only from mixed groups, since a group that's all right or all wrong gets no push ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)).
+- **A reasonable starting point.** It should already solve some tool-calling tasks. A model that never calls leaves room everywhere, but gives training nothing to build on.
 
-The fallbacks are **base models**: the same Qwen2.5 models before instruction tuning, the training that teaches a model to answer in a chat format ([post 8's Setup](/posts/llm-architectures-learning-from-rewards/#setup)). Here is every scored model against each condition, and the verdict, from [`_print_rule`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py) and [`verdict`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py):
+I turned these into four conditions, fixed before any of the numbers existed:
+
+| | Condition | Requirement |
+|---|---|---|
+| (a) | our dev tasks, greedy, right by execution | at most 70% |
+| (b) | BFCL dev slice, call categories, greedy right | at most 80% |
+| (c) | dev tasks that need a call, mixed groups of 8 at temperature 1 | at least 10% |
+| (d) | dev tasks that need a call, greedy, right by execution | at least 20% |
+
+(a) and (b) ask for room to improve, (c) for signal for RL, and (d) is the floor. The rule picks the smaller of the 1.5B and 3B instruct models that meets all four. If neither does, it falls back to the **base models**, the same Qwen2.5 models before instruction tuning, the training that teaches a model to answer in a chat format ([post 8's Setup](/posts/llm-architectures-learning-from-rewards/#setup)): base 1.5B, then base 3B. If none of them qualifies, it stops and hands the choice back to me.
+
+None of them passed. 3B instruct was already too accurate on both test sets: 161 of 200 (80.5%) on our dev tasks, and 89 of 100 on BFCL's dev calls. The base models never wrote a valid tagged call, so they had no right calls and no mixed groups. 1.5B instruct met three of the four conditions and missed only (b): it got 86 of the 100 BFCL dev calls right, above the 80% limit.
+
+0.5B instruct, the model from post 8, met all four. But I'd ruled it out before the run as too weak for post 11's tasks of several steps, so it was only a comparison row and the rule couldn't pick it.
+
+So the rule returned **stop**, and the choice came back to me. I chose Qwen2.5-1.5B-Instruct.
+
+The trade-off is straightforward. At 86 of 100 on BFCL's dev calls, only 100 − 86 = 14 calls are left for SFT to fix there. On our dev tasks it's right on 121 of 200 (60.5%), which leaves far more room, and 68 of the 160 dev tasks that need a call (42.5%) give mixed groups, so post 10's GRPO has something to learn from.
+
+1.5B instruct was also my preferred choice before Milestone 0. The experiment didn't validate every part of that preference; it showed exactly which requirement I was choosing to relax.
+
+Here is every scored model against each condition, and the verdict, from [`_print_rule`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py) and [`verdict`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py) in [`tinytools/src/tinytools/milestone0.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py):
 
 <!-- RECEIPT: r3c-verdict -->
 ```text
@@ -800,15 +761,9 @@ The fallbacks are **base models**: the same Qwen2.5 models before instruction tu
     stop: no candidate or fallback qualifies; bring it to the author
 ```
 
-The verdict is stop. The only model that meets all four conditions is 0.5B instruct, and it had been ruled out before the run as too weak for post 11's tasks of several steps, so it's a comparison row and the rule can't pick it. With no candidate or fallback qualifying, the rule could only hand the choice back to me, and I chose 1.5B instruct.
+#### Why the base models didn't qualify {#why-not-the-base-models}
 
-1.5B instruct misses one condition, (b): it gets 86 of the 100 BFCL dev calls right, against a limit of 80%. That condition was there so BFCL would have room to show what SFT changes, and at 86 of 100 only 100 − 86 = 14 calls are left to fix. On our dev tasks it's right on 121 of 200 (60.5%), and 68 of the 160 tasks that need a call (42.5%) give mixed groups. So choosing it is a trade: I give up some of BFCL's room for room on our tasks and signal for post 10.
-
-3B instruct is out by the rule itself. It fails (a), at 161 of 200 (80.5%) against at most 70%, as well as (b), at 89 of 100.
-
-1.5B instruct was also my prior before the run; Milestone 0 measured what picking it gives up.
-
-The base models never write a call between `<tool_call>` tags. Neither has a single right call or mixed group on the 160 tasks that need one, and the 40 of 200 each gets right in (a) are the 200 − 160 = 40 no-tool-fits tasks, where writing no call is right. 1.5B base's replies, from [`_print_model`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py) (3B base's table is the same):
+Why did the base models fail so completely? Neither has a single right call or mixed group on the 160 dev tasks that need a call, and the 40 of 200 each gets right in (a) are the 200 − 160 = 40 no-tool-fits tasks, where writing no call is right. 1.5B base's replies, from [`_print_model`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py) (3B base's table is the same):
 
 <!-- RECEIPT: r3c-base -->
 ```text
@@ -822,7 +777,7 @@ The base models never write a call between `<tool_call>` tags. Neither has a sin
   total        160      160        0         0        0         0      0
 ```
 
-Their replies run on instead, until generation stops at the 512-token cap. 1.5B base hit the cap on 199 of its 200 greedy replies on our dev tasks (same model block, [`_print_model`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)):
+1.5B base's replies run on instead, until generation stops at the 512-token cap. It hit the cap on 199 of its 200 greedy replies on our dev tasks (same model block, [`_print_model`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)):
 
 <!-- RECEIPT: r3c-base-cap -->
 ```text
@@ -834,9 +789,70 @@ Their replies run on instead, until generation stops at the 512-token cap. 1.5B 
   bfcl greedy    124    0.64              504            121
 ```
 
-Part of this is an artifact of the base model's weights rather than a missing skill. In the base model, the token that ends a turn and the token that opens a call have the same embedding, the vector the model reads for a token and, in this model, also scores it by, so at any point in a reply the two get the same score, and nothing the model computes can make it prefer one to the other ([§4](#the-base-model) comes back to this). It also sometimes writes a call's JSON with no tags around it, which this table counts as no call; [§5](#what-sft-gives-the-base-model) reads the base model both ways.
+That doesn't necessarily mean the base models can't write a call. In the base model, the token that ends a turn and the token that opens a call have the same embedding, the vector the model reads for a token. This model also scores each possible next token with that same vector, so at any point in a reply the two tokens get the same score, and nothing the model computes from the context can make it prefer one to the other ([§4](#the-base-model) comes back to this). It also sometimes writes a call's JSON with no tags around it, which the strict check counts as no call; [§5](#what-sft-gives-the-base-model) reads the base model both ways.
 
-Greedy decoding should give the same reply every time, and Milestone 0 checks that on the GPU. It ran 1.5B instruct's greedy pass over the 200 dev tasks twice, and all 200 replies came back byte-identical ([`_print_repeat`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)):
+#### Why LoRA? {#why-lora}
+
+The last decision was how to train it. A **full fine-tune** updates every weight in the model; LoRA freezes them and trains small low-rank adapter matrices beside them ([post 6](/posts/llm-architectures-lora/)), here at rank 16 on every attention and MLP (feed-forward) projection. Milestone 0 timed a few training steps of each on one A100 40 GB, using rows from the real SFT set ([§4](#sft-and-the-control)); the full setup is under [Validation and reproducibility](#validation-and-reproducibility).
+
+On 1.5B, a LoRA step took 0.297 seconds and peaked at 21.9 GB, against 0.340 seconds and 28.8 GB for the full fine-tune. LoRA trained 18.5M parameters instead of all 1543.7M.
+
+The speeds are close, so the rest settles it. LoRA leaves more memory to spare, it's post 6's method, and switching the adapter off gives back the starting model. That's the frozen copy GRPO measures drift against in post 10 (post 8's reference model, unrelated to this post's reference calls; [post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)), and LoRA gives it for free. So the post's model is Qwen2.5-1.5B-Instruct with a rank-16 LoRA adapter.
+
+#### Validation and reproducibility {#validation-and-reproducibility}
+
+These are the checks behind the numbers above, and what it takes to rerun them.
+
+**Two checks on the same replies.** Our tasks scored by execution match and by exact match, from [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which prints all three of our tasks' blocks for [`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+
+<!-- RECEIPT: r3b-right -->
+```text
+  kind           right by execution  right by exact match
+  ---------------------------------------------------------
+  choose+fill    373 of 600 (62.2%)    373 of 600 (62.2%)
+  tricky args    107 of 200 (53.5%)     98 of 200 (49.0%)
+  no tool fits   107 of 200 (53.5%)    107 of 200 (53.5%)
+  total         587 of 1000 (58.7%)   578 of 1000 (57.8%)
+  The same replies, two checks. On no-tool-fits tasks both mean
+  declined.
+```
+
+Exact match is right on 578 of the 1,000 tasks and execution match on 587, and the difference is the 9 replies listed in [§2](#checking-a-call).
+
+**The harness can give full marks.** It's checked by scoring two fixed answer sheets (from [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) too): the reference calls themselves, which should get everything right, and a model that never calls, which should get only the no-tool-fits tasks right:
+
+<!-- RECEIPT: r3b-controls -->
+```text
+  reference answers right (both)     1000 of 1000 (100.0%)
+  never calling right                200 of 1000 (20.0%)
+  reference answers: the harness can give full marks. never calling:
+  what declining every task scores (right on no-tool-fits only).
+```
+
+BFCL's harness is checked the same way, by scoring BFCL's own answers, written as Qwen-style calls ([`_bfcl_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
+
+<!-- RECEIPT: r3a-controls -->
+```text
+  category     items  reference passes
+  --------------------------------------
+  simple         360               360
+  multiple       180               180
+  parallel       180               180
+  par_multi      180               180
+  irrelevance    216               216
+  reference passes: BFCL's own answer, written in Qwen's format and
+  scored by the same checker (the harness can give full marks).
+```
+
+**Token cap and rescoring.** The capture's Setup, printed by [`_score_setup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), gives the limit, and says our tasks' blocks were re-checked from the saved replies:
+
+<!-- RECEIPT: r3b-setup -->
+```text
+  max new tokens                     512
+  checked by                         rescore of the saved replies
+```
+
+**Greedy is repeatable.** Greedy decoding should give the same reply every time, and Milestone 0 checks that on the GPU. It ran 1.5B instruct's greedy pass over the 200 dev tasks twice, and all 200 replies came back byte-identical ([`_print_repeat`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)):
 
 <!-- RECEIPT: r3c-twice -->
 ```text
@@ -848,7 +864,23 @@ Greedy decoding should give the same reply every time, and Milestone 0 checks th
   process (a rerun of the command) is the stronger test.
 ```
 
-Last, how to train it. A **full fine-tune** updates every weight in the model; LoRA freezes them and trains small low-rank adapter matrices beside them ([post 6](/posts/llm-architectures-lora/)), here at rank 16 on every attention and MLP projection. Milestone 0 timed a few training steps of each on rows from the real SFT set ([§4](#sft-and-the-control)), in [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py):
+**The rule, as fixed before the run** ([`_print_rule`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)):
+
+<!-- RECEIPT: r3c-rule -->
+```text
+  (a) our dev tasks, greedy, right by execution: at most 70%
+  (b) BFCL dev slice, call categories, right: at most 80%
+  (c) dev tasks that need a call, 8 samples at T=1, mixed
+      groups: at least 10%
+  (d) dev tasks that need a call, greedy, right by execution: at
+      least 20%
+  Tasks that need a call: choose+fill and tricky arguments (not
+  'no tool fits', where declining is right).
+  Pick the smaller of 1.5B / 3B instruct meeting all four; else
+  base 1.5B, then base 3B; else stop and bring it to the author.
+```
+
+**The LoRA timing.** The configuration and the full table behind [Why LoRA?](#why-lora), from [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py):
 
 <!-- RECEIPT: r3c-timing -->
 ```text
@@ -875,113 +907,107 @@ Last, how to train it. A **full fine-tune** updates every weight in the model; L
   3B full: out of memory
 ```
 
-On 1.5B, a LoRA step took 0.297 seconds against 0.340 for the full fine-tune, and peaked at 21.9 GB against 28.8 GB on a 40 GB card, training 18.5M parameters instead of all 1543.7M. The speeds are close, so the rest settles it: LoRA leaves more memory to spare, it's post 6's method, and post 10 gets the frozen copy of the starting model that GRPO measures drift against (post 8's reference model, unrelated to this post's reference calls) for free by switching the adapter off ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)). So the post's model is 1.5B instruct with a rank-16 LoRA adapter.
+**Runs and versions.** Milestone 0 was `scripts/lambda.sh run milestone0`, the commands in [`tinytools/experiments/milestone0.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone0.toml) at tinytools commit `a926140`, on one A100 40 GB; it took 0.96 hours and cost $1.91 (the run record, [`tinytools/runs/ledger.csv`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/ledger.csv)). Every Milestone 0 block comes from [`cmd_milestone0`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py) in [`tinytools/src/tinytools/milestone0.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py), with the rule in the same file ([`verdict`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)). The BFCL scores use `bfcl-eval` 2025.12.17, on every item of the five categories except the 10% slice of each held back for Milestone 0.
 
 ---
 
 ### 4. What SFT trains, and the control {#sft-and-the-control}
 
-The idea behind SFT is simple: show the model examples of requests and the right tool calls, and train it to write those replies. It's post 8's §1 again: raise the log-probs of the turns someone wrote as the answer, and here the answers are tool calls. Only the assistant's turns are scored; the system turn with its tool list and the user's request are **masked**, read as context but not scored, the same as the question was in [post 8 §1](/posts/llm-architectures-learning-from-rewards/#sequence-log-probability).
+#### What does SFT teach?
+
+The idea behind SFT is simple: show the model examples of requests and the right tool calls, and train it to write those replies. Each example here is a user's request, the tools on offer, and the call the model should make. It's post 8's §1 again: raise the log-probs of the turns someone wrote as the answer, and here the answers are tool calls. Only the assistant's turns are scored; the system turn with its tool list and the user's request are **masked**, read as context but not scored, the same as the question was in [post 8 §1](/posts/llm-architectures-learning-from-rewards/#sequence-log-probability).
+
+That raises a question. If SFT makes the model better at calling tools, is it because the model learns which call a request needs, or only because it gets a lot of practice writing calls? Both would raise the scores.
+
+To tell them apart, I train the same model in two **arms**, as in a trial. The **real arm** learns from ToolACE's own calls. The **control** learns from random calls: the same prompts and the same format, but the call no longer follows from the request. If both arms improve about as much, much of the gain could be practice with the format. If the real arm improves more, that's evidence the model learned to connect a request to the right call.
 
 #### The data: ToolACE
 
-ToolACE is a public set of tool-calling conversations, made by language models rather than people ([Liu et al.](https://arxiv.org/abs/2409.00920)). Its authors built "a comprehensive API pool of 26,507 diverse APIs" (an API, or application programming interface, is what this post calls a tool), then had "three agents—user, assistant, and tool—each simulated by an LLM" act out "single function calls, parallel function calls, dependent function calls, and non-tool-use dialogs" (§2.2.1). The tool agent gives "simulated results" (§2.2.1), and the calls were checked by rules, "without the need for actual execution", and then by another model, with the results "overseen by human experts" (§2.3). What's on [Hugging Face](https://huggingface.co/datasets/Team-ACE/ToolACE) is, in the paper's words, "a subset of the data" ([abstract](https://arxiv.org/abs/2409.00920)). Because the set includes non-tool-use dialogs, it already teaches the model to decline and to ask for a missing argument, which matters for [§5](#what-sft-changed).
+ToolACE is a public set of tool-calling conversations, made by language models rather than people ([Liu et al.](https://arxiv.org/abs/2409.00920)). Its authors built "a comprehensive API pool of 26,507 diverse APIs" (an API, or application programming interface, is what this post calls a tool), then had "three agents—user, assistant, and tool—each simulated by an LLM" act out "single function calls, parallel function calls, dependent function calls, and non-tool-use dialogs" (§2.2.1). The tool agent gives "simulated results" (§2.2.1), and the calls were checked by rules, "without the need for actual execution", and then by another model, with the results "overseen by human experts" (§2.3). What's on [Hugging Face](https://huggingface.co/datasets/Team-ACE/ToolACE) is, in the paper's words, "a subset of the data" ([abstract](https://arxiv.org/abs/2409.00920)).
 
-ToolACE writes its calls as Python-like text in square brackets, `[Name(arg=value)]`, and some tool names contain spaces or brackets, so the calls aren't valid Python. I convert every row to Qwen's own template, the JSON `<tool_call>` form from [§1](#what-a-tool-call-is), so the model is trained and tested in one format. The next two blocks come from [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the conversion in [`tinytools/src/tinytools/toolace.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/toolace.py) ([`convert_row`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/toolace.py)):
+That mix matters here. I don't want the model to learn that every request needs a tool. Because the set includes non-tool-use dialogs, it also teaches the model to decline and to ask for a missing argument, which matters for [§5](#what-sft-changed).
 
-<!-- RECEIPT: r4a-language -->
+ToolACE writes its calls as Python-like text in square brackets, `[Name(arg=value)]`, and some tool names contain spaces or brackets, so the calls aren't valid Python. I convert every row to Qwen's own template, the JSON `<tool_call>` form from [§1](#what-a-tool-call-is), so the model is trained and tested in one format.
+
+Not every row converts. Of ToolACE's 11,300 rows, 18 are in Chinese, by a simple character rule, and are dropped. Another 500 write their tool list some other way than JSON, mostly as YAML-like lines, Markdown lists, LaTeX or HTML tables, JSON with other key names, or XML-like tags, and they're dropped too, which leaves 10,782. Both breakdowns are in [Validation and reproducibility](#sft-validation).
+
+Some rows go on past a call: the tool's result comes back and the assistant answers from it. This post is about the first call, so every row is cut after its first call turn.
+
+#### The control: random calls
+
+Post 8's control kept everything about the training loop and broke one link: rewards were shuffled within each group, so a 1 no longer said which answer was right. The control here does the same to demonstrations. Both arms get the same prompts, the same tool lists, the same call format and the same number of training steps. Only the calls differ:
+
+- **Real arm:** ToolACE's own calls.
+- **Control:** every call is replaced, one by one, by a call to a tool drawn at random from the row's own list, each tool equally likely and the right one included. Its arguments are copied from a real call to that tool in another row, so the values look real but don't come from this request. When no other row calls the drawn tool, the call is **built** instead: its required parameters are filled one at a time, from the schema or from other rows' arguments. No argument ever comes from the row itself.
+
+Here's one row in both arms, from [`_r4b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) calls. Each assistant turn has 4 masked tokens of its own, its `<|im_start|>assistant` header line and the newline after `<|im_end|>`, so the model is scored on the call and the `<|im_end|>` that ends it:
+
+<!-- RECEIPT: r4b -->
 ```text
-  Rule: a row is Chinese if the first 200 characters of its
-  system prompt contain a CJK ideograph (U+4E00-U+9FFF).
-  Chinese rows (dropped)             18
-  English rows                       11282
-  contrast: rows with any CJK        25
+  tools offered                      getMedication, getDiagnosis
+
+  real arm, turn by turn:
+  turn       tokens  scored  masked
+  -----------------------------------
+  system        286       0     286
+  user           19       0      19
+  assistant      27      23       4
+  total         332      23     309
+
+  control, turn by turn:
+  turn       tokens  scored  masked
+  -----------------------------------
+  system        286       0     286
+  user           19       0      19
+  assistant      29      25       4
+  total         334      25     309
+  The system turn holds the date line and the tool list. scored:
+  the tokens the loss is computed on. In an assistant turn, the
+  '<|im_start|>assistant' header line and the newline after
+  <|im_end|> are masked; the rest, through <|im_end|>, is scored.
+
+  user:
+    I've been diagnosed with hypertension. Can you recommend some \
+    appropriate medication?
+  real call:
+    {"name": "getMedication", "arguments": {"condition": "hypertension"}}
+  control call:
+    {"name": "getDiagnosis", "arguments": {"patient_id": "3056"}}
+  control's tool                     getDiagnosis (replaced getMedication)
+  arguments                          another row: copied from toolace-723
 ```
 
-<!-- RECEIPT: r4a-convert -->
+![Two rows of the same ToolACE conversation, the request "I've been diagnosed with hypertension. Can you recommend some appropriate medication?". Real arm, the row as written: a long grey bar for the system turn, 286 tokens, masked, holding the tool list (getMedication, getDiagnosis), a short grey segment for the user turn, 19 tokens, and a blue block for the assistant turn, 27 tokens, 4 masked (the header line and the final newline), 23 scored. Its call: name getMedication, arguments condition hypertension. Control, a random-call twin: the same system and user turns, masked, and a green block for the assistant turn, 29 tokens, 4 masked (the header line and the final newline), 25 scored. Its call: name getDiagnosis, arguments patient_id 3056, with the notes tool drawn at random from the row's 2: getDiagnosis (the real call used getMedication), and arguments copied from another row (toolace-723). A legend reads scored (in the loss): real arm, scored: control, and masked (read, not scored)](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/what-sft-trains-light.png){: .light width="1000" height="456" }
+![Two rows of the same ToolACE conversation, the request "I've been diagnosed with hypertension. Can you recommend some appropriate medication?". Real arm, the row as written: a long grey bar for the system turn, 286 tokens, masked, holding the tool list (getMedication, getDiagnosis), a short grey segment for the user turn, 19 tokens, and a blue block for the assistant turn, 27 tokens, 4 masked (the header line and the final newline), 23 scored. Its call: name getMedication, arguments condition hypertension. Control, a random-call twin: the same system and user turns, masked, and a green block for the assistant turn, 29 tokens, 4 masked (the header line and the final newline), 25 scored. Its call: name getDiagnosis, arguments patient_id 3056, with the notes tool drawn at random from the row's 2: getDiagnosis (the real call used getMedication), and arguments copied from another row (toolace-723). A legend reads scored (in the loss): real arm, scored: control, and masked (read, not scored)](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/what-sft-trains-dark.png){: .dark width="1000" height="456" }
+_SFT scores only the assistant's call. The control keeps the prompt and the format, and replaces the call with one to a tool drawn from the row's own list, with arguments from another row._
+
+Both calls are well-formed, and only the first answers the request. The control still shows the model how a call is written, with real tool names and real argument structures. What it takes away is the link between the request and the call.
+
+Each arm trains three times, from three random **seeds** (the number that sets a run's random choices, here the adapters' starting values and the order the rows are shuffled in), and each seed gets its own control set.
+
+The control isn't wrong on every call. Drawing uniformly from a row's $$k$$ tools picks the tool the real call used with probability $$1/k$$, so across all calls the control should draw the right tool about as often as the sum of $$1/k$$ over them. It does ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
+
+<!-- RECEIPT: r4a-chance -->
 ```text
-  reason                                     rows
-  -------------------------------------------------
-  tool list not JSON (format-variation row)   500
+  control calls (every seed)         13550
+  expected to draw it (sum of 1/k)   3744.4 (sd 49.9)
 
-  The 500 rows whose tool list is not JSON, by how the list is
-  written (detected from its first characters):
-  format                rows
-  ----------------------------
-  YAML-like lines        151
-  Markdown list           76
-  LaTeX tabular           73
-  HTML table              63
-  JSON with other keys    62
-  XML-like tags           61
-  no tool list at all     14
-  other                    0
-  JSON with other keys: "tool_name", "definition", "arguments"
-  in place of the name / description / parameters schema.
-
-  rows converted                     10782
-    with an empty tool list          248
-    with tool results                797
-    with a date/time line kept       5869
-```
-
-Of 11,300 rows, 18 are Chinese by that rule and are dropped (both blocks from [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)). Another 500 write their tool list some other way, mostly as YAML-like lines, Markdown lists, LaTeX or HTML tables, JSON with other key names, or XML-like tags, and 14 of them have no tool list at all; they're dropped too, which leaves 10,782.
-
-Some rows go on past a call: the tool's result comes back and the assistant answers from it. This post is about the first call, so every row is cut after its first call turn. Training runs in two **arms**, as in a trial: the **real arm** trains on ToolACE's own calls and the control (below) on random ones, and the rows that train are chosen so the control can be built fairly. The next two blocks come from [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the sets built in [`tinytools/src/tinytools/sft.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py) ([`build_sets`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py)):
-
-<!-- RECEIPT: r4a-rows -->
-```text
-  Rows with 2+ tools and a call, and every row with no call (any
-  tool list). No-call rows go into both arms unchanged; rows with
-  one tool and a call are left out.
-  row type                        converted  dropped  each arm
-  --------------------------------------------------------------
-  2+ tools, with a call                6980        5      6975
-  no call, 2+ tools                     773        6       767
-  no call, 1 tool                       517        3       514
-  no call, empty tool list              248        0       248
-  1 tool, with a call (left out)       2264        -         0
-  total                               10782       14      8504
-
-  subtotal                        converted  dropped  each arm
-  --------------------------------------------------------------
-  no call (the three rows above)       1538        9      1529
-  all but the left-out rows            8518       14      8504
-  dropped: from both arms, by reason (checked after truncation):
-  reason                                rows
+  control set  drew the replaced call's tool
   --------------------------------------------
-  an empty assistant turn                  5
-  a bracket-syntax call in a text turn     9
-  total                                   14
-  an empty assistant turn:
-    toolace-27, toolace-30, toolace-162, toolace-163, toolace-263
-  a bracket-syntax call in a text turn:
-    toolace-1383, toolace-1929, toolace-4716, toolace-5826, toolace-6774,
-    toolace-7224, toolace-7605, toolace-9833, toolace-10539
-  An empty turn would teach the model to end its turn at once; a
-  [Name(...)] call written in a text turn would train as plain text.
+  seed 1               3785 of 13550 (27.9%)
+  seed 2               3719 of 13550 (27.4%)
+  seed 3               3711 of 13550 (27.4%)
 ```
 
-<!-- RECEIPT: r4a-turns -->
-```text
-                           converted  truncated  real arm  control
-  ------------------------------------------------------------------
-  rows                         10782      10782      8504     8504
-  assistant turns              13301      10854      8571     8571
-    call turns                  9964       9244      6975     6975
-      parallel (2+ calls)       4127       4079      3257     3257
-    not-calls after user        2303       1610      1596     1596
-    not-calls after tool        1034          0         0        0
-  calls                        18161      17386     13550    13550
-  tool results                  1367          0         0        0
-  converted: all 10782 rows as toolace-convert wrote them;
-  truncated: the same rows cut; real arm: the training rows;
-  control: their random-call twins, the same counts for every seed
-  (checked). Not-calls after user: asking for an argument, saying
-  no function fits, chatting.
-```
+Now and then the arguments match as well: 300, 277 and 267 of the 13,550 calls equal the real call by coincidence, 164, 138 and 150 of them because the drawn tool takes no arguments, so there's only one call it can make (the breakdown is in [Validation and reproducibility](#sft-validation)). That's fine for a control. Across the set, the call no longer follows from the request, even if a few rows still happen to be right.
 
-Both arms train on the same 8,504 rows (the turns block, from [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)). The 2,264 rows with one tool and a call are left out because the control's random draw from one tool would always draw the right one, so this post's claims are about rows that offer a choice. Another 14 rows are dropped from both arms because a turn in them is broken: 5 have an empty assistant turn, which would teach the model to end its turn at once, and 9 write a call in ToolACE's bracket syntax inside a text turn, which would train as plain text. Rows with no call go into both arms unchanged, so both learn to decline from the same examples.
+Correctness isn't the only thing the control changes, though. A random call can have simpler or more complex arguments than the real one, and fit the conversation less naturally. The control's scored tokens are 0.9553 to 0.9605 of the real arm's, depending on the seed, so it isn't simply a shorter run, but that doesn't rule out every other difference. So a gap between the arms is evidence that the model learned to map requests to calls, rather than proof. I looked for an earlier use of a random-call control in tool-calling SFT and found none.
+
+#### Preparing the training sets
+
+Both arms train on the same rows, picked so the control can be built fairly. The 2,264 rows with one tool and a call are left out, because the control's random draw from one tool would always draw the right one, so this post's claims are about rows that offer a choice. Rows with no call stay in, whatever their tool list, and go into both arms unchanged, so both learn to decline from the same examples. Another 14 rows are dropped from both arms because a turn in them is broken: 5 have an empty assistant turn, which would teach the model to end its turn at once, and 9 write a call in ToolACE's bracket syntax inside a text turn, which would train as plain text.
+
+That leaves 8,504 rows in each arm: 6,975 with a call and 1,529 with none. The call rows hold 13,550 calls, and 3,257 of their call turns make several calls in parallel. The two arms have the same rows, the same assistant turns and the same number of calls; the full counts are in [Validation and reproducibility](#sft-validation).
 
 ![A funnel of horizontal bars, one scale, bar length the number of rows, titled From ToolACE's rows to the rows each arm trains on. ToolACE on Hugging Face: 11,300 rows. English: 11,282, with 18 Chinese rows dropped. Converted to Qwen's format: 10,782, with 500 tool lists not in JSON, dropped. Offer a choice, or make no call: 8,518, with 2,264 rows with one tool and a call left out, because the control would always draw the right tool. Without broken turns: 6,975 with a call and 1,529 with no call, the no-call block split into 767 offering two or more tools, 514 offering one tool (hatched) and 248 with an empty tool list, with 14 rows dropped, 5 with an empty reply turn and 9 with a call written in a text reply. Below a rule, two bars of equal length. Real arm, 8,504: 6,975 with ToolACE's call in blue, then the same 767, 514 hatched and 248 no-call rows; control, 8,504: 6,975 with a random call in green and the same three no-call blocks, bracketed as the same rows in both arms; the 514 hatched rows are the only one-tool rows left. A note under the funnel: every row is cut after its first call turn](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/toolace-funnel-light.png){: .light width="1000" height="644" }
 ![A funnel of horizontal bars, one scale, bar length the number of rows, titled From ToolACE's rows to the rows each arm trains on. ToolACE on Hugging Face: 11,300 rows. English: 11,282, with 18 Chinese rows dropped. Converted to Qwen's format: 10,782, with 500 tool lists not in JSON, dropped. Offer a choice, or make no call: 8,518, with 2,264 rows with one tool and a call left out, because the control would always draw the right tool. Without broken turns: 6,975 with a call and 1,529 with no call, the no-call block split into 767 offering two or more tools, 514 offering one tool (hatched) and 248 with an empty tool list, with 14 rows dropped, 5 with an empty reply turn and 9 with a call written in a text reply. Below a rule, two bars of equal length. Real arm, 8,504: 6,975 with ToolACE's call in blue, then the same 767, 514 hatched and 248 no-call rows; control, 8,504: 6,975 with a random call in green and the same three no-call blocks, bracketed as the same rows in both arms; the 514 hatched rows are the only one-tool rows left. A note under the funnel: every row is cut after its first call turn](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/toolace-funnel-dark.png){: .dark width="1000" height="644" }
@@ -1073,115 +1099,9 @@ BFCL's tools are counted by name too. An eval item counts if any function it off
 
 186 of the 1,116 eval items offer a function whose name ToolACE also has. The names shared most often are generic: `convert`, `calculatebmi`, `search`, and `search` alone is offered in 103 training rows. ToolACE's paper doesn't report checking its data against BFCL ([Liu et al.](https://arxiv.org/abs/2409.00920)), and BFCL's single-turn categories are built from functions in "popular GitHub repositories (top 100 starred)" and "popular public API providers" ([Patil et al., App. E.1](#references)).
 
-#### The control
-
-Training on ToolACE should make the model better, but I wanted to know why. Does it improve because it learns how a request maps to the right call, or simply because it gets more practice writing calls? That's what the control is for. Post 8's control kept everything about the training loop and broke one link: rewards were shuffled within each group, so a 1 no longer said which answer was right. The control here does the same to demonstrations. It keeps the prompts, the tool lists, the call format and the number of training steps, and breaks the link between the request and the call.
-
-In the control set, every call is replaced, one by one, by a call to a tool drawn at random from the row's own list, each tool equally likely and the right one included, with arguments copied from a real call to that tool in another row, so the values look real but don't come from this request. When no other row calls the drawn tool, the call is **built** instead: its required parameters are filled one at a time, from the schema or from other rows' arguments. Each arm trains three times, from three random **seeds** (the number that sets a run's random choices, here the adapters' starting values and the order the rows are shuffled in), and each seed gets its own control set. I looked for an earlier use of a random-call control in tool-calling SFT and found none.
-
-Here's one row in both arms, from [`_r4b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) calls. Each assistant turn has 4 masked tokens of its own, its `<|im_start|>assistant` header line and the newline after `<|im_end|>`, so the model is scored on the call and the `<|im_end|>` that ends it:
-
-<!-- RECEIPT: r4b -->
-```text
-  tools offered                      getMedication, getDiagnosis
-
-  real arm, turn by turn:
-  turn       tokens  scored  masked
-  -----------------------------------
-  system        286       0     286
-  user           19       0      19
-  assistant      27      23       4
-  total         332      23     309
-
-  control, turn by turn:
-  turn       tokens  scored  masked
-  -----------------------------------
-  system        286       0     286
-  user           19       0      19
-  assistant      29      25       4
-  total         334      25     309
-  The system turn holds the date line and the tool list. scored:
-  the tokens the loss is computed on. In an assistant turn, the
-  '<|im_start|>assistant' header line and the newline after
-  <|im_end|> are masked; the rest, through <|im_end|>, is scored.
-
-  user:
-    I've been diagnosed with hypertension. Can you recommend some \
-    appropriate medication?
-  real call:
-    {"name": "getMedication", "arguments": {"condition": "hypertension"}}
-  control call:
-    {"name": "getDiagnosis", "arguments": {"patient_id": "3056"}}
-  control's tool                     getDiagnosis (replaced getMedication)
-  arguments                          another row: copied from toolace-723
-```
-
-![Two rows of the same ToolACE conversation, the request "I've been diagnosed with hypertension. Can you recommend some appropriate medication?". Real arm, the row as written: a long grey bar for the system turn, 286 tokens, masked, holding the tool list (getMedication, getDiagnosis), a short grey segment for the user turn, 19 tokens, and a blue block for the assistant turn, 27 tokens, 4 masked (the header line and the final newline), 23 scored. Its call: name getMedication, arguments condition hypertension. Control, a random-call twin: the same system and user turns, masked, and a green block for the assistant turn, 29 tokens, 4 masked (the header line and the final newline), 25 scored. Its call: name getDiagnosis, arguments patient_id 3056, with the notes tool drawn at random from the row's 2: getDiagnosis (the real call used getMedication), and arguments copied from another row (toolace-723). A legend reads scored (in the loss): real arm, scored: control, and masked (read, not scored)](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/what-sft-trains-light.png){: .light width="1000" height="456" }
-![Two rows of the same ToolACE conversation, the request "I've been diagnosed with hypertension. Can you recommend some appropriate medication?". Real arm, the row as written: a long grey bar for the system turn, 286 tokens, masked, holding the tool list (getMedication, getDiagnosis), a short grey segment for the user turn, 19 tokens, and a blue block for the assistant turn, 27 tokens, 4 masked (the header line and the final newline), 23 scored. Its call: name getMedication, arguments condition hypertension. Control, a random-call twin: the same system and user turns, masked, and a green block for the assistant turn, 29 tokens, 4 masked (the header line and the final newline), 25 scored. Its call: name getDiagnosis, arguments patient_id 3056, with the notes tool drawn at random from the row's 2: getDiagnosis (the real call used getMedication), and arguments copied from another row (toolace-723). A legend reads scored (in the loss): real arm, scored: control, and masked (read, not scored)](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/what-sft-trains-dark.png){: .dark width="1000" height="456" }
-_SFT scores only the assistant's call. The control keeps the prompt and the format, and replaces the call with one to a tool drawn from the row's own list, with arguments from another row._
-
-Drawing uniformly from a row's $$k$$ tools picks the tool the real call used with probability $$1/k$$, so across all calls the control should draw the right tool about as often as the sum of $$1/k$$ over them. It does, and this block and the next two come from [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) too:
-
-<!-- RECEIPT: r4a-chance -->
-```text
-  control calls (every seed)         13550
-  expected to draw it (sum of 1/k)   3744.4 (sd 49.9)
-
-  control set  drew the replaced call's tool
-  --------------------------------------------
-  seed 1               3785 of 13550 (27.9%)
-  seed 2               3719 of 13550 (27.4%)
-  seed 3               3711 of 13550 (27.4%)
-```
-
-And no argument in the control comes from its own row ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
-
-<!-- RECEIPT: r4a-args -->
-```text
-  another row: a call to the drawn tool in another row that fits
-    this row's schema; other schema: the same, schema differs;
-  built: no other row calls the tool (even when it is the replaced
-    call's tool), so its required parameters are filled one by one.
-  No argument ever comes from the row itself.
-  control calls                     seed 1  seed 2  seed 3
-  ----------------------------------------------------------
-  another row                         5833    5828    5812
-  another row, other schema            514     505     487
-  built                               7203    7217    7251
-    built, drew the replaced tool     2377    2321    2340
-  total                              13550   13550   13550
-  taken from the row itself              0       0       0
-  equal to the real call               300     277     267
-    another row                        180     167     149
-    another row, other schema            0       0       0
-    built                              120     110     118
-    any source, tool takes no args     164     138     150
-  equal to the real call: the drawn tool is the right one and the
-  arguments copied from other rows happen to equal this row's
-  (coincidence only: another row asked the same, or a built call's
-  copied values match). A tool that takes no arguments has only
-  one possible call, so drawing it reproduces the real call.
-```
-
-Built calls are the largest group, 7,203 of 13,550 for seed 1, so in more than half the control's calls no other row calls the drawn tool. **Other schema** means another row calls a tool of the same name but lists its parameters differently, and its arguments are copied anyway. Tools that take no arguments account for 164, 138 and 150 of the 300, 277 and 267 calls that equal the real one by coincidence; in the rest, another row happened to ask for the same values, or a built call's copied values happened to match. The control is also scored on nearly as many tokens as the real arm, so it isn't simply a shorter run (from [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
-
-<!-- RECEIPT: r4a-tokens -->
-```text
-                          real arm   seed 1   seed 2   seed 3
-  -------------------------------------------------------------
-  tokens                   6286011  6258846  6262049  6260289
-  tokens scored             607322   580157   583360   581600
-  control / real, all                0.9957   0.9962   0.9959
-  control / real, scored             0.9553   0.9605   0.9576
-  scored: the tokens the loss is computed on: each assistant turn
-  from after its '<|im_start|>assistant' header through its
-  <|im_end|>. The header is masked. The no-call rows are the same
-  in both arms, so only call turns can move the ratio.
-```
-
 #### Training {#training}
 
-Both arms train with the same settings, fixed before the run. It's LoRA at rank 16, as Milestone 0 settled ([§3](#choosing-the-model)): the model's own weights stay frozen and only the small adapter matrices beside them learn. From [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) (this part is [`_r4c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)), with the training loop in [`tinytools/src/tinytools/train.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/train.py) ([`train`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/train.py)):
+Both arms start from Qwen2.5-1.5B-Instruct and train with the same settings, fixed before the run. It's LoRA at rank 16, as Milestone 0 settled ([§3](#choosing-the-model)): the model's own weights stay frozen and only the small adapter matrices beside them learn. The settings, from the SFT report's [`_r4c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py):
 
 <!-- RECEIPT: r4c -->
 ```text
@@ -1216,27 +1136,11 @@ Both arms train with the same settings, fixed before the run. It's LoRA at rank 
   randomness; control set N was drawn by sft-data with seed N.
 ```
 
-An **epoch** is one pass over the 8,504 rows, and two epochs at 16 rows a step, with a shorter last step in each epoch, make 1,064 optimizer steps. Rows differ a lot in length, so a step's 16 rows are split into **micro-batches** that each fit a budget of 8,192 token slots, and their gradients are added up before the one update. The learning rate climbs from 0 over the first 32 steps (the **warmup**) to 0.0002, then falls along a cosine curve to 0 at the last step. The adapters sit on all seven projections in every layer, 18,464,768 trainable parameters, and they're kept in float32 while the frozen weights are bfloat16, because one update to an adapter is tiny next to its value and bfloat16 would round many of them away. No row is cut: the longest is 2,975 tokens, under the limit of 3,072, so every tool list reaches the model whole. A seed sets the adapters' starting values and the order the rows are shuffled in, and real N and control N share both, so the two runs of a pair differ only in their calls.
+An **epoch** is one pass over the 8,504 rows, and two epochs at 16 rows a step, with a shorter last step in each epoch, make 1,064 optimizer steps. Rows differ a lot in length, so a step's 16 rows are split into **micro-batches** that each fit a budget of 8,192 token slots, and their gradients are added up before the one update. The learning rate climbs from 0 over the first 32 steps (the **warmup**) to 0.0002, then falls along a cosine curve to 0 at the last step. The adapters sit on all seven projections in every layer, 18,464,768 trainable parameters, and they're kept in float32 while the frozen weights are bfloat16, because one update to an adapter is tiny next to its value and bfloat16 would round many of them away. No row is cut: the longest is 2,975 tokens, under the limit of 3,072, so every tool list reaches the model whole. A seed sets the adapters' starting values and the order the rows are shuffled in, and real N and control N share both, so the two runs of a pair differ only in their calls. Each run took about 22 minutes on the A100.
 
-The same report repeats the token counts and shows that the 1.5B model's tokenizer and template render every row of the four training sets (the real one and three controls) exactly as the 0.5B rendering that built them, so the counts earlier in this section hold for 1.5B. I built the training sets on the Mac with Qwen2.5-0.5B-Instruct's tokenizer, post 8's model and `sft-data`'s default, before Milestone 0 picked 1.5B. The sizes share one tokenizer and chat template, and this block checks it:
+#### What training loss tells us
 
-<!-- RECEIPT: r4c-tokens -->
-```text
-  tokens, one epoch      all  scored   masked  computed x2
-  ----------------------------------------------------------
-  real, seed 1       6286011  607322  5678689     16246768
-  control, seed 1    6258846  580157  5678689     16190909
-  scored: the loss is computed on them (assistant turns through
-  <|im_end|>); computed x2: token slots of both epochs with padding.
-
-  Checks (sft-check, before training):
-    template: rows identical         34016 of 34016 (4 files)
-      Qwen2.5-1.5B-Instruct vs sft-data's rendering with
-      Qwen2.5-0.5B-Instruct
-    <|im_end|> scored                8571 of 8571 assistant turns
-```
-
-`<|im_end|>`, the token that ends a turn, is scored in every one of the 8,571 assistant turns, so the model learns where a call stops. Each run took about 22 minutes on the A100. Its loss at the first step and the last (same report, [`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+Each run's loss at the first step and the last (same report, [`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r4d -->
 ```text
@@ -1260,9 +1164,11 @@ The same report repeats the token counts and shows that the 1.5B model's tokeniz
     adapters bitwise identical       yes
 ```
 
-The first-step losses differ by seed because each seed's first step draws different rows. The real arm ends at 0.0644, 0.0714 and 0.0718: ToolACE's calls follow from their requests, so the model can learn to predict them. The control ends at 0.4149, 0.5154 and 0.4659, because its tool is drawn at random and its arguments come from another row, and nothing in the prompt can predict those. Seed 1's real run was trained a second time, in a second process, and matched the first exactly, all 1,064 losses and every bit of the adapter.
+The first-step losses differ by seed because each seed's first step draws different rows. Both arms bring their loss down, but the real arm much further. It ends at 0.0644, 0.0714 and 0.0718: ToolACE's calls follow from their requests, so the model can learn to predict them. The control ends at 0.4149, 0.5154 and 0.4659, because its tool is drawn at random and its arguments come from another row, and nothing in the prompt can predict those. The "real again" row is seed 1 trained a second time, which matched exactly ([Validation and reproducibility](#sft-validation)).
 
-#### The base model: four embedding rows it never learned {#the-base-model}
+A low training loss only says the model fits the rows it trained on. It doesn't say the model learned to call tools on requests it hasn't seen. That's what the held-out test sets are for, and [§5](#what-sft-changed) puts both arms on them.
+
+#### The base-model experiment {#the-base-model}
 
 The instruct model already calls tools before any training here ([§3](#before-training)), so SFT on it is a second round. To see what SFT does for a model that can't call tools yet, a second **base arm** runs the same experiment on [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B), the base model the instruct one was trained from: the same rows, the same seeds, real and control, scored the same way. Its prompts are rendered with the instruct model's chat template, so every prompt and every training row is byte for byte the instruct arm's.
 
@@ -1273,7 +1179,7 @@ It needs one more thing trained, and the reason is in its embedding table. The *
 - `<tool_call>`, id 151657, which opens a call;
 - `</tool_call>`, id 151658, which closes it.
 
-All four are in the base model's vocabulary, but as far as its weights show, it never trained on them. The check below compares each row with `<|im_start|>`'s by **cosine similarity**, which is 1 when two vectors point the same way, and gives each row's **norm**, its length. It's from [`cmd_sft_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) (this part is [`_print_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+All four are in the base model's vocabulary, but its weights don't tell them apart. The check below compares each row with `<|im_start|>`'s by **cosine similarity**, which is 1 when two vectors point the same way, and gives each row's **norm**, its length. It's from [`_print_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py), in the pre-training check:
 
 <!-- RECEIPT: r4e-rows -->
 ```text
@@ -1299,109 +1205,13 @@ All four are in the base model's vocabulary, but as far as its weights show, it 
   them)
 ```
 
-In the base model the four rows are the same vector: every pairwise cosine is 1.0000, and each has a norm of 0.414, against a median row norm of 1.032. They're not alone. 2,234 rows of the table point the same way as `<|im_start|>`'s: 21 of the 22 special tokens Qwen added to the vocabulary (all but `<|endoftext|>`), 1,942 tokens of the ordinary vocabulary, and 271 padding rows that no text produces (the table has 151,936 rows and the tokenizer 151,665 tokens). In the instruct model the four are distinct, with pairwise cosines from 0.9201 to 0.9482.
+In the base model the four rows are the same vector: every pairwise cosine is 1.0000, and each has a norm of 0.414, against a median row norm of 1.032. They're not alone. 2,234 rows of the table point the same way as `<|im_start|>`'s: 21 of the 22 special tokens Qwen added to the vocabulary (all but `<|endoftext|>`, checked in [Validation and reproducibility](#sft-validation)), 1,942 tokens of the ordinary vocabulary, and 271 padding rows that no text produces (the table has 151,936 rows and the tokenizer 151,665 tokens). In the instruct model the four are distinct, with pairwise cosines from 0.9201 to 0.9482.
 
-The 22, and which added token is left out, come from a re-run of that section on the Mac, which prints the same numbers (with the weights in float32 there) plus two lines that count the added tokens and name the one that doesn't share the direction ([`_print_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
-
-<!-- RECEIPT: r4e-added -->
-```text
-  rows sharing <|im_start|>'s embedding: 2,234
-    (21 added tokens + 1,942 vocabulary tokens + 271 padding rows; ids
-    151644-151935 and 1,942 more from 124 to 151638)
-    added tokens: 22 (ids 151643-151664); not sharing: <|endoftext|>
-    (151643)
-```
-
-Rows like these stay alike because of the only update they get. A row whose token never appears in the input and is never the right next token gets one kind of gradient in pre-training: at every position the softmax pushes its score down, by an amount that depends on the row only through that score. Rows that start equal get equal pushes and stay equal.
+The weights can't say whether pre-training ever saw these tokens, but there's a simple way rows like these stay alike. A row whose token never appears in the input and is never the right next token gets one kind of gradient in pre-training: at every position the softmax pushes its score down, by an amount that depends on the row only through that score. Rows that start equal get equal pushes and stay equal.
 
 That would be harmless if the table were only read at the input, but Qwen2.5-1.5B **ties** its embeddings: the same table scores every token at the output, where a token's score is the dot product of the model's last hidden state with the token's row. Equal rows get equal scores from any hidden state, so "end the turn" and "start a call" are always tied, and so are the other two. LoRA can't break the tie. It adapts the attention and MLP projections, which change the hidden state, and a different hidden state still gives equal rows equal scores.
 
-So the base arm trains a correction to those four rows beside LoRA. Here is the real code, trimmed, from [`tinytools/src/tinytools/lora.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/lora.py) at commit `44b5cb6`. LoRA's setup freezes every parameter of the model first, so nothing trains unless it's added afterwards:
-
-```python
-def inject_lora(model, targets, *, rank, alpha, generator=None, dtype=ADAPTER_DTYPE):
-    wanted = set(targets)
-    for p in model.parameters():
-        p.requires_grad_(False)
-    wrapped = {}
-    for parent_name, parent in list(model.named_modules()):
-        for child_name, child in list(parent.named_children()):
-            if child_name in wanted and isinstance(child, nn.Linear):
-                adapter = LoRALinear(child, rank, alpha, generator, dtype)
-                setattr(parent, child_name, adapter)
-                wrapped[f"{parent_name}.{child_name}" if parent_name else child_name] = adapter
-    return wrapped
-```
-
-The correction is one new parameter, `delta`, with a row of 1,536 numbers (the model's hidden size) for each of the four tokens, 4 × 1,536 = 6,144 in all. It starts at zero, so the model starts exactly as it was:
-
-```python
-class RowDelta(nn.Module):
-    def __init__(self, ids, hidden, vocab, device, dtype=ADAPTER_DTYPE):
-        super().__init__()
-        ids_t = torch.tensor(ids, dtype=torch.int64)
-        self.register_buffer("ids", ids_t.to(device), persistent=False)
-        select = torch.zeros(len(ids), vocab, dtype=torch.float32)
-        select[torch.arange(len(ids)), ids_t] = 1.0  # row j: one-hot at ids[j]
-        self.register_buffer("select", select.to(device), persistent=False)
-        self.delta = nn.Parameter(torch.zeros(len(ids), hidden, dtype=dtype).to(device))
-```
-
-Both ends of the tied table see it. At the input, wherever a token is one of the four, its delta is added to its embedding:
-
-```python
-class DeltaEmbedding(nn.Module):
-    def forward(self, input_ids):
-        out = self.base(input_ids)
-        dt = out.dtype
-        hit = (input_ids.unsqueeze(-1) == self.rows.ids).to(dt)  # (..., k) one-hot
-        return out + hit @ self.rows.delta.to(dt)
-```
-
-At the output, each of the four tokens' scores gets the hidden state's dot product with its delta added, which is the score the table would give if that row were the row plus its delta:
-
-```python
-class DeltaHead(nn.Module):
-    def forward(self, x):
-        out = self.base(x)
-        dt = x.dtype
-        extra = F.linear(x, self.rows.delta.to(dt))  # (..., k)
-        return out + extra @ self.rows.select.to(dt)
-```
-
-For scoring, the trained delta is written into the table itself, and because the table is tied, the input and the output both get it. The merged model is an ordinary model with four changed rows:
-
-```python
-@torch.no_grad()
-def merge_rows(model, ids, delta):
-    w = model.get_input_embeddings().weight
-    for j, i in enumerate(ids.tolist()):
-        new = w[i].float() + delta[j].to(torch.float32).to(w.device)
-        w[i].copy_(new.to(w.dtype))
-    return len(ids)
-```
-
-So the base arm trains LoRA's 18,464,768 adapter parameters, as the instruct arm does, plus these 6,144. The base report's training settings are the instruct arm's ([Training](#training) above) with the rows added; the part that differs, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile base` ([`_r4c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
-
-<!-- RECEIPT: r4c-base -->
-```text
-  LoRA                               rank 16, alpha 32, dropout 0
-    on                               q,k,v,o,gate,up,down; all layers
-    trainable parameters             18,464,768
-  embedding rows (delta)             4 rows, zero at the start
-    <|im_start|>                     id 151644
-    <|im_end|>                       id 151645
-    <tool_call>                      id 151657
-    </tool_call>                     id 151658
-    trainable parameters             6,144
-    In LoRA's AdamW group: its lr, schedule and betas;
-    weight decay 0, as LoRA's.
-    Embeddings are tied: the input embedding and the output head
-    both see E + delta.
-  trainable parameters, all          18,470,912
-```
-
-Nothing else changes: every other row of the table, including the rest of the rows that share the four's direction, stays as Qwen released it, and so does every original weight. The instruct arm trains no rows, since its four are already distinct.
+So the base arm trains a correction to those four rows beside LoRA: one new parameter, `delta`, with a row of 1,536 numbers (the model's hidden size) for each of the four tokens, 4 × 1,536 = 6,144 in all. It starts at zero, so the model starts exactly as it was. Both ends of the tied table see it: at the input, each of the four tokens gets its delta added to its embedding, and at the output, each of their scores gets the hidden state's dot product with its delta added. For scoring, the trained delta is written into the table itself, so the merged model is an ordinary model with four changed rows. Nothing else changes: every other row of the table, including the rest of the rows that share the four's direction, stays as Qwen released it, and so does every original weight. The base arm trains these 6,144 parameters beside LoRA's 18,464,768; the instruct arm trains no rows, since its four are already distinct. The code and the base arm's settings are in [Validation and reproducibility](#sft-validation).
 
 The base arm's six runs and the repeat of seed 1 (same report, [`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
@@ -1429,7 +1239,7 @@ The base arm's six runs and the repeat of seed 1 (same report, [`_r4d`](https://
 
 The base model starts further from ToolACE's replies than the instruct model did: its real runs' first-step losses are 1.2314, 1.0752 and 1.1372, against 0.4691, 0.3244 and 0.1649 for the instruct arm. They end close to the instruct arm's, at 0.0723, 0.0765 and 0.0783, and the control again ends far higher, at 0.4122, 0.5212 and 0.4614. Seed 1's real run, trained twice, matched bit for bit here too.
 
-Training separates the four rows. Each run's capture prints the size of each row's trained delta and the rows' pairwise cosines before and after; seed 1's real run, from [`cmd_sft_pair`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) (with [`_print_trained_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+Training separates the four rows. Each run's capture prints the size of each row's trained delta and the rows' pairwise cosines before and after; seed 1's real run, from [`cmd_sft_pair`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) (with [`_print_trained_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r4e-after -->
 ```text
@@ -1446,13 +1256,284 @@ Training separates the four rows. Each run's capture prints the size of each row
 
 The `|delta|` column is each delta's norm. In this run `<|im_start|>`, which opens every turn, moved least, and the other three more than twice as far. After training, the pairwise cosines across all six runs go from 0.9100 to 0.9301, close to the instruct model's 0.9201 to 0.9482, so ending a turn and opening a call can now score differently.
 
+So once those four rows can move apart, the base model's loss ends close to the instruct model's. As with the instruct arm, that's a fit to the training rows. Whether the base model can now call tools on requests it hasn't seen is a question for [§5](#what-sft-gives-the-base-model).
+
+#### Validation and reproducibility {#sft-validation}
+
+The checks and breakdowns behind the numbers above, for anyone rerunning the experiment.
+
+**Where the blocks come from.** The data blocks come from [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) and [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the conversion in [`tinytools/src/tinytools/toolace.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/toolace.py) ([`convert_row`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/toolace.py)) and the sets built in [`tinytools/src/tinytools/sft.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py) ([`build_sets`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py)). The training blocks come from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py), with the training loop in [`tinytools/src/tinytools/train.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/train.py) ([`train`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/train.py)). The embedding check is [`cmd_sft_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in the same file.
+
+**Language and format.** Both from [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+
+<!-- RECEIPT: r4a-language -->
+```text
+  Rule: a row is Chinese if the first 200 characters of its
+  system prompt contain a CJK ideograph (U+4E00-U+9FFF).
+  Chinese rows (dropped)             18
+  English rows                       11282
+  contrast: rows with any CJK        25
+```
+
+<!-- RECEIPT: r4a-convert -->
+```text
+  reason                                     rows
+  -------------------------------------------------
+  tool list not JSON (format-variation row)   500
+
+  The 500 rows whose tool list is not JSON, by how the list is
+  written (detected from its first characters):
+  format                rows
+  ----------------------------
+  YAML-like lines        151
+  Markdown list           76
+  LaTeX tabular           73
+  HTML table              63
+  JSON with other keys    62
+  XML-like tags           61
+  no tool list at all     14
+  other                    0
+  JSON with other keys: "tool_name", "definition", "arguments"
+  in place of the name / description / parameters schema.
+
+  rows converted                     10782
+    with an empty tool list          248
+    with tool results                797
+    with a date/time line kept       5869
+```
+
+Of 11,300 rows, 18 are Chinese by that rule and are dropped. Another 500 write their tool list some other way, and 14 of them have no tool list at all; they're dropped too, which leaves 10,782.
+
+**Rows and turns.** The training rows by type, and the turns and calls in them, from [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+
+<!-- RECEIPT: r4a-rows -->
+```text
+  Rows with 2+ tools and a call, and every row with no call (any
+  tool list). No-call rows go into both arms unchanged; rows with
+  one tool and a call are left out.
+  row type                        converted  dropped  each arm
+  --------------------------------------------------------------
+  2+ tools, with a call                6980        5      6975
+  no call, 2+ tools                     773        6       767
+  no call, 1 tool                       517        3       514
+  no call, empty tool list              248        0       248
+  1 tool, with a call (left out)       2264        -         0
+  total                               10782       14      8504
+
+  subtotal                        converted  dropped  each arm
+  --------------------------------------------------------------
+  no call (the three rows above)       1538        9      1529
+  all but the left-out rows            8518       14      8504
+  dropped: from both arms, by reason (checked after truncation):
+  reason                                rows
+  --------------------------------------------
+  an empty assistant turn                  5
+  a bracket-syntax call in a text turn     9
+  total                                   14
+  an empty assistant turn:
+    toolace-27, toolace-30, toolace-162, toolace-163, toolace-263
+  a bracket-syntax call in a text turn:
+    toolace-1383, toolace-1929, toolace-4716, toolace-5826, toolace-6774,
+    toolace-7224, toolace-7605, toolace-9833, toolace-10539
+  An empty turn would teach the model to end its turn at once; a
+  [Name(...)] call written in a text turn would train as plain text.
+```
+
+<!-- RECEIPT: r4a-turns -->
+```text
+                           converted  truncated  real arm  control
+  ------------------------------------------------------------------
+  rows                         10782      10782      8504     8504
+  assistant turns              13301      10854      8571     8571
+    call turns                  9964       9244      6975     6975
+      parallel (2+ calls)       4127       4079      3257     3257
+    not-calls after user        2303       1610      1596     1596
+    not-calls after tool        1034          0         0        0
+  calls                        18161      17386     13550    13550
+  tool results                  1367          0         0        0
+  converted: all 10782 rows as toolace-convert wrote them;
+  truncated: the same rows cut; real arm: the training rows;
+  control: their random-call twins, the same counts for every seed
+  (checked). Not-calls after user: asking for an argument, saying
+  no function fits, chatting.
+```
+
+The real arm and every control set have the same 8,504 rows, 8,571 assistant turns and 13,550 calls.
+
+**Where the control's arguments come from** ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
+
+<!-- RECEIPT: r4a-args -->
+```text
+  another row: a call to the drawn tool in another row that fits
+    this row's schema; other schema: the same, schema differs;
+  built: no other row calls the tool (even when it is the replaced
+    call's tool), so its required parameters are filled one by one.
+  No argument ever comes from the row itself.
+  control calls                     seed 1  seed 2  seed 3
+  ----------------------------------------------------------
+  another row                         5833    5828    5812
+  another row, other schema            514     505     487
+  built                               7203    7217    7251
+    built, drew the replaced tool     2377    2321    2340
+  total                              13550   13550   13550
+  taken from the row itself              0       0       0
+  equal to the real call               300     277     267
+    another row                        180     167     149
+    another row, other schema            0       0       0
+    built                              120     110     118
+    any source, tool takes no args     164     138     150
+  equal to the real call: the drawn tool is the right one and the
+  arguments copied from other rows happen to equal this row's
+  (coincidence only: another row asked the same, or a built call's
+  copied values match). A tool that takes no arguments has only
+  one possible call, so drawing it reproduces the real call.
+```
+
+Built calls are the largest group, 7,203 of 13,550 for seed 1, so in more than half the control's calls no other row calls the drawn tool. **Other schema** means another row calls a tool of the same name but lists its parameters differently, and its arguments are copied anyway. Tools that take no arguments account for 164, 138 and 150 of the 300, 277 and 267 calls that equal the real one by coincidence; in the rest, another row happened to ask for the same values, or a built call's copied values happened to match.
+
+**Scored tokens.** The control is scored on nearly as many tokens as the real arm ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
+
+<!-- RECEIPT: r4a-tokens -->
+```text
+                          real arm   seed 1   seed 2   seed 3
+  -------------------------------------------------------------
+  tokens                   6286011  6258846  6262049  6260289
+  tokens scored             607322   580157   583360   581600
+  control / real, all                0.9957   0.9962   0.9959
+  control / real, scored             0.9553   0.9605   0.9576
+  scored: the tokens the loss is computed on: each assistant turn
+  from after its '<|im_start|>assistant' header through its
+  <|im_end|>. The header is masked. The no-call rows are the same
+  in both arms, so only call turns can move the ratio.
+```
+
+I built the training sets on the Mac with Qwen2.5-0.5B-Instruct's tokenizer, post 8's model and `sft-data`'s default, before Milestone 0 picked 1.5B. The sizes share one tokenizer and chat template, and the training report checks it: the 1.5B model's tokenizer and template render every row of the four training sets (the real one and three controls) exactly as the 0.5B rendering that built them, so the counts above hold for 1.5B:
+
+<!-- RECEIPT: r4c-tokens -->
+```text
+  tokens, one epoch      all  scored   masked  computed x2
+  ----------------------------------------------------------
+  real, seed 1       6286011  607322  5678689     16246768
+  control, seed 1    6258846  580157  5678689     16190909
+  scored: the loss is computed on them (assistant turns through
+  <|im_end|>); computed x2: token slots of both epochs with padding.
+
+  Checks (sft-check, before training):
+    template: rows identical         34016 of 34016 (4 files)
+      Qwen2.5-1.5B-Instruct vs sft-data's rendering with
+      Qwen2.5-0.5B-Instruct
+    <|im_end|> scored                8571 of 8571 assistant turns
+```
+
+`<|im_end|>`, the token that ends a turn, is scored in every one of the 8,571 assistant turns, so the model learns where a call stops.
+
+**Determinism.** Seed 1's real run was trained a second time, in a second process, for each model, and matched the first exactly: all 1,064 losses and every bit of the adapter (the "real again" rows and the determinism lines in the two loss blocks above).
+
+**The base arm's code.** Here is the real code, trimmed, from [`tinytools/src/tinytools/lora.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/lora.py) at commit `44b5cb6`. LoRA's setup freezes every parameter of the model first, so nothing trains unless it's added afterwards:
+
+```python
+def inject_lora(model, targets, *, rank, alpha, generator=None, dtype=ADAPTER_DTYPE):
+    wanted = set(targets)
+    for p in model.parameters():
+        p.requires_grad_(False)
+    wrapped = {}
+    for parent_name, parent in list(model.named_modules()):
+        for child_name, child in list(parent.named_children()):
+            if child_name in wanted and isinstance(child, nn.Linear):
+                adapter = LoRALinear(child, rank, alpha, generator, dtype)
+                setattr(parent, child_name, adapter)
+                wrapped[f"{parent_name}.{child_name}" if parent_name else child_name] = adapter
+    return wrapped
+```
+
+The correction is one new parameter, `delta`, one row per token, starting at zero:
+
+```python
+class RowDelta(nn.Module):
+    def __init__(self, ids, hidden, vocab, device, dtype=ADAPTER_DTYPE):
+        super().__init__()
+        ids_t = torch.tensor(ids, dtype=torch.int64)
+        self.register_buffer("ids", ids_t.to(device), persistent=False)
+        select = torch.zeros(len(ids), vocab, dtype=torch.float32)
+        select[torch.arange(len(ids)), ids_t] = 1.0  # row j: one-hot at ids[j]
+        self.register_buffer("select", select.to(device), persistent=False)
+        self.delta = nn.Parameter(torch.zeros(len(ids), hidden, dtype=dtype).to(device))
+```
+
+At the input, wherever a token is one of the four, its delta is added to its embedding:
+
+```python
+class DeltaEmbedding(nn.Module):
+    def forward(self, input_ids):
+        out = self.base(input_ids)
+        dt = out.dtype
+        hit = (input_ids.unsqueeze(-1) == self.rows.ids).to(dt)  # (..., k) one-hot
+        return out + hit @ self.rows.delta.to(dt)
+```
+
+At the output, each of the four tokens' scores gets the hidden state's dot product with its delta added, which is the score the table would give if that row were the row plus its delta:
+
+```python
+class DeltaHead(nn.Module):
+    def forward(self, x):
+        out = self.base(x)
+        dt = x.dtype
+        extra = F.linear(x, self.rows.delta.to(dt))  # (..., k)
+        return out + extra @ self.rows.select.to(dt)
+```
+
+For scoring, the trained delta is written into the table itself, and because the table is tied, the input and the output both get it:
+
+```python
+@torch.no_grad()
+def merge_rows(model, ids, delta):
+    w = model.get_input_embeddings().weight
+    for j, i in enumerate(ids.tolist()):
+        new = w[i].float() + delta[j].to(torch.float32).to(w.device)
+        w[i].copy_(new.to(w.dtype))
+    return len(ids)
+```
+
+The base report's training settings are the instruct arm's with the rows added; the part that differs, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile base` ([`_r4c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r4c-base -->
+```text
+  LoRA                               rank 16, alpha 32, dropout 0
+    on                               q,k,v,o,gate,up,down; all layers
+    trainable parameters             18,464,768
+  embedding rows (delta)             4 rows, zero at the start
+    <|im_start|>                     id 151644
+    <|im_end|>                       id 151645
+    <tool_call>                      id 151657
+    </tool_call>                     id 151658
+    trainable parameters             6,144
+    In LoRA's AdamW group: its lr, schedule and betas;
+    weight decay 0, as LoRA's.
+    Embeddings are tied: the input embedding and the output head
+    both see E + delta.
+  trainable parameters, all          18,470,912
+```
+
+The count of added tokens, and the one that doesn't share `<|im_start|>`'s direction, come from a re-run of the embedding check on the Mac, which prints the same numbers (with the weights in float32 there) plus two lines ([`_print_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r4e-added -->
+```text
+  rows sharing <|im_start|>'s embedding: 2,234
+    (21 added tokens + 1,942 vocabulary tokens + 271 padding rows; ids
+    151644-151935 and 1,942 more from 124 to 151638)
+    added tokens: 22 (ids 151643-151664); not sharing: <|endoftext|>
+    (151643)
+```
+
 ---
 
 ### 5. What SFT changed {#what-sft-changed}
 
-Both models go through the same experiment. For each, three runs train on the real set and three on the control, each control sharing its seed with one real run, as in post 8, and every run is scored greedily on all of our test tasks and on BFCL's eval items, beside its untrained model.
+In [§4](#sft-and-the-control) I trained each model two ways: on ToolACE's real calls (the SFT arm) and on the control, the same conversations with every call swapped for a random tool from the row's list. Both arms see the same requests and the same tools, but only the real arm's calls match the request. Each arm trains three times with different seeds, each control sharing its seed with one real run, as in post 8, and every run is scored greedily on all of our test tasks and on BFCL's eval items, beside its untrained model.
 
-#### How a difference is read
+So what did the models actually learn? The results were more complicated than I expected. On our 800 tasks that need a call, SFT made the instruct model right 30.0 points more often. On BFCL's 900 call items, the same training made it right 33.9 points less often. Most of this section is about how both can be true. I eventually traced much of the BFCL drop to a choice I'd made when preparing the control's training data, and it turned out to be one of the most useful lessons of the experiment.
+
+#### How I measure SFT's effect
 
 The effects were named before the run, each as a share of tasks with one outcome:
 
@@ -1463,11 +1544,11 @@ The effects were named before the run, each as a share of tasks with one outcome
 | declining when none fits | called anyway | no-tool-fits tasks; BFCL irrelevance |
 | choosing (a harm check) | wrong function or wrong number of calls | tasks that need a call |
 
-Choosing is only a harm check: the untrained instruct model already picks the right tool on most calls, so the question is whether SFT breaks it, not whether it improves it. For each effect the report gives three paired differences, each with its interval: SFT minus untrained, control minus untrained, and SFT minus control.
+Lower is better for all four. Choosing is only a harm check: the untrained instruct model already picks the right tool on most calls, so the question is whether SFT breaks it, not whether it improves it. Each share is out of every task in its set, not out of the calls the model wrote. A model that rarely calls can have few wrong arguments without being good at filling them, so I also report right, and the full outcome split, beside the effects.
 
-What SFT taught is claimed only from SFT minus untrained. The control can't be the baseline for choosing and filling, because its training pulls it toward chance: every call it trains on names a tool drawn at random, while the untrained instruct model already picks the right tool on most of the calls it writes ([§3](#before-training)). So SFT minus control mixes what SFT gained with what the control's training cost it, and it's reported as the gap between the arms, not as SFT's effect. Control minus untrained shows what training on random calls does by itself: for calling, what training on calls buys without the right ones; for choosing and filling, how far that training drags the model toward chance.
+For each effect the report gives three paired differences, each with its interval: SFT minus untrained, control minus untrained, and SFT minus control. What SFT taught is claimed only from SFT minus untrained. The control can't be the baseline for choosing and filling, because its training pulls it toward chance: every call it trains on names a tool drawn at random, while the untrained instruct model already picks the right tool on most of the calls it writes ([§3](#before-training)). So SFT minus control mixes what SFT gained with what the control's training cost it, and it's reported as the gap between the arms, not as SFT's effect. Control minus untrained shows what training on random calls does by itself: for calling, what training on calls buys without the right ones; for choosing and filling, how far that training drags the model toward chance.
 
-**When a difference counts.** Every comparison is paired by task. For each arm, a task's score is its correctness averaged over the arm's three seeds; the difference between two arms is the mean over tasks of their per-task difference. To see how much that could move by chance, the program draws the test tasks again with replacement 10,000 times (a **bootstrap**), recomputes the difference each time, and takes the middle 95% of those values as the **interval**. The post says one arm beat another only when that interval excludes 0. The seed-by-seed numbers are printed too, but they don't decide.
+**When a difference counts.** Every comparison is paired by task. For each arm, a task's score is its correctness averaged over the arm's three seeds; the difference between two arms is the mean over tasks of their per-task difference. To see how much that could move by chance, the program draws the test tasks again with replacement 10,000 times (a **bootstrap**), recomputes the difference each time, and takes the middle 95% of those values as the **interval**. The post says one arm beat another only when that interval excludes 0. The interval covers a different draw of test tasks for these three trained seeds; it doesn't say how much a new set of training runs would differ. The seed-by-seed numbers are printed too, but they don't decide.
 
 The claims come from five comparisons, all SFT minus untrained, fixed before the run: calling, filling and declining on our tasks, right on BFCL's 900 call items pooled, and declining on BFCL irrelevance. The report calls them the **primary** comparisons and numbers them 1 to 5 in that order. Every other interval in the report is descriptive.
 
@@ -1475,9 +1556,443 @@ The claims come from five comparisons, all SFT minus untrained, fixed before the
 
 **The base model's rule.** What the base arm shows was fixed before the run. Both models are shown side by side either way. If SFT minus untrained on our tasks that need a call, right, has an interval that excludes 0 on the tag-free reading, the base model becomes the post's main example of what SFT gains, with the instruct model as the contrast; otherwise it gets a paragraph and the instruct story stands.
 
-#### The base model learns to call {#what-sft-gives-the-base-model}
+#### SFT teaches the base model to call tools {#what-sft-gives-the-base-model}
 
-This is where SFT made the biggest difference. On the strict reading the untrained base model writes no `<tool_call>` tag on any of our tasks or BFCL's items. So it's right on none of the calls and declines every no-tool-fits and irrelevance item by default, and several of the five comparisons say nothing: calling when a tool fits goes from 100.0% of tasks with no call to 0.0% for SFT and the control alike, and on our no-tool-fits tasks it goes from declining every one to declining almost none. The tag-free reading changes that for the untrained model only. From [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile base --reading tagfree` ([`_readings`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+Here are both models side by side, untrained → after SFT, each SFT number the mean of three seeds. The base model is read tag-free and the instruct model strict, which for its greedy replies is the same ([both readings, run by run](#sft-validation)):
+
+![Two dumbbell charts side by side, titled Where SFT takes each model, untrained to trained: Qwen2.5-1.5B (base), read tag-free, on the left and Qwen2.5-1.5B-Instruct on the right, eight rows each in the same order, each row a share of tasks on an axis from 0% to 100%. A hollow circle marks the untrained share, a filled blue circle the share after SFT (mean of 3 seeds), and a blue arrow runs from one to the other. Our tasks, a call is needed: right, in bold and marked higher is better, base 12.3 to 86.6, instruct 60.0 to 90.0; no call or unparseable, base 81.6 to 0.0, instruct 13.0 to 0.6; wrong arguments, base 2.9 to 9.4, instruct 25.5 to 8.4; wrong function or number of calls, base 3.3 to 4.0, instruct 1.5 to 1.0. Our tasks, no tool fits: called anyway, base 16.0 to 99.7, instruct 46.5 to 77.7. BFCL, a call is needed: right, in bold and marked higher is better, base 7.1 to 32.3, instruct 85.1 to 51.3; no call or unparseable, base 72.2 to 61.9, instruct 0.8 to 41.9. BFCL irrelevance: called anyway, base 14.8 to 0.0, instruct 31.9 to 0.0. Every other row is marked lower is better](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/base-vs-instruct-light.png){: .light width="1000" height="606" }
+![Two dumbbell charts side by side, titled Where SFT takes each model, untrained to trained: Qwen2.5-1.5B (base), read tag-free, on the left and Qwen2.5-1.5B-Instruct on the right, eight rows each in the same order, each row a share of tasks on an axis from 0% to 100%. A hollow circle marks the untrained share, a filled blue circle the share after SFT (mean of 3 seeds), and a blue arrow runs from one to the other. Our tasks, a call is needed: right, in bold and marked higher is better, base 12.3 to 86.6, instruct 60.0 to 90.0; no call or unparseable, base 81.6 to 0.0, instruct 13.0 to 0.6; wrong arguments, base 2.9 to 9.4, instruct 25.5 to 8.4; wrong function or number of calls, base 3.3 to 4.0, instruct 1.5 to 1.0. Our tasks, no tool fits: called anyway, base 16.0 to 99.7, instruct 46.5 to 77.7. BFCL, a call is needed: right, in bold and marked higher is better, base 7.1 to 32.3, instruct 85.1 to 51.3; no call or unparseable, base 72.2 to 61.9, instruct 0.8 to 41.9. BFCL irrelevance: called anyway, base 14.8 to 0.0, instruct 31.9 to 0.0. Every other row is marked lower is better](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/base-vs-instruct-dark.png){: .dark width="1000" height="606" }
+_SFT lifts both models to 86.6% and 90.0% right on our tasks, the base model by learning to call and the instruct model by filling arguments better. Both decline far less often on our tasks where no tool fits, while on BFCL's irrelevance items both, after SFT, decline every one._
+
+The biggest change was in Qwen2.5-1.5B, the base model. On the strict reading it writes no `<tool_call>` tag on any of our tasks or BFCL's items, so it's right on none of the calls and declines every no-tool-fits and irrelevance item by default. On that reading several of the five comparisons say nothing: calling when a tool fits goes from 100.0% of tasks with no call to 0.0% for SFT and the control alike. Read tag-free, 98 of its 800 replies to our tasks that need a call are right calls written without the tags, 12.3%. That's its real starting point. The rule's comparison, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile base --reading tagfree` ([`_base_rule`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r5-rule -->
+```text
+  base-arm rule (fixed before the run): SFT - untrained, ours, tasks that
+  need a call, right, tag-free: +74.3 points [+71.4, +77.3], excludes 0:
+  yes -> featured
+  (untrained 12.3%, SFT 86.6%, seed mean; bootstrap, 10,000 resamples,
+  seed 0, 95%, over 800 tasks.)
+  Strict, for contrast (not the rule's reading): +86.6 points [+84.4,
+  +88.7] (untrained 0.0%, SFT 86.6%).
+```
+
+So even read the generous way, counting calls written without tags, the untrained base model is right on only 12.3% of our tasks that need a call. After SFT it's right on 86.6%, 74.3 points more. That was a much larger gain than I expected. Its interval excludes 0, so by the rule the base model is this post's main example of what SFT gains. The untrained model already gets credit for its bare calls, so the gain is more than the tags; on the strict reading it would be +86.6 points. The control is right on 0, 1 and 0 of the 800, on either reading: it learned to write calls, not which call a request needs.
+
+By category (same report, [`_r5a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r5a-base -->
+```text
+  SFT - untrained, paired by task (SFT: mean of 3 seeds):
+  category      untrained     SFT    seed range   gain    95% interval
+  ----------------------------------------------------------------------
+  choose+fill       12.7%   93.0%    91.7-93.7%  +80.3  [+77.2, +83.3]
+  tricky args       11.0%   67.3%    65.0-70.0%  +56.3  [+49.7, +62.8]
+  no tool fits      84.0%    0.3%      0.0-0.5%  -83.7  [-88.7, -78.3]
+  simple             6.7%    8.0%     3.6-12.8%   +1.3    [-2.3, +4.8]
+  multiple          22.2%   69.3%    67.2-70.6%  +47.0  [+38.9, +55.0]
+  parallel           0.0%   10.2%     8.9-12.2%  +10.2   [+6.7, +13.9]
+  par_multi          0.0%   65.9%    62.2-70.0%  +65.9  [+59.4, +72.2]
+  irrelevance       85.2%  100.0%  100.0-100.0%  +14.8  [+10.2, +19.9]
+  BFCL calls         7.1%   32.3%    29.7-33.6%  +25.1  [+22.0, +28.3]
+```
+
+SFT takes the base model from 12.7% to 93.0% right on choose+fill and from 11.0% to 67.3% on tricky arguments. On BFCL the improvement wasn't uniform. Where several functions are offered it gains a lot, from 22.2% to 69.3% on multiple and from 0.0% to 65.9% on parallel_multiple. Where only one function is offered, strangely, it barely moves: simple goes from 6.7% to 8.0%, with an interval that includes 0, and parallel from 0.0% to 10.2%. At first this made no sense to me. Why would a model learn to choose among several tools but not call the only one it's offered? The instruct model loses on the same two categories, and the reason, which I found later ([the one-tool rows](#the-one-tool-rows)), turned out to be one of the most useful lessons of the experiment.
+
+The cost is declining (same tag-free report, [`_r5d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r5d-p3-base -->
+```text
+  declining when none fits  [primary 3]
+    1 = called anyway
+    on ours, no tool fits, 200 tasks
+    untrained 16.0%   SFT 99.7%   control 100.0%   (seed means)
+  difference           points    95% interval  excludes 0
+  ---------------------------------------------------------
+  SFT - untrained       +83.7  [+78.3, +88.7]         yes
+  control - untrained   +84.0  [+79.0, +89.0]         yes
+  SFT - control          -0.3     [-1.0, 0.0]          no
+```
+
+Untrained, the base model declined on our no-tool-fits tasks mostly because it rarely called anything. After SFT it declines on 1, 0 and 1 of the 200, and the control on none. It has learned to call, and now calls almost every time, including when it shouldn't. The training set leans the same way when several tools are offered: among ToolACE rows with two or more tools, 6,975 make a call and 767 don't ([§4](#sft-and-the-control)), and every one of our tasks offers 3 to 5. Every trained base model, SFT and control, declines all 216 of BFCL's irrelevance items, as the instruct model's SFT runs do; the instruct model's control declined 215, 216 and 215.
+
+The two models end up close together on our tasks from very different starts. Both end up calling on nearly every task of ours, including where no tool fits, and both are left with many no-call replies on BFCL, which [the one-tool rows](#the-one-tool-rows) trace to the training set. It was my first hint that learning to call and learning when to call are different problems.
+
+#### What SFT teaches an instruct model {#the-instruct-model}
+
+The instruct model told a different story. Before any training it already wrote well-formed calls and usually chose the right tool ([§3](#before-training)), so SFT had less to teach it. Still, on our 800 tasks that need a call, paired by task and averaged over seeds as the comparisons are, SFT is right on 90.0% against the untrained model's 60.0%. This one is descriptive, not one of the five comparisons, from [`cmd_sft_followup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) on the main run's saved replies:
+
+<!-- RECEIPT: r5-right -->
+```text
+  tasks                              800
+  arm                     right          seeds
+  ----------------------------------------------
+  untrained  480 of 800 (60.0%)              -
+  SFT         90.0% (seed mean)  712, 717, 730
+  control      0.1% (seed mean)        1, 2, 0
+  difference           points    95% interval
+  ---------------------------------------------
+  SFT - untrained       +30.0  [+26.8, +33.2]
+  control - untrained   -59.9  [-63.3, -56.5]
+  seeds: right of 800, per seed. Intervals: paired by task,
+  bootstrap, 10,000 resamples, seed 0, 95% (as r5a).
+```
+
+That's 30.0 points more, with an interval of [+26.8, +33.2]. But what did it learn that it didn't already know? The control splits that in two. In the chart below each effect is the share of tasks with one failure outcome, averaged over each arm's three seeds, and lower is better. SFT mainly improved filling in arguments, the one gain that needed the right calls. Calling when a call is needed improved too, but the control improved just as much. Choosing a tool, which was already nearly perfect, didn't change.
+
+![A chart for Qwen2.5-1.5B-Instruct titled What SFT changed on Qwen2.5-1.5B-Instruct: each effect as three paired differences. Each effect is the share of tasks with one failure outcome, so left of 0 is fewer failures; each difference is a point with its 95% interval as a bar (paired bootstrap over tasks), in percentage points from -60 to +60, and the numbers are printed on the right. A note reads primary N: one of the five comparisons fixed before the run (4, BFCL right, is not a failure share and isn't shown). Blue circles are SFT minus untrained, green squares control minus untrained, open diamonds SFT minus control. Calling when a tool fits, counts: no call or unparseable: ours, a call is needed (800), primary 1, untrained 13.0%, SFT 0.6%, control 0.5%, differences -12.4, -12.5 and +0.2; BFCL call items (900), untrained 0.8%, SFT 41.9%, control 41.3%, differences +41.1, +40.6 and +0.6. Filling, counts: wrong arguments: ours, primary 2, untrained 25.5%, SFT 8.4%, control 34.4%, differences -17.1, +8.9 and -26.0; BFCL call items, untrained 11.0%, SFT 5.0%, control 27.9%, differences -6.0, +16.9 and -22.9. Declining when none fits, counts: called anyway: ours, no tool fits (200), primary 3, untrained 46.5%, SFT 77.7%, control 83.5%, differences +31.2, +37.0 and -5.8; BFCL irrelevance (216), primary 5, untrained 31.9%, SFT 0.0%, control 0.3%, differences -31.9, -31.6 and -0.3. Choosing, a harm check, counts: wrong function or wrong number of calls: ours, untrained 1.5%, SFT 1.0%, control 65.0%, differences -0.5, +63.5 and -64.0; BFCL call items, untrained 3.1%, SFT 1.9%, control 27.3%, differences -1.3, +24.2 and -25.5](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/sft-effects-light.png){: .light width="1000" height="981" }
+![A chart for Qwen2.5-1.5B-Instruct titled What SFT changed on Qwen2.5-1.5B-Instruct: each effect as three paired differences. Each effect is the share of tasks with one failure outcome, so left of 0 is fewer failures; each difference is a point with its 95% interval as a bar (paired bootstrap over tasks), in percentage points from -60 to +60, and the numbers are printed on the right. A note reads primary N: one of the five comparisons fixed before the run (4, BFCL right, is not a failure share and isn't shown). Blue circles are SFT minus untrained, green squares control minus untrained, open diamonds SFT minus control. Calling when a tool fits, counts: no call or unparseable: ours, a call is needed (800), primary 1, untrained 13.0%, SFT 0.6%, control 0.5%, differences -12.4, -12.5 and +0.2; BFCL call items (900), untrained 0.8%, SFT 41.9%, control 41.3%, differences +41.1, +40.6 and +0.6. Filling, counts: wrong arguments: ours, primary 2, untrained 25.5%, SFT 8.4%, control 34.4%, differences -17.1, +8.9 and -26.0; BFCL call items, untrained 11.0%, SFT 5.0%, control 27.9%, differences -6.0, +16.9 and -22.9. Declining when none fits, counts: called anyway: ours, no tool fits (200), primary 3, untrained 46.5%, SFT 77.7%, control 83.5%, differences +31.2, +37.0 and -5.8; BFCL irrelevance (216), primary 5, untrained 31.9%, SFT 0.0%, control 0.3%, differences -31.9, -31.6 and -0.3. Choosing, a harm check, counts: wrong function or wrong number of calls: ours, untrained 1.5%, SFT 1.0%, control 65.0%, differences -0.5, +63.5 and -64.0; BFCL call items, untrained 3.1%, SFT 1.9%, control 27.3%, differences -1.3, +24.2 and -25.5](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/sft-effects-dark.png){: .dark width="1000" height="981" }
+_On the instruct model, SFT moved filling the right way, and calling and declining close to where the control did, so those came from what both arms train on: calls of any kind, and the no-call rows they share ([the one-tool rerun](#the-one-tool-rerun)). The base model's untrained and trained shares are in the side-by-side chart above. The SFT − control diamond on BFCL's choosing row isn't read: the control picks the right tool there less often than chance, so the gap measures what its training cost it._
+
+**Calling** first, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) ([`_r5d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r5d-p1 -->
+```text
+  calling when a tool fits  [primary 1]
+    1 = no call or unparseable
+    on ours, tasks that need a call, 800 tasks
+    untrained 13.0%   SFT 0.6%   control 0.5%   (seed means)
+  difference           points    95% interval  excludes 0
+  ---------------------------------------------------------
+  SFT - untrained       -12.4  [-14.7, -10.1]         yes
+  control - untrained   -12.5  [-14.8, -10.3]         yes
+  SFT - control          +0.2    [-0.2, +0.5]          no
+```
+
+SFT made the model far more likely to call when a call is needed: tasks with no call fell from 13.0% to 0.6%. Interestingly, the control fell just as far, to 0.5%, so the gap between the arms, +0.2 points, has an interval that includes 0. The format was already there ([§3](#before-training) found no unparseable reply), so seeing tool-calling examples was enough to make the model use it nearly every time, even when the examples' calls were wrong.
+
+**Filling** is where the two arms part:
+
+<!-- RECEIPT: r5d-p2 -->
+```text
+  filling  [primary 2]
+    1 = wrong arguments
+    on ours, tasks that need a call, 800 tasks
+    untrained 25.5%   SFT 8.4%   control 34.4%   (seed means)
+  difference           points    95% interval  excludes 0
+  ---------------------------------------------------------
+  SFT - untrained       -17.1  [-20.1, -14.2]         yes
+  control - untrained    +8.9   [+4.8, +13.0]         yes
+  SFT - control         -26.0  [-29.2, -22.9]         yes
+```
+
+Wrong arguments fell from 25.5% of tasks to 8.4% under SFT, 17.1 points. The control actually got worse at filling, up 8.9 points to 34.4%, since it trained on arguments copied from other rows. So this gain came from learning which values go with which request rather than from practice with the format, and it's the part of SFT that needed ToolACE's right calls. Most of the 30.0-point rise in right is this: wrong arguments go from 204 tasks to 62-73 per seed ([every run's outcomes](#sft-validation)). The control is right almost nowhere: it calls the wrong tool on most tasks, and when it picks the right one, it fills it with values from another row's call.
+
+**Choosing**, the harm check (same report, [`_r5d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r5d-choose -->
+```text
+  choosing (harm check only)
+    1 = wrong function or wrong number of calls
+    on ours, tasks that need a call, 800 tasks
+    untrained 1.5%   SFT 1.0%   control 65.0%   (seed means)
+  difference           points    95% interval  excludes 0
+  ---------------------------------------------------------
+  SFT - untrained        -0.5    [-1.4, +0.5]          no
+  control - untrained   +63.5  [+61.0, +66.0]         yes
+  SFT - control         -64.0  [-66.3, -61.5]         yes
+```
+
+SFT didn't change it: −0.5 points, with an interval that includes 0, from a start of 1.5%. On BFCL's call items it moved slightly the other way, toward fewer wrong choices: −1.3 points [−2.5, −0.1], from 3.1% to 1.9% (same report, its BFCL choosing rows; not a primary comparison). The control is where choosing breaks, at 65.0%, which is what training on random tools should do ([the control's check](#sft-validation)).
+
+So far the story is encouraging: SFT made the instruct model call more consistently and fill arguments better, without hurting how it chooses a tool.
+
+#### Better at calling, worse at declining {#what-it-cost}
+
+But there was a downside. Where no tool fits, SFT made the model worse at declining:
+
+<!-- RECEIPT: r5d-p3 -->
+```text
+  declining when none fits  [primary 3]
+    1 = called anyway
+    on ours, no tool fits, 200 tasks
+    untrained 46.5%   SFT 77.7%   control 83.5%   (seed means)
+  difference           points    95% interval  excludes 0
+  ---------------------------------------------------------
+  SFT - untrained       +31.2  [+25.5, +37.0]         yes
+  control - untrained   +37.0  [+30.8, +43.2]         yes
+  SFT - control          -5.8    [-9.3, -2.3]         yes
+```
+
+On our no-tool-fits tasks SFT called a tool anyway on 77.7% of them, against 46.5% before training, and the control did so even more often, 83.5%. In other words, SFT made the model better at calling tools and worse at knowing when not to, as it did the base model. The seeds disagree a lot here (same report, [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r5c -->
+```text
+  arm                  ours: declined  BFCL irrelevance: declined
+  -----------------------------------------------------------------
+  untrained        107 of 200 (53.5%)          147 of 216 (68.1%)
+  SFT, seed 1       56 of 200 (28.0%)         216 of 216 (100.0%)
+  SFT, seed 2       74 of 200 (37.0%)         216 of 216 (100.0%)
+  SFT, seed 3         4 of 200 (2.0%)         216 of 216 (100.0%)
+  control, seed 1    15 of 200 (7.5%)          215 of 216 (99.5%)
+  control, seed 2   46 of 200 (23.0%)         216 of 216 (100.0%)
+  control, seed 3   38 of 200 (19.0%)          215 of 216 (99.5%)
+  declined: no <tool_call> tag (right). The effect, with intervals:
+  r5d, declining.
+```
+
+Seed 3 declined 4 times in 200 and seed 2 declined 74 times. That spread is what the interval above doesn't cover: it resamples tasks for these three seeds, so it doesn't say where a fourth run would land. The literature hadn't settled which way this would go. The authors of Hammer, a family of small on-device function-calling models, fine-tuning on the xlam-function-calling-60k dataset, report an "inverse relationship between the model's ability to accurately execute function calls and its capacity for irrelevance detection" ([Lin et al. §4.2](https://arxiv.org/abs/2410.04587), ICLR 2025). ToolACE trains not-calling on purpose: without its mix of dialog types, their model reached "only 6.99% accuracy in irrelevance detection" ([Liu et al. App. E.2](https://arxiv.org/abs/2409.00920)). ToolRL's Table 1 has SFT on Qwen2.5 models of the same sizes as this post's candidates, and the two sizes don't agree: the 1.5B model's irrelevance score fell from 82.49 to 60.14 with 400 SFT examples and to 71.34 with 4,000, while the 3B model's fell from 56.01 to 8.11 with 400 and was 75.12 with 4,000, above where it started ([Qian et al.](https://arxiv.org/abs/2504.13958)). Their prompt isn't ours and their SFT data includes written-out reasoning, so those numbers say only that the direction isn't given. Here it went down, so post 10's reward has to score declining, which execution match already does: on a no-tool-fits task, no call is the right answer.
+
+#### The unexpected BFCL regression {#bfcl-regression}
+
+The biggest surprise came when I scored the trained instruct model on BFCL's call items:
+
+<!-- RECEIPT: r5d-p4 -->
+```text
+  right  [primary 4]
+    1 = right
+    on BFCL call items, pooled, 900 tasks
+    untrained 85.1%   SFT 51.3%   control 3.5%   (seed means)
+  difference           points    95% interval  excludes 0
+  ---------------------------------------------------------
+  SFT - untrained       -33.9  [-37.2, -30.4]         yes
+  control - untrained   -81.6  [-84.1, -79.1]         yes
+  SFT - control         +47.8  [+44.7, +50.8]         yes
+```
+
+Before training it was right on 85.1% of them, and after SFT on just 51.3%. That's a huge regression, especially next to how much the same model improved on our tasks. The untrained model had little room to gain here, 900 − 766 = 134 call items in [§3](#before-training), which is what Milestone 0's condition (b) had flagged when 1.5B got 86 of its 100 BFCL dev calls right ([§3](#choosing-the-model)). So I expected little change, and certainly not a loss. It's mostly one outcome (same report, [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r5b-bfcl -->
+```text
+  BFCL call items, pooled (900), greedy:
+  arm            no call  unparse  wrong fn  wrong n  bad args  right
+  ---------------------------------------------------------------------
+  untrained            1        6         6       22        99    766
+  SFT, mean        376.3      0.7      10.3      6.3      45.0  461.3
+    seed 1           413        1        10        5        43    428
+    seed 2           356        0         8        8        48    480
+    seed 3           360        1        13        6        44    476
+```
+
+SFT answers 376.3 of the 900 call items on average with no call at all, where the untrained model did so once. The model hadn't forgotten how to choose or fill; on many items it simply didn't call. The control does the same, 370.0, and the difference between the arms has an interval that includes 0:
+
+<!-- RECEIPT: r5d-bfcl-call -->
+```text
+  calling when a tool fits
+    1 = no call or unparseable
+    on BFCL call items, pooled, 900 tasks
+    untrained 0.8%   SFT 41.9%   control 41.3%   (seed means)
+  difference           points    95% interval  excludes 0
+  ---------------------------------------------------------
+  SFT - untrained       +41.1  [+38.1, +44.1]         yes
+  control - untrained   +40.6  [+37.6, +43.6]         yes
+  SFT - control          +0.6    [-0.8, +1.9]          no
+```
+
+So the problem comes from something both arms share, not from whether ToolACE's calls are right.
+
+**What the refusals say.** A missing call that both arms make equally isn't about choosing a tool or filling one in, so I read the failed replies, and a pattern showed up. The model often refused to call, saying a required parameter was missing. Sometimes the parameter was already in the question; other times it wasn't required at all. A typical one is BFCL's `simple_python_6`, where the question gives a quadratic's coefficients, a=2, b=5 and c=3. From the same [`cmd_sft_followup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+
+<!-- RECEIPT: r5-bfcl-example -->
+```text
+Example: simple_python_6 (SFT seed 1: in the question)
+--------------------------------------------------------------------------
+  question:
+    What are the roots of the quadratic equation where a=2, b=5 and c=3 ?
+  solve_quadratic:
+    required: a, b, c
+    optional: none
+  BFCL's possible answer:
+    [{"solve_quadratic": {"a": [2], "b": [5], "c": [3]}}]
+  untrained                          right
+  SFT seed 1, no call:
+    The function "solve_quadratic" can find the roots of the quadratic \
+    equation, but it lacks the required "a" parameter. Please provide \
+    the coefficient of x².
+    asks for "a"                     in the question
+  control seed 1                     wrong arguments
+  SFT, all seeds                     no call, right, right
+```
+
+SFT seed 1 asks for `a`, which the question gives, while the untrained model called `solve_quadratic` with exactly those values and was right. The model names the right function and then gives a reason not to call it that isn't true. On this item only seed 1 misses; seeds 2 and 3 call it right.
+
+To count how often this happens, the program reads which parameter each reply asks for. Most of these replies use one wording, that the function "lacks the required" parameter, so the name can be read off exactly, and each asked parameter is checked against the item's schema and BFCL's possible answer (same command, with the rule in [`parameter_kind`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/followup.py)):
+
+<!-- RECEIPT: r5-bfcl-asks -->
+```text
+  Measured only on replies with the phrase lacks the required "p"
+  parameter (or "p" and "q" parameters), where the asked parameters
+  can be read off exactly. Each asked parameter, against the item's
+  function docs and BFCL's possible answer, first match wins:
+    not in the schema: no offered function has the parameter;
+    optional: the schema doesn't list it as required;
+    in the question: required, and one of BFCL's allowed values for it
+      appears in the question (strings: case-insensitive, as whole
+      words, a plural ending allowed; numbers: as a number; booleans,
+      lists, dicts: never);
+    may be omitted: required, but BFCL's answer allows leaving it out;
+    not found: required, and its value is not in the question.
+  A reply takes the first of its parameters' classes in the order
+  of the rows below.
+  Verbatim only, so "in the question" is a lower bound: a value the
+  question words another way (a date in another format, "two" for
+  2) counts as not found.
+
+  replies                 SFT  control  untrained
+  -------------------------------------------------
+  no call                1129     1110          1
+    with the phrase       639      599          0
+      in the question     229      228          0
+      optional            284      251          0
+      may be omitted        3        3          0
+      not found           120      116          0
+      not in the schema     3        1          0
+  On BFCL's 900 call items; SFT and control: 3 seeds pooled.
+```
+
+Of SFT's 1,129 no-call replies over its three seeds, 639 use that wording. At least 229 of them ask for a value that's in the question. It's at least, because the check only finds a value written the way BFCL's answer writes it, so "two" for 2, or a date in another format, counts as not found. Another 284 ask for a parameter the schema doesn't require. The control's counts are nearly the same, 228 and 251 of its 599. Only 120 of SFT's ask for a required value the check can't find in the question, and some of those values are there in other words. Every seed of both arms does it ([per seed](#sft-validation)).
+
+Both arms learned it, and besides the format the two arms share every row with no call: ToolACE's 1,529 no-call rows go into both unchanged ([§4](#sft-and-the-control)), and many of them ask the user for a value the request didn't give. The same command sorts those rows by the wording of their first reply, and sorts SFT's and the control's BFCL no-call replies the same way ([`opening_kind`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/followup.py)):
+
+<!-- RECEIPT: r5-wording -->
+```text
+  Each no-call row by its first assistant turn, first match wins:
+    1 template: the turn opens "The [given] question|query", then
+      "lacks" or "does not provide";
+    2 lacks the required: it contains that phrase (the SFT replies'
+      wording);
+    3 asks outright: please / could you / can you / would you, then
+      provide, specify, share, tell, confirm, give or let me know;
+    4 no function fits: a fixed phrase list ("none of the", "no
+      functions", "do not support", "cannot be used", ...);
+    5 other. A keyword rule: classes name the wording, not the intent.
+
+  wording               ToolACE   SFT  control  untr
+  ----------------------------------------------------
+  1 template                304   369      424     0
+  2 lacks the required      204   665      617     0
+  3 asks outright           289    36       25     1
+  4 no function fits        557    23       29     0
+  5 other                   175    36       15     0
+  total                    1529  1129     1110     1
+  ToolACE: the no-call rows (both arms train on them). SFT, control:
+  their no-call replies on BFCL's 900 call items, seeds pooled;
+  untr: the untrained model's. No call: no <tool_call> tag (strict).
+
+  rows with "lacks the required"     235 of 8504
+    in a no-call row's first turn    235
+  Any assistant turn containing the phrase, whatever its class above.
+```
+
+Of the 8,504 training rows, 235 contain "lacks the required", all of them in a no-call row's first turn. The two wordings that report a missing value, the template ("The question lacks...") and "lacks the required", are 304 and 204 of ToolACE's 1,529 no-call rows, about a third. They're 369 and 665 of SFT's 1,129 BFCL no-call replies, and 424 and 617 of the control's 1,110, nearly all of them. ToolACE's other ways of not calling, asking outright and saying no function fits, are 289 and 557 of its rows, and only 36 and 23 of SFT's replies. So both trained models narrowed ToolACE's several ways of not calling down to the two that say a value is missing. The classes are a keyword rule on the wording, not a judgement of what a reply means, but the shift is large.
+
+In ToolACE's rows the value is meant to be missing. On BFCL the model says it's missing when it's in the question, or not required at all. So the models picked up a way of declining, saying a value is missing, without learning to check that it is. That explains how the failures read, but not why they happen on BFCL and hardly at all on our tasks, 5.0 no-call replies in 800 on average. The reason is in which tools a prompt offers ([next](#the-one-tool-rows)).
+
+The same habit shows up where it happens to be right, on BFCL's irrelevance items (same report, [`_r5d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r5d-p5 -->
+```text
+  declining when none fits  [primary 5]
+    1 = called anyway
+    on BFCL irrelevance, 216 tasks
+    untrained 31.9%   SFT 0.0%   control 0.3%   (seed means)
+  difference           points    95% interval  excludes 0
+  ---------------------------------------------------------
+  SFT - untrained       -31.9  [-38.0, -25.5]         yes
+  control - untrained   -31.6  [-37.7, -25.5]         yes
+  SFT - control          -0.3     [-0.9, 0.0]          no
+```
+
+Both arms decline all or nearly all of them, and SFT minus control has an interval that includes 0. A model that asks for a missing value whenever it's unsure declines every irrelevance item, so this is the same habit landing where it happens to be right. Our no-tool-fits tasks, where both arms got worse at declining, are the better test of whether SFT taught the model when no tool fits.
+
+#### Tracing the failure to training data {#the-one-tool-rows}
+
+Both models' weak spot on BFCL, and the no-call replies behind it, point to the training set. Eventually I traced them to a decision I'd made when preparing the training data. For the random-call control I had to leave out the rows that offer one tool and call it, because a random draw from a list of one would always pick the right tool. So in [§4](#sft-and-the-control) I removed all 2,264 of them. But the rows with no call all stayed in, so that both arms learn declining from the same examples, and 514 of those offer one tool (the hatched block in the funnel there). That left a pattern I hadn't intended: in every one-tool row either model trains on, the assistant doesn't call. With two or more tools it's the other way round: 6,975 rows make a call and 767 don't. Nothing in the training set shows a model calling the only tool it's offered.
+
+BFCL's simple and parallel categories offer a single function, and multiple and parallel_multiple offer several ([§2](#checking-a-call)). The instruct model's right answers by category, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) ([`_r5a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r5a-instruct -->
+```text
+  SFT - untrained, paired by task (SFT: mean of 3 seeds):
+  category      untrained     SFT    seed range   gain    95% interval
+  ----------------------------------------------------------------------
+  choose+fill       62.2%   95.6%    94.8-96.8%  +33.4  [+29.7, +37.2]
+  tricky args       53.5%   73.0%    71.5-74.5%  +19.5  [+13.3, +25.8]
+  no tool fits      53.5%   22.3%     2.0-37.0%  -31.2  [-37.0, -25.5]
+  simple            90.6%   34.1%    28.9-38.3%  -56.5  [-61.4, -51.4]
+  multiple          86.1%   79.6%    78.3-81.1%   -6.5   [-12.4, -0.7]
+  parallel          81.1%   33.1%    26.1-39.4%  -48.0  [-54.8, -40.9]
+  par_multi         77.2%   75.4%    72.2-79.4%   -1.9    [-8.5, +5.0]
+  irrelevance       68.1%  100.0%  100.0-100.0%  +31.9  [+25.5, +38.0]
+  BFCL calls        85.1%   51.3%    47.6-53.3%  -33.9  [-37.2, -30.4]
+```
+
+Its losses sit on the one-function side: simple fell 56.5 points and parallel 48.0, while multiple fell 6.5 and parallel_multiple's change, −1.9, has an interval that includes 0. The base model shows the same split from the other direction ([its table above](#what-sft-gives-the-base-model)): it gained 47.0 and 65.9 points where several functions are offered, and 1.3 and 10.2 where one is. The misses are mostly no-call replies: the instruct model's SFT gives no call on 225.3 of simple's 360 items and 112.3 of parallel's 180, on average over its seeds ([by category](#sft-validation)). Our tasks always offer 3 to 5 tools ([§2](#checking-a-call)), so on them both models call, even when no tool fits.
+
+So it looked as if SFT had learned a rule the training set taught by accident: with one tool offered, don't call. ToolACE's clarification wording would be how those refusals read, which is why most of them say a parameter is missing, but not their cause. Both arms share the one-tool rows, so the control would learn the rule too. A pattern across categories is still a guess, though, so I tested it.
+
+#### Testing the hypothesis {#the-one-tool-rerun}
+
+To test this explanation, I retrained the instruct model without those 514 rows. The **one-tool rerun** trains its real arm again, three runs with the same seeds and the main run's settings, on the same set less its 514 one-tool rows with no call. From [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--variant onetool`:
+
+<!-- RECEIPT: onetool-data -->
+```text
+  training rows, the full real set   8504
+    left out (no call, 1 tool)       514
+    this variant                     7990
+  With the one-tool rows that call already out (the control can't
+  randomise one tool), no training row offers a single tool.
+```
+
+The set is the only change. With 514 fewer rows, each run takes 1,000 optimizer steps instead of 1,064. There's no control this time, since the question is what the real arm learned, and the untrained model isn't scored again: its model, tasks, prompts and decoding are the main run's, so its scores are too.
+
+I fixed the prediction and the rule for reading it before the run. On BFCL's one-function call items, simple and parallel together, right should rise against the main run's real arm, and the prediction counts as confirmed if the 95% interval of that difference lies wholly above 0. I also predicted that the multi-function items and our tasks would barely move, since none of their prompts offers one tool, and made no prediction for declining. The report prints the rule beside its result, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile onetool` ([`_primary`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py)):
+
+<!-- RECEIPT: onetool-primary -->
+```text
+  Leaving out the one-tool no-call rows raises right on BFCL's
+  one-function call items; confirmed if the interval excludes 0
+  upward. Paired by task, seed means.
+
+  primary: right on BFCL's one-function call items (simple + parallel,
+  540), onetool real - main real: +43.6 points [+39.8, +47.3], excludes 0
+  upward: yes -> confirmed
+  (untrained 87.4%, main real 33.8%, onetool real 77.3%; bootstrap, 10,000
+  resamples, seed 0, 95%, over 540 items.)
+```
+
+Confirmed. On those 540 items the main run's SFT was right on 33.8%, and the rerun is right on 77.3%, +43.6 points [+39.8, +47.3], most of the way back to the untrained model's 87.4%. The comparisons beside it (same report, [`_beside`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py)):
+
+<!-- RECEIPT: onetool-beside -->
+```text
+  set, share                    n    main  onetool  points    95% interval
+  ------------------------------------------------------------------------
+  one-function, right *       540   33.8%    77.3%   +43.6  [+39.8, +47.3]
+  one-function, no call       540   62.5%    10.4%   -52.1  [-55.7, -48.3]
+  multi-function, right       360   77.5%    81.5%    +4.0    [+2.1, +5.9]
+  multi-function, no call     360   10.7%     6.0%    -4.7    [-6.4, -3.1]
+  ours, call tasks, right     800   90.0%    89.8%    -0.2    [-0.9, +0.6]
+  ours, no fit, declined      200   22.3%    17.0%    -5.3    [-8.2, -2.5]
+  BFCL irrelevance, declined  216  100.0%    94.3%    -5.7    [-8.8, -2.9]
+  * the primary comparison, above. points: onetool - main real.
+  one-function: BFCL simple + parallel; multi-function: multiple +
+  parallel_multiple; ours, call tasks: the kinds that need a call;
+  no fit / irrelevance: declined is right. Predicted before the run:
+  multi-function and our tasks barely move (our tasks never offer
+  one tool); declining: no prediction.
+```
+
+The gain came from the no-call replies: on the one-function items, leaving out the 514 rows took the share with no call from 62.5% to 10.4%. The multi-function items moved a little, right up 4.0 points [+2.1, +5.9], and our call tasks didn't move, −0.2 [−0.9, +0.6], as predicted. By category ([outcome counts](#sft-validation)):
+
+![A dumbbell chart for Qwen2.5-1.5B-Instruct, right answers on four BFCL categories (untrained: one greedy run; both SFT arms: means of 3 seeds). One function offered: simple (n=360), untrained 90.6%, SFT main run 34.1%, SFT without the one-tool rows 81.1%; parallel (n=180), 81.1%, 33.1%, 69.8%. Several functions offered: multiple (n=180), 86.1%, 79.6%, 86.3%; parallel_multiple (n=180), 77.2%, 75.4%, 76.7%. A column on the right gives the share with no call, untrained / main / rerun: simple 0.3%, 62.6%, 9.5%; parallel 0.0%, 62.4%, 12.2%; multiple 0.0%, 13.9%, 6.9%; parallel_multiple 0.0%, 7.6%, 5.2%.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/onetool-rerun-light.png){: .light width="1000" height="519" }
+![A dumbbell chart for Qwen2.5-1.5B-Instruct, right answers on four BFCL categories (untrained: one greedy run; both SFT arms: means of 3 seeds). One function offered: simple (n=360), untrained 90.6%, SFT main run 34.1%, SFT without the one-tool rows 81.1%; parallel (n=180), 81.1%, 33.1%, 69.8%. Several functions offered: multiple (n=180), 86.1%, 79.6%, 86.3%; parallel_multiple (n=180), 77.2%, 75.4%, 76.7%. A column on the right gives the share with no call, untrained / main / rerun: simple 0.3%, 62.6%, 9.5%; parallel 0.0%, 62.4%, 12.2%; multiple 0.0%, 13.9%, 6.9%; parallel_multiple 0.0%, 7.6%, 5.2%.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/onetool-rerun-dark.png){: .dark width="1000" height="519" }
+_Without the one-tool rows that don't call, SFT's right answers on BFCL's one-function categories come most of the way back to the untrained model's, while the categories that offer several functions barely move._
+
+Declining is where it cost something. On our no-tool-fits tasks the rerun declines on 17.0%, against the main run's 22.3%, −5.3 points [−8.2, −2.5], and on BFCL's irrelevance items on 94.3% against 100.0%, −5.7 [−8.8, −2.9]. Both intervals lie below 0, though I made no prediction for either. Our tasks never offer one tool, so the drop there isn't the one-tool rule itself; one likely reason, which I haven't tested, is that the 514 rows were a third of the set's 1,529 no-call rows, so the rerun sees a third fewer examples of not calling. Earlier in this section I called BFCL's 100% [the same habit landing where it happens to be right](#bfcl-regression); this measures part of it. Without the one-tool refusals in training, the model declines fewer irrelevance items, so those refusals were part of why BFCL's irrelevance score looked perfect.
+
+So the rerun strongly supports the explanation: the one-tool rows with no call caused much of the BFCL regression, and they were there because of a choice I made for the control. It doesn't fully isolate the rule, though. Leaving out 514 rows also changed how many rows the model trains on, the share of them with no call, and the number of optimizer steps, so I can't say how much of the gain is the one-tool pattern itself and how much is the changed balance of calls and refusals. The test covers the instruct model only. The base model wasn't rerun, so for it the rule is still read from where it gained least, the same two categories ([its table above](#what-sft-gives-the-base-model)).
+
+#### What the three findings add up to
+
+1. **SFT works on both models, for different reasons.** The base model goes from 12.3% right on our tasks that need a call to 86.6%, nearly all of it from calling at all. The instruct model already called well, and goes from 60.0% to 90.0%, mostly by filling arguments better.
+2. **Learning to call and learning to call correctly are different.** The control called as often as SFT did, so calling more came from training on calls of any kind. Only the right calls improved filling. And both models got worse at declining on our tasks, where no tool fits.
+3. **A training set can teach a rule nobody wrote down.** Every row was a valid example, and the training code worked. But leaving out the one-tool rows that call, for the control's sake, left only one-tool rows that don't, and the model most likely learned exactly that. This was probably my biggest takeaway from the experiment: the problem was a pattern I'd put into the data myself.
+
+#### Validation and reproducibility {#sft-validation}
+
+The tables here back numbers quoted above, run by run. Each comes from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) (blocks r5a to r5d, in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py); the rerun's in [`tinytools/src/tinytools/onetool.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py)) or from [`cmd_sft_followup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/followup.py) in [`tinytools/src/tinytools/followup.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/followup.py) on the main run's saved replies.
+
+**Both readings, every run.** From [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile base --reading tagfree` ([`_readings`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r5t-base -->
 ```text
@@ -1524,42 +2039,7 @@ Read tag-free, 147 of the untrained model's 800 replies to our call tasks change
   control, seed 3     0 (0.0%)     0 (0.0%)     0.0        0
 ```
 
-The rule's comparison, from the base model's tag-free report ([`_base_rule`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
-
-<!-- RECEIPT: r5-rule -->
-```text
-  base-arm rule (fixed before the run): SFT - untrained, ours, tasks that
-  need a call, right, tag-free: +74.3 points [+71.4, +77.3], excludes 0:
-  yes -> featured
-  (untrained 12.3%, SFT 86.6%, seed mean; bootstrap, 10,000 resamples,
-  seed 0, 95%, over 800 tasks.)
-  Strict, for contrast (not the rule's reading): +86.6 points [+84.4,
-  +88.7] (untrained 0.0%, SFT 86.6%).
-```
-
-So even read the generous way, counting calls written without tags, the untrained base model is right on only 12.3% of our tasks that need a call. After SFT it's right on 86.6%, 74.3 points more. That was a much larger gain than I expected. Its interval excludes 0, so by the rule the base model is this post's main example of what SFT gains. On the strict reading the gain would be +86.6 points, larger because that reading also credits SFT with the tags. The control is right on 0, 1 and 0 of the 800, on either reading.
-
-By category (same report, [`_r5a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
-
-<!-- RECEIPT: r5a-base -->
-```text
-  SFT - untrained, paired by task (SFT: mean of 3 seeds):
-  category      untrained     SFT    seed range   gain    95% interval
-  ----------------------------------------------------------------------
-  choose+fill       12.7%   93.0%    91.7-93.7%  +80.3  [+77.2, +83.3]
-  tricky args       11.0%   67.3%    65.0-70.0%  +56.3  [+49.7, +62.8]
-  no tool fits      84.0%    0.3%      0.0-0.5%  -83.7  [-88.7, -78.3]
-  simple             6.7%    8.0%     3.6-12.8%   +1.3    [-2.3, +4.8]
-  multiple          22.2%   69.3%    67.2-70.6%  +47.0  [+38.9, +55.0]
-  parallel           0.0%   10.2%     8.9-12.2%  +10.2   [+6.7, +13.9]
-  par_multi          0.0%   65.9%    62.2-70.0%  +65.9  [+59.4, +72.2]
-  irrelevance       85.2%  100.0%  100.0-100.0%  +14.8  [+10.2, +19.9]
-  BFCL calls         7.1%   32.3%    29.7-33.6%  +25.1  [+22.0, +28.3]
-```
-
-SFT takes the base model from 12.7% to 93.0% right on choose+fill and from 11.0% to 67.3% on tricky arguments. On BFCL the improvement wasn't uniform. Where several functions are offered it gains a lot, from 22.2% to 69.3% on multiple and from 0.0% to 65.9% on parallel_multiple. Where only one function is offered, strangely, it barely moves: simple goes from 6.7% to 8.0%, with an interval that includes 0, and parallel from 0.0% to 10.2%. At first this made no sense to me. Why would a model learn to choose among several tools but not call the only one it's offered? The instruct model loses on the same two categories, and the reason, which I found later ([the one-tool rows](#the-one-tool-rows)), turned out to be one of the most useful lessons of the experiment. The no-tool-fits row is the cost: declining falls from 84.0% to 0.3%.
-
-Outcome by outcome (same report, [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+**The base model, outcome by outcome** (same report, [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r5b-base -->
 ```text
@@ -1590,80 +2070,11 @@ Outcome by outcome (same report, [`_r5b`](https://github.com/bearbearyu1223/tiny
     seed 3           582        1       209        8        87     13
 ```
 
-Untrained, the base model's commonest outcome on our tasks is no call, 653 of 800, and when it does write a call it's most often right: 98, against 26 with the wrong tool and 23 with wrong arguments. After SFT no reply on our tasks lacks a call. The misses left are wrong arguments, 75.3 on average, and the wrong tool, 31.0, more often than the instruct model's SFT picks it (8.0, [below](#the-instruct-model)). On BFCL, SFT still writes no call on 556.3 of the 900 call items on average, more than the instruct model's SFT (376.3, [below](#what-it-cost)).
+Untrained, the base model's commonest outcome on our tasks is no call, 653 of 800, and when it does write a call it's most often right: 98, against 26 with the wrong tool and 23 with wrong arguments. After SFT no reply on our tasks lacks a call. The misses left are wrong arguments, 75.3 on average, and the wrong tool, 31.0, more often than the instruct model's SFT picks it (8.0, below). On BFCL, SFT still writes no call on 556.3 of the 900 call items on average, more than the instruct model's SFT (376.3, [above](#bfcl-regression)).
 
-Because each effect is a share of all tasks, filling looks worse after SFT on the base model: wrong arguments on 2.9% of tasks untrained and 9.4% after. A model that rarely calls rarely gets far enough to fill anything in, so right is the clearer measure here. The control picks the right tool on 24.8% of its calls, against chance at 26.4% (same report, the right-function rows). With no calling skill of its own to keep, it lands on chance, where the instruct model's control stayed a little above it (34.8% against 26.3%, [below](#the-instruct-model)).
+Because each effect is a share of all tasks, filling looks worse after SFT on the base model: wrong arguments on 2.9% of tasks untrained and 9.4% after. A model that rarely calls rarely gets far enough to fill anything in, so right is the clearer measure here. The control picks the right tool on 24.8% of its calls, against chance at 26.4% (same report, the right-function rows). With no calling skill of its own to keep, it lands on chance, where the instruct model's control stayed a little above it (34.8% against 26.3%, below).
 
-Declining is where SFT costs the base model most (same tag-free report, [`_r5d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
-
-<!-- RECEIPT: r5d-p3-base -->
-```text
-  declining when none fits  [primary 3]
-    1 = called anyway
-    on ours, no tool fits, 200 tasks
-    untrained 16.0%   SFT 99.7%   control 100.0%   (seed means)
-  difference           points    95% interval  excludes 0
-  ---------------------------------------------------------
-  SFT - untrained       +83.7  [+78.3, +88.7]         yes
-  control - untrained   +84.0  [+79.0, +89.0]         yes
-  SFT - control          -0.3     [-1.0, 0.0]          no
-```
-
-Untrained, the base model declined on our no-tool-fits tasks mostly because it rarely called anything. After SFT it declines on 1, 0 and 1 of the 200, and the control on none. The training set leans the same way when several tools are offered: among ToolACE rows with two or more tools, 6,975 make a call and 767 don't ([§4](#sft-and-the-control)), and every one of our tasks offers 3 to 5. Every trained base model, SFT and control, declines all 216 of BFCL's irrelevance items, as the instruct model's SFT runs do; the instruct model's control declined 215, 216 and 215.
-
-Here are both models side by side, untrained → after SFT, each SFT number the mean of three seeds. The base model is read tag-free and the instruct model strict, which for its greedy replies is the same:
-
-![Two dumbbell charts side by side, titled Where SFT takes each model, untrained to trained: Qwen2.5-1.5B (base), read tag-free, on the left and Qwen2.5-1.5B-Instruct on the right, eight rows each in the same order, each row a share of tasks on an axis from 0% to 100%. A hollow circle marks the untrained share, a filled blue circle the share after SFT (mean of 3 seeds), and a blue arrow runs from one to the other. Our tasks, a call is needed: right, in bold and marked higher is better, base 12.3 to 86.6, instruct 60.0 to 90.0; no call or unparseable, base 81.6 to 0.0, instruct 13.0 to 0.6; wrong arguments, base 2.9 to 9.4, instruct 25.5 to 8.4; wrong function or number of calls, base 3.3 to 4.0, instruct 1.5 to 1.0. Our tasks, no tool fits: called anyway, base 16.0 to 99.7, instruct 46.5 to 77.7. BFCL, a call is needed: right, in bold and marked higher is better, base 7.1 to 32.3, instruct 85.1 to 51.3; no call or unparseable, base 72.2 to 61.9, instruct 0.8 to 41.9. BFCL irrelevance: called anyway, base 14.8 to 0.0, instruct 31.9 to 0.0. Every other row is marked lower is better](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/base-vs-instruct-light.png){: .light width="1000" height="606" }
-![Two dumbbell charts side by side, titled Where SFT takes each model, untrained to trained: Qwen2.5-1.5B (base), read tag-free, on the left and Qwen2.5-1.5B-Instruct on the right, eight rows each in the same order, each row a share of tasks on an axis from 0% to 100%. A hollow circle marks the untrained share, a filled blue circle the share after SFT (mean of 3 seeds), and a blue arrow runs from one to the other. Our tasks, a call is needed: right, in bold and marked higher is better, base 12.3 to 86.6, instruct 60.0 to 90.0; no call or unparseable, base 81.6 to 0.0, instruct 13.0 to 0.6; wrong arguments, base 2.9 to 9.4, instruct 25.5 to 8.4; wrong function or number of calls, base 3.3 to 4.0, instruct 1.5 to 1.0. Our tasks, no tool fits: called anyway, base 16.0 to 99.7, instruct 46.5 to 77.7. BFCL, a call is needed: right, in bold and marked higher is better, base 7.1 to 32.3, instruct 85.1 to 51.3; no call or unparseable, base 72.2 to 61.9, instruct 0.8 to 41.9. BFCL irrelevance: called anyway, base 14.8 to 0.0, instruct 31.9 to 0.0. Every other row is marked lower is better](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/base-vs-instruct-dark.png){: .dark width="1000" height="606" }
-_SFT lifts both models to 86.6% and 90.0% right on our tasks, the base model by learning to call and the instruct model by filling arguments better. Both decline far less often on our tasks where no tool fits, while on BFCL's irrelevance items both, after SFT, decline every one._
-
-The two models end up close together on our tasks from very different starts. Both end up calling on nearly every task of ours, including where no tool fits, and both are left with many no-call replies on BFCL, which [the one-tool rows](#the-one-tool-rows) trace to the training set.
-
-#### A second round: the instruct model {#the-instruct-model}
-
-The instruct model told a different story. It already wrote calls and chose the right tool, so SFT had less to teach it. Here's its result, with the control beside it, in the chart below. On every task a reply has exactly one outcome ([§3](#before-training)), so each effect is the share of tasks with one failure outcome, averaged over each arm's three seeds, and lower is better.
-
-SFT mainly improved filling in arguments, the one gain that needed the right calls. Calling when a call is needed improved too, but the control improved just as much. Choosing a tool, which was already nearly perfect, didn't change. And there were costs: the trained model is worse at declining where no tool fits, and BFCL's rows hold a surprise of their own ([below](#what-it-cost)).
-
-![A chart for Qwen2.5-1.5B-Instruct titled What SFT changed on Qwen2.5-1.5B-Instruct: each effect as three paired differences. Each effect is the share of tasks with one failure outcome, so left of 0 is fewer failures; each difference is a point with its 95% interval as a bar (paired bootstrap over tasks), in percentage points from -60 to +60, and the numbers are printed on the right. A note reads primary N: one of the five comparisons fixed before the run (4, BFCL right, is not a failure share and isn't shown). Blue circles are SFT minus untrained, green squares control minus untrained, open diamonds SFT minus control. Calling when a tool fits, counts: no call or unparseable: ours, a call is needed (800), primary 1, untrained 13.0%, SFT 0.6%, control 0.5%, differences -12.4, -12.5 and +0.2; BFCL call items (900), untrained 0.8%, SFT 41.9%, control 41.3%, differences +41.1, +40.6 and +0.6. Filling, counts: wrong arguments: ours, primary 2, untrained 25.5%, SFT 8.4%, control 34.4%, differences -17.1, +8.9 and -26.0; BFCL call items, untrained 11.0%, SFT 5.0%, control 27.9%, differences -6.0, +16.9 and -22.9. Declining when none fits, counts: called anyway: ours, no tool fits (200), primary 3, untrained 46.5%, SFT 77.7%, control 83.5%, differences +31.2, +37.0 and -5.8; BFCL irrelevance (216), primary 5, untrained 31.9%, SFT 0.0%, control 0.3%, differences -31.9, -31.6 and -0.3. Choosing, a harm check, counts: wrong function or wrong number of calls: ours, untrained 1.5%, SFT 1.0%, control 65.0%, differences -0.5, +63.5 and -64.0; BFCL call items, untrained 3.1%, SFT 1.9%, control 27.3%, differences -1.3, +24.2 and -25.5](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/sft-effects-light.png){: .light width="1000" height="981" }
-![A chart for Qwen2.5-1.5B-Instruct titled What SFT changed on Qwen2.5-1.5B-Instruct: each effect as three paired differences. Each effect is the share of tasks with one failure outcome, so left of 0 is fewer failures; each difference is a point with its 95% interval as a bar (paired bootstrap over tasks), in percentage points from -60 to +60, and the numbers are printed on the right. A note reads primary N: one of the five comparisons fixed before the run (4, BFCL right, is not a failure share and isn't shown). Blue circles are SFT minus untrained, green squares control minus untrained, open diamonds SFT minus control. Calling when a tool fits, counts: no call or unparseable: ours, a call is needed (800), primary 1, untrained 13.0%, SFT 0.6%, control 0.5%, differences -12.4, -12.5 and +0.2; BFCL call items (900), untrained 0.8%, SFT 41.9%, control 41.3%, differences +41.1, +40.6 and +0.6. Filling, counts: wrong arguments: ours, primary 2, untrained 25.5%, SFT 8.4%, control 34.4%, differences -17.1, +8.9 and -26.0; BFCL call items, untrained 11.0%, SFT 5.0%, control 27.9%, differences -6.0, +16.9 and -22.9. Declining when none fits, counts: called anyway: ours, no tool fits (200), primary 3, untrained 46.5%, SFT 77.7%, control 83.5%, differences +31.2, +37.0 and -5.8; BFCL irrelevance (216), primary 5, untrained 31.9%, SFT 0.0%, control 0.3%, differences -31.9, -31.6 and -0.3. Choosing, a harm check, counts: wrong function or wrong number of calls: ours, untrained 1.5%, SFT 1.0%, control 65.0%, differences -0.5, +63.5 and -64.0; BFCL call items, untrained 3.1%, SFT 1.9%, control 27.3%, differences -1.3, +24.2 and -25.5](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/sft-effects-dark.png){: .dark width="1000" height="981" }
-_On the instruct model, SFT moved filling the right way, and calling and declining close to where the control did, so those came from what both arms train on: calls of any kind, and the no-call rows they share ([the one-tool rerun](#the-one-tool-rerun)). The base model's untrained and trained shares are in the side-by-side chart above. The SFT − control diamond on BFCL's choosing row isn't read: the control picks the right tool there less often than chance, so the gap measures what its training cost it._
-
-#### What it taught: filling, and calling
-
-Calling first, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) ([`_r5d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
-
-<!-- RECEIPT: r5d-p1 -->
-```text
-  calling when a tool fits  [primary 1]
-    1 = no call or unparseable
-    on ours, tasks that need a call, 800 tasks
-    untrained 13.0%   SFT 0.6%   control 0.5%   (seed means)
-  difference           points    95% interval  excludes 0
-  ---------------------------------------------------------
-  SFT - untrained       -12.4  [-14.7, -10.1]         yes
-  control - untrained   -12.5  [-14.8, -10.3]         yes
-  SFT - control          +0.2    [-0.2, +0.5]          no
-```
-
-SFT made the model far more likely to call when a call is needed: tasks with no call fell from 13.0% to 0.6%. Interestingly, the control fell just as far, to 0.5%, so the gap between the arms, +0.2 points, has an interval that includes 0. The format was already there ([§3](#before-training) found no unparseable reply), so seeing tool-calling examples was enough to make the model use it nearly every time, even when the examples' calls were wrong.
-
-Filling is where the two arms part:
-
-<!-- RECEIPT: r5d-p2 -->
-```text
-  filling  [primary 2]
-    1 = wrong arguments
-    on ours, tasks that need a call, 800 tasks
-    untrained 25.5%   SFT 8.4%   control 34.4%   (seed means)
-  difference           points    95% interval  excludes 0
-  ---------------------------------------------------------
-  SFT - untrained       -17.1  [-20.1, -14.2]         yes
-  control - untrained    +8.9   [+4.8, +13.0]         yes
-  SFT - control         -26.0  [-29.2, -22.9]         yes
-```
-
-Wrong arguments fell from 25.5% of tasks to 8.4% under SFT, 17.1 points. The control actually got worse at filling, up 8.9 points to 34.4%, since it trained on arguments copied from other rows. So this gain came from learning which values go with which request rather than from practice with the format, and it's the part of SFT that needed ToolACE's right calls. The outcome split for every run shows where the gain lands (same report, [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+**The instruct model, outcome by outcome** (same report, [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r5b-ours -->
 ```text
@@ -1681,42 +2092,7 @@ Wrong arguments fell from 25.5% of tasks to 8.4% under SFT, 17.1 points. The con
     seed 3             1        0       473        0       326      0
 ```
 
-Paired by task and averaged over seeds, as the comparisons above are, SFT is right on 90.0% of the 800 against the untrained model's 60.0%. This one is descriptive, not one of the five comparisons, and it comes from [`cmd_sft_followup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/followup.py) in [`tinytools/src/tinytools/followup.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/followup.py) on the main run's saved replies:
-
-<!-- RECEIPT: r5-right -->
-```text
-  tasks                              800
-  arm                     right          seeds
-  ----------------------------------------------
-  untrained  480 of 800 (60.0%)              -
-  SFT         90.0% (seed mean)  712, 717, 730
-  control      0.1% (seed mean)        1, 2, 0
-  difference           points    95% interval
-  ---------------------------------------------
-  SFT - untrained       +30.0  [+26.8, +33.2]
-  control - untrained   -59.9  [-63.3, -56.5]
-  seeds: right of 800, per seed. Intervals: paired by task,
-  bootstrap, 10,000 resamples, seed 0, 95% (as r5a).
-```
-
-That's 30.0 points more, with an interval of [+26.8, +33.2], and most of the difference is wrong arguments going from 204 to 62-73 per seed. The control is right almost nowhere: it calls the wrong tool on most tasks, and when it picks the right one, it fills it with values from another row's call.
-
-Choosing, the harm check, from [`_r5d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py):
-
-<!-- RECEIPT: r5d-choose -->
-```text
-  choosing (harm check only)
-    1 = wrong function or wrong number of calls
-    on ours, tasks that need a call, 800 tasks
-    untrained 1.5%   SFT 1.0%   control 65.0%   (seed means)
-  difference           points    95% interval  excludes 0
-  ---------------------------------------------------------
-  SFT - untrained        -0.5    [-1.4, +0.5]          no
-  control - untrained   +63.5  [+61.0, +66.0]         yes
-  SFT - control         -64.0  [-66.3, -61.5]         yes
-```
-
-SFT didn't change it: −0.5 points, with an interval that includes 0, from a start of 1.5%. On BFCL's call items it moved slightly the other way, toward fewer wrong choices: −1.3 points [−2.5, −0.1], from 3.1% to 1.9% (same report, its BFCL choosing rows; not a primary comparison). The control is where choosing breaks, at 65.0%, which is what training on random tools should do. Its right-function rate is the check that the control does what it was built for ([`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+**The control's check.** Its right-function rate shows the control does what it was built for ([`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r5b-fn -->
 ```text
@@ -1740,146 +2116,7 @@ SFT didn't change it: −0.5 points, with an interval that includes 0, from a st
 
 On our tasks the control picks the right tool on 34.8% of its calls, a little above chance at 26.3%, so it ignores the request without avoiding the right tool. On BFCL's multiple and parallel_multiple it picks it on 27.8%, below chance at 39.3%. Before the run I'd decided that a control below chance had learned something beyond ignoring the request, and that its gap with SFT then shouldn't be read, so on BFCL I don't read SFT minus control for choosing.
 
-#### What it cost {#what-it-cost}
-
-But there was a downside. Where no tool fits, SFT made the model worse at declining:
-
-<!-- RECEIPT: r5d-p3 -->
-```text
-  declining when none fits  [primary 3]
-    1 = called anyway
-    on ours, no tool fits, 200 tasks
-    untrained 46.5%   SFT 77.7%   control 83.5%   (seed means)
-  difference           points    95% interval  excludes 0
-  ---------------------------------------------------------
-  SFT - untrained       +31.2  [+25.5, +37.0]         yes
-  control - untrained   +37.0  [+30.8, +43.2]         yes
-  SFT - control          -5.8    [-9.3, -2.3]         yes
-```
-
-On our no-tool-fits tasks SFT called a tool anyway on 77.7% of them, against 46.5% before training, and the control did so even more often, 83.5%. In other words, SFT made the model better at calling tools and worse at knowing when not to. The seeds disagree a lot here (same report, [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
-
-<!-- RECEIPT: r5c -->
-```text
-  arm                  ours: declined  BFCL irrelevance: declined
-  -----------------------------------------------------------------
-  untrained        107 of 200 (53.5%)          147 of 216 (68.1%)
-  SFT, seed 1       56 of 200 (28.0%)         216 of 216 (100.0%)
-  SFT, seed 2       74 of 200 (37.0%)         216 of 216 (100.0%)
-  SFT, seed 3         4 of 200 (2.0%)         216 of 216 (100.0%)
-  control, seed 1    15 of 200 (7.5%)          215 of 216 (99.5%)
-  control, seed 2   46 of 200 (23.0%)         216 of 216 (100.0%)
-  control, seed 3   38 of 200 (19.0%)          215 of 216 (99.5%)
-  declined: no <tool_call> tag (right). The effect, with intervals:
-  r5d, declining.
-```
-
-Seed 3 declined 4 times in 200 and seed 2 declined 74 times. The literature hadn't settled which way this would go. The authors of Hammer, a family of small on-device function-calling models, fine-tuning on the xlam-function-calling-60k dataset, report an "inverse relationship between the model's ability to accurately execute function calls and its capacity for irrelevance detection" ([Lin et al. §4.2](https://arxiv.org/abs/2410.04587), ICLR 2025). ToolACE trains not-calling on purpose: without its mix of dialog types, their model reached "only 6.99% accuracy in irrelevance detection" ([Liu et al. App. E.2](https://arxiv.org/abs/2409.00920)). ToolRL's Table 1 has SFT on Qwen2.5 models of the same sizes as this post's candidates, and the two sizes don't agree: the 1.5B model's irrelevance score fell from 82.49 to 60.14 with 400 SFT examples and to 71.34 with 4,000, while the 3B model's fell from 56.01 to 8.11 with 400 and was 75.12 with 4,000, above where it started ([Qian et al.](https://arxiv.org/abs/2504.13958)). Their prompt isn't ours and their SFT data includes written-out reasoning, so those numbers say only that the direction isn't given. Here it went down, so post 10's reward has to score declining, which execution match already does: on a no-tool-fits task, no call is the right answer.
-
-The biggest surprise came when I scored the trained instruct model on BFCL's call items:
-
-<!-- RECEIPT: r5d-p4 -->
-```text
-  right  [primary 4]
-    1 = right
-    on BFCL call items, pooled, 900 tasks
-    untrained 85.1%   SFT 51.3%   control 3.5%   (seed means)
-  difference           points    95% interval  excludes 0
-  ---------------------------------------------------------
-  SFT - untrained       -33.9  [-37.2, -30.4]         yes
-  control - untrained   -81.6  [-84.1, -79.1]         yes
-  SFT - control         +47.8  [+44.7, +50.8]         yes
-```
-
-Before training it was right on 85.1% of them, and after SFT on just 51.3%. That's a huge regression, especially next to how much the same model improved on our tasks. The untrained model had little room to gain here, 900 − 766 = 134 call items in [§3](#before-training), so I expected little change, and certainly not a loss. It's mostly one outcome (same report, [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
-
-<!-- RECEIPT: r5b-bfcl -->
-```text
-  BFCL call items, pooled (900), greedy:
-  arm            no call  unparse  wrong fn  wrong n  bad args  right
-  ---------------------------------------------------------------------
-  untrained            1        6         6       22        99    766
-  SFT, mean        376.3      0.7      10.3      6.3      45.0  461.3
-    seed 1           413        1        10        5        43    428
-    seed 2           356        0         8        8        48    480
-    seed 3           360        1        13        6        44    476
-```
-
-SFT answers 376.3 of the 900 call items on average with no call at all, where the untrained model did so once. The control does the same, 370.0, and the difference between the arms has an interval that includes 0:
-
-<!-- RECEIPT: r5d-bfcl-call -->
-```text
-  calling when a tool fits
-    1 = no call or unparseable
-    on BFCL call items, pooled, 900 tasks
-    untrained 0.8%   SFT 41.9%   control 41.3%   (seed means)
-  difference           points    95% interval  excludes 0
-  ---------------------------------------------------------
-  SFT - untrained       +41.1  [+38.1, +44.1]         yes
-  control - untrained   +40.6  [+37.6, +43.6]         yes
-  SFT - control          +0.6    [-0.8, +1.9]          no
-```
-
-A missing call that both arms make equally isn't about choosing a tool or filling one in, so I read the failed replies, and a pattern showed up. The model often refused to call, saying a required parameter was missing. Sometimes the parameter was already in the question; other times it wasn't required at all. A typical one is BFCL's `simple_python_6`, where the question gives a quadratic's coefficients, a=2, b=5 and c=3. From the same [`cmd_sft_followup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
-
-<!-- RECEIPT: r5-bfcl-example -->
-```text
-Example: simple_python_6 (SFT seed 1: in the question)
---------------------------------------------------------------------------
-  question:
-    What are the roots of the quadratic equation where a=2, b=5 and c=3 ?
-  solve_quadratic:
-    required: a, b, c
-    optional: none
-  BFCL's possible answer:
-    [{"solve_quadratic": {"a": [2], "b": [5], "c": [3]}}]
-  untrained                          right
-  SFT seed 1, no call:
-    The function "solve_quadratic" can find the roots of the quadratic \
-    equation, but it lacks the required "a" parameter. Please provide \
-    the coefficient of x².
-    asks for "a"                     in the question
-  control seed 1                     wrong arguments
-  SFT, all seeds                     no call, right, right
-```
-
-SFT seed 1 asks for `a`, which the question gives, while the untrained model called `solve_quadratic` with exactly those values and was right. On this item only seed 1 misses; seeds 2 and 3 call it right.
-
-To count how often this happens, the program reads which parameter each reply asks for. Most of these replies use one wording, that the function "lacks the required" parameter, so the name can be read off exactly, and each asked parameter is checked against the item's schema and BFCL's possible answer (same command, with the rule in [`parameter_kind`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/followup.py)):
-
-<!-- RECEIPT: r5-bfcl-asks -->
-```text
-  Measured only on replies with the phrase lacks the required "p"
-  parameter (or "p" and "q" parameters), where the asked parameters
-  can be read off exactly. Each asked parameter, against the item's
-  function docs and BFCL's possible answer, first match wins:
-    not in the schema: no offered function has the parameter;
-    optional: the schema doesn't list it as required;
-    in the question: required, and one of BFCL's allowed values for it
-      appears in the question (strings: case-insensitive, as whole
-      words, a plural ending allowed; numbers: as a number; booleans,
-      lists, dicts: never);
-    may be omitted: required, but BFCL's answer allows leaving it out;
-    not found: required, and its value is not in the question.
-  A reply takes the first of its parameters' classes in the order
-  of the rows below.
-  Verbatim only, so "in the question" is a lower bound: a value the
-  question words another way (a date in another format, "two" for
-  2) counts as not found.
-
-  replies                 SFT  control  untrained
-  -------------------------------------------------
-  no call                1129     1110          1
-    with the phrase       639      599          0
-      in the question     229      228          0
-      optional            284      251          0
-      may be omitted        3        3          0
-      not found           120      116          0
-      not in the schema     3        1          0
-  On BFCL's 900 call items; SFT and control: 3 seeds pooled.
-```
-
-Of SFT's 1,129 no-call replies over its three seeds, 639 use that wording. At least 229 of them ask for a value that's in the question. It's at least, because the check only finds a value written the way BFCL's answer writes it, so "two" for 2, or a date in another format, counts as not found. Another 284 ask for a parameter the schema doesn't require. The control's counts are nearly the same, 228 and 251 of its 599. Only 120 of SFT's ask for a required value the check can't find in the question, and some of those values are there in other words. Every seed of both arms does it (same command):
+**The missing-parameter replies, per seed** (same [`cmd_sft_followup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
 
 <!-- RECEIPT: r5-bfcl-seeds -->
 ```text
@@ -1895,137 +2132,7 @@ Of SFT's 1,129 no-call replies over its three seeds, 639 use that wording. At le
   classes above. Per seed, of 900 call items.
 ```
 
-Both arms learned it, and besides the format the two arms share every row with no call: ToolACE's 1,529 no-call rows go into both unchanged ([§4](#sft-and-the-control)), and many of them ask the user for a value the request didn't give. The same command sorts those rows by the wording of their first reply, and sorts SFT's and the control's BFCL no-call replies the same way ([`opening_kind`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/followup.py)):
-
-<!-- RECEIPT: r5-wording -->
-```text
-  Each no-call row by its first assistant turn, first match wins:
-    1 template: the turn opens "The [given] question|query", then
-      "lacks" or "does not provide";
-    2 lacks the required: it contains that phrase (the SFT replies'
-      wording);
-    3 asks outright: please / could you / can you / would you, then
-      provide, specify, share, tell, confirm, give or let me know;
-    4 no function fits: a fixed phrase list ("none of the", "no
-      functions", "do not support", "cannot be used", ...);
-    5 other. A keyword rule: classes name the wording, not the intent.
-
-  wording               ToolACE   SFT  control  untr
-  ----------------------------------------------------
-  1 template                304   369      424     0
-  2 lacks the required      204   665      617     0
-  3 asks outright           289    36       25     1
-  4 no function fits        557    23       29     0
-  5 other                   175    36       15     0
-  total                    1529  1129     1110     1
-  ToolACE: the no-call rows (both arms train on them). SFT, control:
-  their no-call replies on BFCL's 900 call items, seeds pooled;
-  untr: the untrained model's. No call: no <tool_call> tag (strict).
-
-  rows with "lacks the required"     235 of 8504
-    in a no-call row's first turn    235
-  Any assistant turn containing the phrase, whatever its class above.
-```
-
-Of the 8,504 training rows, 235 contain "lacks the required", all of them in a no-call row's first turn. The two wordings that report a missing value, the template ("The question lacks...") and "lacks the required", are 304 and 204 of ToolACE's 1,529 no-call rows, about a third. They're 369 and 665 of SFT's 1,129 BFCL no-call replies, and 424 and 617 of the control's 1,110, nearly all of them. ToolACE's other ways of not calling, asking outright and saying no function fits, are 289 and 557 of its rows, and only 36 and 23 of SFT's replies. So both trained models narrowed ToolACE's several ways of not calling down to the two that say a value is missing. The classes are a keyword rule on the wording, not a judgement of what a reply means, but the shift is large.
-
-In ToolACE's rows the value is meant to be missing. On BFCL the model says it's missing when it's in the question, or not required at all. On our tasks the habit barely shows, 5.0 no-call replies in 800 on average, and the reason is in which tools a prompt offers ([below](#the-one-tool-rows)).
-
-Last, declining on BFCL's irrelevance items (same report, [`_r5d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
-
-<!-- RECEIPT: r5d-p5 -->
-```text
-  declining when none fits  [primary 5]
-    1 = called anyway
-    on BFCL irrelevance, 216 tasks
-    untrained 31.9%   SFT 0.0%   control 0.3%   (seed means)
-  difference           points    95% interval  excludes 0
-  ---------------------------------------------------------
-  SFT - untrained       -31.9  [-38.0, -25.5]         yes
-  control - untrained   -31.6  [-37.7, -25.5]         yes
-  SFT - control          -0.3     [-0.9, 0.0]          no
-```
-
-Both arms decline all or nearly all of them, and SFT minus control has an interval that includes 0. A model that asks for a missing value whenever it's unsure declines every irrelevance item, so this is the same habit landing where it happens to be right. Our no-tool-fits tasks, where both arms got worse at declining, are the better test of whether SFT taught the model when no tool fits.
-
-#### What the one-tool rows taught {#the-one-tool-rows}
-
-Both models' weak spot on BFCL, and the no-call replies behind it, point to the training set. Eventually I traced them to a decision I'd made when preparing the training data. For the random-call control I had to leave out the rows that offer one tool and call it, because a random draw from a list of one would always pick the right tool. So in [§4](#sft-and-the-control) I removed all 2,264 of them. But the rows with no call all stayed in, so that both arms learn declining from the same examples, and 514 of those offer one tool (the hatched block in the funnel there). That left a pattern I hadn't intended: in every one-tool row either model trains on, the assistant doesn't call. With two or more tools it's the other way round: 6,975 rows make a call and 767 don't. Nothing in the training set shows a model calling the only tool it's offered.
-
-BFCL's simple and parallel categories offer a single function, and multiple and parallel_multiple offer several ([§2](#checking-a-call)). The instruct model's right answers by category, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) ([`_r5a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
-
-<!-- RECEIPT: r5a-instruct -->
-```text
-  SFT - untrained, paired by task (SFT: mean of 3 seeds):
-  category      untrained     SFT    seed range   gain    95% interval
-  ----------------------------------------------------------------------
-  choose+fill       62.2%   95.6%    94.8-96.8%  +33.4  [+29.7, +37.2]
-  tricky args       53.5%   73.0%    71.5-74.5%  +19.5  [+13.3, +25.8]
-  no tool fits      53.5%   22.3%     2.0-37.0%  -31.2  [-37.0, -25.5]
-  simple            90.6%   34.1%    28.9-38.3%  -56.5  [-61.4, -51.4]
-  multiple          86.1%   79.6%    78.3-81.1%   -6.5   [-12.4, -0.7]
-  parallel          81.1%   33.1%    26.1-39.4%  -48.0  [-54.8, -40.9]
-  par_multi         77.2%   75.4%    72.2-79.4%   -1.9    [-8.5, +5.0]
-  irrelevance       68.1%  100.0%  100.0-100.0%  +31.9  [+25.5, +38.0]
-  BFCL calls        85.1%   51.3%    47.6-53.3%  -33.9  [-37.2, -30.4]
-```
-
-Its losses sit on the one-function side: simple fell 56.5 points and parallel 48.0, while multiple fell 6.5 and parallel_multiple's change, −1.9, has an interval that includes 0. The base model shows the same split from the other direction ([its table above](#what-sft-gives-the-base-model)): it gained 47.0 and 65.9 points where several functions are offered, and 1.3 and 10.2 where one is. The misses are mostly no-call replies: the instruct model's SFT gives no call on 225.3 of simple's 360 items and 112.3 of parallel's 180, on average over its seeds ([the per-category table below](#the-one-tool-rerun)). Our tasks always offer 3 to 5 tools ([§2](#checking-a-call)), so on them both models call, even when no tool fits.
-
-So it looked as if SFT had learned a rule the training set taught by accident: with one tool offered, don't call. ToolACE's clarification wording would be how those refusals read, which is why most of them say a parameter is missing, but not their cause. Both arms share the one-tool rows, so the control would learn the rule too. A pattern across categories is still a guess, though, so I tested it.
-
-#### The one-tool rerun {#the-one-tool-rerun}
-
-To test this explanation, I retrained the instruct model without those 514 rows. The **one-tool rerun** trains its real arm again, three runs with the same seeds and the main run's settings, on the same set less its 514 one-tool rows with no call. From [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--variant onetool`:
-
-<!-- RECEIPT: onetool-data -->
-```text
-  training rows, the full real set   8504
-    left out (no call, 1 tool)       514
-    this variant                     7990
-  With the one-tool rows that call already out (the control can't
-  randomise one tool), no training row offers a single tool.
-```
-
-The set is the only change. With 514 fewer rows, each run takes 1,000 optimizer steps instead of 1,064. There's no control this time, since the question is what the real arm learned, and the untrained model isn't scored again: its model, tasks, prompts and decoding are the main run's, so its scores are too.
-
-I fixed the prediction and the rule for reading it before the run. On BFCL's one-function call items, simple and parallel together, right should rise against the main run's real arm, and the prediction counts as confirmed if the 95% interval of that difference lies wholly above 0. I also predicted that the multi-function items and our tasks would barely move, since none of their prompts offers one tool, and made no prediction for declining. The report prints the rule beside its result, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile onetool` ([`_primary`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py) in [`tinytools/src/tinytools/onetool.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py)):
-
-<!-- RECEIPT: onetool-primary -->
-```text
-  Leaving out the one-tool no-call rows raises right on BFCL's
-  one-function call items; confirmed if the interval excludes 0
-  upward. Paired by task, seed means.
-
-  primary: right on BFCL's one-function call items (simple + parallel,
-  540), onetool real - main real: +43.6 points [+39.8, +47.3], excludes 0
-  upward: yes -> confirmed
-  (untrained 87.4%, main real 33.8%, onetool real 77.3%; bootstrap, 10,000
-  resamples, seed 0, 95%, over 540 items.)
-```
-
-Confirmed. On those 540 items the main run's SFT was right on 33.8%, and the rerun is right on 77.3%, +43.6 points [+39.8, +47.3], most of the way back to the untrained model's 87.4%. The comparisons beside it (same report, [`_beside`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py)):
-
-<!-- RECEIPT: onetool-beside -->
-```text
-  set, share                    n    main  onetool  points    95% interval
-  ------------------------------------------------------------------------
-  one-function, right *       540   33.8%    77.3%   +43.6  [+39.8, +47.3]
-  one-function, no call       540   62.5%    10.4%   -52.1  [-55.7, -48.3]
-  multi-function, right       360   77.5%    81.5%    +4.0    [+2.1, +5.9]
-  multi-function, no call     360   10.7%     6.0%    -4.7    [-6.4, -3.1]
-  ours, call tasks, right     800   90.0%    89.8%    -0.2    [-0.9, +0.6]
-  ours, no fit, declined      200   22.3%    17.0%    -5.3    [-8.2, -2.5]
-  BFCL irrelevance, declined  216  100.0%    94.3%    -5.7    [-8.8, -2.9]
-  * the primary comparison, above. points: onetool - main real.
-  one-function: BFCL simple + parallel; multi-function: multiple +
-  parallel_multiple; ours, call tasks: the kinds that need a call;
-  no fit / irrelevance: declined is right. Predicted before the run:
-  multi-function and our tasks barely move (our tasks never offer
-  one tool); declining: no prediction.
-```
-
-The gain came from the no-call replies: on the one-function items, leaving out the 514 rows took the share with no call from 62.5% to 10.4%. The multi-function items moved a little, right up 4.0 points [+2.1, +5.9], and our call tasks didn't move, −0.2 [−0.9, +0.6], as predicted. By category, with each outcome counted (same report, [`_bfcl_outcomes`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py)):
+**The one-tool rerun by category**, with each outcome counted (same report, [`_bfcl_outcomes`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py)):
 
 <!-- RECEIPT: onetool-categories -->
 ```text
@@ -2048,27 +2155,31 @@ The gain came from the no-call replies: on the one-function items, leaving out t
   one function; multiple and par_multi several.
 ```
 
-![A dumbbell chart for Qwen2.5-1.5B-Instruct, right answers on four BFCL categories (untrained: one greedy run; both SFT arms: means of 3 seeds). One function offered: simple (n=360), untrained 90.6%, SFT main run 34.1%, SFT without the one-tool rows 81.1%; parallel (n=180), 81.1%, 33.1%, 69.8%. Several functions offered: multiple (n=180), 86.1%, 79.6%, 86.3%; parallel_multiple (n=180), 77.2%, 75.4%, 76.7%. A column on the right gives the share with no call, untrained / main / rerun: simple 0.3%, 62.6%, 9.5%; parallel 0.0%, 62.4%, 12.2%; multiple 0.0%, 13.9%, 6.9%; parallel_multiple 0.0%, 7.6%, 5.2%.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/onetool-rerun-light.png){: .light width="1000" height="519" }
-![A dumbbell chart for Qwen2.5-1.5B-Instruct, right answers on four BFCL categories (untrained: one greedy run; both SFT arms: means of 3 seeds). One function offered: simple (n=360), untrained 90.6%, SFT main run 34.1%, SFT without the one-tool rows 81.1%; parallel (n=180), 81.1%, 33.1%, 69.8%. Several functions offered: multiple (n=180), 86.1%, 79.6%, 86.3%; parallel_multiple (n=180), 77.2%, 75.4%, 76.7%. A column on the right gives the share with no call, untrained / main / rerun: simple 0.3%, 62.6%, 9.5%; parallel 0.0%, 62.4%, 12.2%; multiple 0.0%, 13.9%, 6.9%; parallel_multiple 0.0%, 7.6%, 5.2%.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/onetool-rerun-dark.png){: .dark width="1000" height="519" }
-_Without the one-tool rows that don't call, SFT's right answers on BFCL's one-function categories come most of the way back to the untrained model's, while the categories that offer several functions barely move._
-
 On simple, no call falls from 225.3 replies to 34.3, and most of the calls that come back are right. Wrong arguments come back with them, to about the untrained model's count (33.0 against 32), because a model that doesn't call can't fill a value wrongly. The rerun still gives no call on 34.3 simple items and 22.0 parallel ones, where the untrained model gave 1 and 0, which is most of what keeps it below 87.4%. On multiple, no call halves, from 25.0 to 12.3, which is most of the multi-function gain.
-
-Declining is where it cost something. On our no-tool-fits tasks the rerun declines on 17.0%, against the main run's 22.3%, −5.3 points [−8.2, −2.5], and on BFCL's irrelevance items on 94.3% against 100.0%, −5.7 [−8.8, −2.9]. Both intervals lie below 0, though I made no prediction for either. Our tasks never offer one tool, so the drop there isn't the one-tool rule itself; one likely reason, which I haven't tested, is that the 514 rows were a third of the set's 1,529 no-call rows, so the rerun sees a third fewer examples of not calling. Earlier in this section I called BFCL's 100% [the same habit landing where it happens to be right](#what-it-cost); this measures part of it. Without the one-tool refusals in training, the model declines fewer irrelevance items, so those refusals were part of why BFCL's irrelevance score looked perfect.
-
-So SFT did learn a rule the training set taught by accident, with one tool offered, don't call, and it follows from a choice I made for the control. This was probably my biggest takeaway from the experiment. The training code worked, and the model was learning. The problem was a pattern I'd put into the data myself: every row was a valid example, and the mix of them still taught the wrong lesson. The test covers the instruct model only. The base model wasn't rerun, so for it the rule is still read from where it gained least, the same two categories ([its table above](#what-sft-gives-the-base-model)).
-
-#### A second round on a model that already calls
-
-Before any training here, the instruct model already called well: no unparseable reply on our 800 call tasks, the right tool on 684 of the 696 calls it wrote, and 766 of BFCL's 900 call items right. What any training on calls taught it is to call every time on our tasks, and the one-tool rows both arms share taught it not to call when it's offered one function (the rerun above), which is why the control moves with SFT on calling and on BFCL. What only the right calls taught it is filling. Milestone 0's rule was there to catch a model with little room: condition (b) asked that the model get at most 80% of BFCL's dev calls right, so SFT would have room to show an effect, and 1.5B missed it at 86 of 100 ([§3](#choosing-the-model)). The base model shows what a first round looks like: from 12.3% right on our tasks that need a call to 86.6%, nearly all of it from calling at all.
 
 ---
 
 ### 6. Is it ready for a reward? {#ready-for-rl}
 
-All of this was preparation for the next experiment, which brings me back to post 8's lesson. GRPO compares each answer with the other answers to the same task, so a task teaches something only when its group is mixed, as defined in [§3](#choosing-the-model): some of its sampled answers right and some wrong. If all eight are wrong, there's no right answer to reinforce, and if all eight are right, there's nothing left to improve. Either way every answer equals the group's average and gets no push ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)). Post 8's measure carries over unchanged.
+All of this was preparation for the next experiment, which brings me back to post 8's lesson. GRPO samples several answers to the same task, a **group**, and compares each answer's reward with the group's average. An answer that scores above the average gets pushed up, and one below it gets pushed down ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)). That only works when the rewards in a group differ.
 
-**What's measured.** On the 500 tasks of train-sample, drawn with a fixed seed from post 10's training split (so post 10 trains on the same kind of task this measures), each model samples $$G = 8$$ answers per task at $$T = 1$$. The reward is post 10's: 1 for an execution match, and on no-tool-fits tasks 1 for declining. The report counts the tasks that are all wrong, mixed and all right for the untrained model, each SFT seed and each control seed, and **mixed groups per 1,000 answers**, post 8's unit: the mixed share times $$1000 / G$$, so that group sizes can be compared at equal sampling cost. The post quotes the 400 tasks that need a call, the denominator Milestone 0's condition (c) used. The instruct model first, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) ([`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+Here's an illustration, made up rather than measured: three tasks, eight sampled calls each, with ✓ for a call that earns reward 1 and × for one that earns 0.
+
+| Group | The 8 answers | What GRPO can do with it |
+|---|---|---|
+| All wrong | × × × × × × × × | Nothing. Every answer gets 0, the same as the average, so there's no better call to reinforce. |
+| Mixed | ✓ × × ✓ × ✓ × × | Push up the three right calls and push down the five wrong ones. |
+| All right | ✓ ✓ ✓ ✓ ✓ ✓ ✓ ✓ | Nothing. Every answer gets 1, the same as the average, and the model already solves the task. |
+
+The middle row is a **mixed group**, as defined in [§3](#choosing-the-model): some answers right and some wrong. It's the only kind of group that gives GRPO a push. It isn't enough on its own, though. A mixed group means a reward has answers to compare, not that the model will learn well from them. So the question here is whether SFT leaves post 10 more mixed groups, or solves so many tasks that fewer are left. Post 8's measure carries over unchanged.
+
+**What's measured.** On the 500 tasks of train-sample, drawn with a fixed seed from post 10's training split (so post 10 trains on the same kind of task this measures), each model samples $$G = 8$$ answers per task at $$T = 1$$. The reward is post 10's: 1 for an execution match, and on no-tool-fits tasks 1 for declining. The report counts the tasks that are all wrong, mixed and all right for the untrained model, each SFT seed and each control seed. Its last column is **mixed groups per 1,000 answers**, post 8's unit: the mixed share times $$1000 / G$$, so that group sizes can be compared at equal sampling cost. The post quotes the 400 tasks that need a call, the denominator Milestone 0's condition (c) used.
+
+SFT moves the two models in opposite directions here: it lowers the instruct model's share of mixed groups and raises the base model's.
+
+#### The instruct model: fewer mixed groups, mostly to all right
+
+From [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) ([`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r6a-groups -->
 ```text
@@ -2086,7 +2197,9 @@ All of this was preparation for the next experiment, which brings me back to pos
 
 The untrained model gives mixed groups on 197 of the 400 tasks, 49.3%, and the SFT runs on 31.5%, 31.8% and 27.0%. That's fewer, and still far above the 10% that condition (c) asked for. In post 8's unit it's 61.6 mixed groups per 1,000 answers untrained against 39.4, 39.7 and 33.8. The control has almost none, because it's all wrong on nearly every task.
 
-A share can fall for good reasons or bad ones. A mixed task can become all right, which means SFT taught it and a reward has less left to do there; an all-wrong task can become mixed, which is new signal; a mixed task can become all wrong, which is damage. So the report follows each task from its untrained group to its group after training. Sampling is random, though, and some tasks change group with no training at all. To measure how many, the untrained model samples the same tasks a second time with a different generation seed, and its movements are the **noise floor** ([`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+Fewer mixed groups can mean two very different things. A mixed task that becomes all right is one SFT taught, so a reward has less left to do there. A mixed task that becomes all wrong is damage. And an all-wrong task can become mixed, which is new signal. So the report follows each task from its untrained group to its group after training.
+
+Sampling is random, though, and some tasks change group with no training at all. To measure how many, the untrained model samples the same tasks a second time with a different generation seed. Its movements are the **noise floor**, the report's name for this sampling baseline: how far drawing eight answers again moves tasks on its own ([`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r6a-floor -->
 ```text
@@ -2098,7 +2211,7 @@ A share can fall for good reasons or bad ones. A mixed task can become all right
   all wrong -> all wrong         16.8%     [13.3, 20.5]
 ```
 
-Sampling again moves 8.0% of the tasks from mixed to all right and 6.3% from mixed to all wrong, with no training at all. A movement after training is read only beyond that floor. The report prints the four movements that matter for a reward; the rest of the 400, such as tasks that stay mixed or stay all right, aren't shown, so the rows don't add up to 100%. SFT's, with each one's interval (same report, [`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+Sampling again moves 8.0% of the tasks from mixed to all right and 6.3% from mixed to all wrong, with no training at all. A movement after training is read only beyond that floor. That's a comparison of shares: it says how much more often a movement happens after SFT than after a redraw, not how many individual tasks SFT itself moved. The report prints the four movements I named before the run; the rest of the 400, such as tasks that stay mixed or stay all right, aren't shown, so the rows don't add up to 100%. SFT's, with each one's interval (same report, [`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r6a-sft -->
 ```text
@@ -2110,7 +2223,7 @@ Sampling again moves 8.0% of the tasks from mixed to all right and 6.3% from mix
   all wrong -> all wrong        3.6%  16.8%   -13.2   [-16.5, -9.9]
 ```
 
-The largest movement beyond the floor is mixed to all right, +21.5 points: SFT taught those tasks, and a reward has less to do there. All wrong to mixed, +6.4 points, is new signal on tasks that had none. Mixed to all wrong is below the floor, so SFT damaged fewer tasks than sampling again does by chance. And all wrong to all wrong, the tasks that neither the untrained model nor SFT gets right in 8 tries, is 3.6% under SFT against 16.8% under the redraw. Starting from SFT, post 10 would have few tasks that neither model can do, and its signal would come from the mixed groups that are left.
+Of the four, the largest movement beyond the floor is mixed to all right, +21.5 points: SFT taught those tasks, and a reward has less to do there. All wrong to mixed, +6.4 points, is new signal on tasks that had none. Mixed to all wrong happens less often after SFT than after the redraw. And all wrong to all wrong, the tasks that neither the untrained model nor SFT gets right in 8 tries, is 3.6% under SFT against 16.8% under the redraw. So the instruct model loses mixed groups mostly because SFT makes them right every time. Starting from SFT, post 10 would have few tasks that neither model can do, and its signal would come from the mixed groups that are left.
 
 The control, for contrast (same report, [`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
@@ -2127,9 +2240,9 @@ The control, for contrast (same report, [`_r6a`](https://github.com/bearbearyu12
 48.8% of the tasks go from mixed to all wrong, 42.5 points beyond the floor. Training on random calls removes the signal a reward needs. SFT, trained on the same rows with the right calls, loses mixed groups mostly to all right instead.
 
 
-#### The base model's groups {#the-base-models-groups}
+#### The base model: from all wrong to mixed {#the-base-models-groups}
 
-The base model gets the same measure, read tag-free as in [§5](#what-sft-gives-the-base-model). From [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile base --reading tagfree` ([`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+The base model tells almost the opposite story. It gets the same measure, read tag-free as in [§5](#what-sft-gives-the-base-model). From [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile base --reading tagfree` ([`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r6a-groups-base -->
 ```text
@@ -2145,7 +2258,9 @@ The base model gets the same measure, read tag-free as in [§5](#what-sft-gives-
   control 3    400        399      1          0   0.3%     0.3
 ```
 
-The base model went the other way. Untrained, it's all wrong on 376 of the 400 tasks and mixed on 24, 6.0%. After SFT it's mixed on 42.5%, 49.3% and 43.0%: more than the instruct model's SFT runs, and about as many as the untrained instruct model's 49.3%. The control is all wrong nearly everywhere, as it was for the instruct model. Against the base model's own noise floor (same report, [`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+Untrained, the base model is all wrong on 376 of the 400 tasks: on each of those, none of its eight answers is right. It's mixed on 24, 6.0%. After SFT it's mixed on 42.5%, 49.3% and 43.0%: more than the instruct model's SFT runs, and about as many as the untrained instruct model's 49.3%. The control is all wrong nearly everywhere, as it was for the instruct model.
+
+Again the movements say why. Against the base model's own noise floor (same report, [`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r6a-sft-base -->
 ```text
@@ -2157,9 +2272,9 @@ The base model went the other way. Untrained, it's all wrong on 376 of the 400 t
   all wrong -> all wrong        4.8%  90.0%   -85.3  [-88.6, -81.8]
 ```
 
-Of the four movements, the largest beyond the floor here is all wrong to mixed: 42.8% of the tasks, against 4.0% when the untrained model just samples again, +38.8 points with an interval of [+34.0, +43.5]. Those are tasks that had no signal and now have some. Few go from mixed to all right, because the untrained base model had few mixed tasks to begin with. On the strict reading, where the untrained base model has no mixed group at all, the same movement is +44.9 points [+40.5, +49.3] (the same report on the strict reading).
+Of the four movements, the largest beyond the floor here is all wrong to mixed: 42.8% of the tasks, against 4.0% when the untrained model just samples again, +38.8 points with an interval of [+34.0, +43.5]. Those are tasks the untrained model never got right in eight tries and SFT now gets right some of the time. Few go from mixed to all right, because the untrained base model had few mixed tasks to begin with. On the strict reading, where the untrained base model has no mixed group at all, the same movement is +44.9 points [+40.5, +49.3] (the same report on the strict reading).
 
-Those four are the movements I named before the run, though, and they leave one out. The report's task-by-task table shows that the biggest single thing SFT did to the base model's groups was to turn tasks it always got wrong into tasks it always gets right. Pooled over the three SFT runs, which counts each task once per seed, 1,128 task-runs that need a call were all wrong untrained. 557 of them became all right and 514 became mixed. From the same tag-free report ([`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+The four movements I named before the run leave one out, though. The report's task-by-task table shows that the biggest single thing SFT did to the base model's groups was to turn tasks it always got wrong into tasks it always gets right. Pooled over the three SFT runs, which counts each task once per seed, 1,128 task-runs that need a call were all wrong untrained. 557 of them became all right and 514 became mixed. From the same tag-free report ([`_r6a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r6a-tasks-base -->
 ```text
@@ -2180,7 +2295,9 @@ An all-right group gives GRPO nothing to push on, just like an all-wrong one, so
 ![A chart in two stacked panels titled Where the 400 tasks that need a call move, from the untrained model's group to the trained model's. Groups of 8 answers at T = 1: all wrong, mixed, all right; the noise floor is the untrained model sampled again, no training. For each movement, three horizontal bars as a share of the 400 tasks, on one axis for both panels: the noise floor in grey with its 95% interval, SFT in blue and the control in green, each the mean of 3 seeds, and on the right SFT minus floor and control minus floor in points with 95% intervals. Top panel, Qwen2.5-1.5B-Instruct: mixed to all right, in bold, SFT taught it, less left for a reward: floor 8.0%, SFT 29.5%, control 0.0%; SFT minus floor +21.5 [+17.2, +25.9], control minus floor -8.0 [-10.8, -5.5]. All wrong to mixed, new signal for a reward: floor 3.0%, SFT 9.4%, control 0.0%; +6.4 [+3.8, +9.2] and -3.0 [-4.8, -1.5]. Mixed to all wrong, damage: floor 6.3%, SFT 0.7%, control 48.8%; -5.6 [-8.1, -3.2] and +42.5 [+37.6, +47.3]. All wrong to all wrong, neither model gets it in 8 tries: floor 16.8%, SFT 3.6%, control 19.8%; -13.2 [-16.5, -9.9] and +3.0 [+1.5, +4.8]. Bottom panel, Qwen2.5-1.5B (base), read tag-free: mixed to all right: floor 0.0%, SFT 3.8%, control 0.0%; +3.8 [+2.1, +5.6] and 0.0 [0.0, 0.0], the control's in grey because its interval includes 0. All wrong to mixed, in bold: floor 4.0%, SFT 42.8%, control 0.3%; +38.8 [+34.0, +43.5] and -3.8 [-5.8, -1.9]. Mixed to all wrong: floor 4.5%, SFT 0.2%, control 6.0%; -4.3 [-6.5, -2.5] and +1.5 [+0.5, +2.8]. All wrong to all wrong: floor 90.0%, SFT 4.8%, control 93.8%; -85.3 [-88.6, -81.8] and +3.8 [+1.9, +5.8]](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/group-movements-dark.png){: .dark width="1000" height="936" }
 _Beyond what sampling again moves, the instruct model's mixed groups mostly become all right, while on the base model 42.8% of the 400 tasks go from all wrong to mixed, new signal for a reward. The control sends 48.8% of the instruct model's tasks from mixed to all wrong, and leaves the base model's all wrong on 93.8%._
 
-This makes sense. The instruct model was already fairly capable, so SFT made many of its tasks right every time, and a reward has less left to do there. The base model started much weaker, and SFT moved many of its tasks from always wrong to sometimes right. That makes the base model after SFT particularly interesting for post 10. It now calls tools, it's nearly as accurate as the instruct model after SFT, and it still makes enough mistakes for a reward to work with. It almost never declines where no tool fits, though ([§5](#what-sft-gives-the-base-model)), so post 10's reward, which scores declining, would have that to teach it too. All three starting points, the untrained instruct model and both models after SFT, leave a reward something to work with, and which one post 10 starts from is its first question.
+The instruct model was already fairly capable, so SFT made many of its tasks right every time; the base model started much weaker, so SFT turned many tasks it always got wrong into tasks it sometimes gets right. A lower share of mixed groups isn't worse on its own. It depends on whether the tasks went to all right or to all wrong.
+
+That leaves post 10 three starting points with signal for a reward: the untrained instruct model and both models after SFT. The base model after SFT is particularly interesting. It now calls tools, it's nearly as accurate on our tasks as the instruct model after SFT, and it still makes enough mistakes for a reward to work with. But it almost never declines where no tool fits ([§5](#what-sft-gives-the-base-model)), and while post 10's reward scores declining, GRPO can only push up a decline the model actually samples. Which start post 10 uses is its first question ([what's next](#whats-next)).
 
 ---
 
