@@ -72,9 +72,20 @@ Next I trained Qwen2.5-1.5B-Instruct the same way. It already wrote well-formed 
 - **Calling when a call is needed.** Tasks with no call fell from 13.0% to 0.6%, and the control fell just as far, to 0.5%. <mark class="hl hl-insight" id="hl-ad0c5d" markdown="span">The model didn't need right examples for this: training on conversations with calls of any kind was enough.</mark>
 - **Choosing the tool was already strong.** Before SFT it picked the right tool on 98.3% of the calls it wrote (a share of its calls, not of all tasks), and SFT didn't change that on our tasks. On BFCL, wrong function or wrong number of calls fell slightly, from 3.1% to 1.9%.
 
-#### Is either model ready for a reward? {#short-reward}
+#### Are the models ready for reinforcement learning? {#short-reward}
 
-Sampled 8 times at temperature 1, the untrained instruct model gives a mix of right and wrong answers on 49.3% of the tasks that need a call, and its SFT runs on 31.5%, 31.8% and 27.0%, mostly because tasks became all right. The base model goes the other way, from 6.0% mixed untrained to 42.5%, 49.3% and 43.0% after SFT, mostly tasks that were all wrong becoming mixed ([§6](#ready-for-rl)). The control, trained on random calls, is all wrong almost everywhere in both.
+Before moving on to GRPO, I wanted to check whether the models write a mix of right and wrong calls. As I learned in [post 8](/posts/llm-architectures-learning-from-rewards/), GRPO needs the rewards within a group to differ: if all eight answers are right, or all are wrong, there's no difference to learn from.
+
+To test this, I sampled eight replies per task at temperature 1 and counted how often a task that needs a call got both right and wrong ones, a **mixed group**. The two models showed very different patterns:
+
+- **Instruct model.** Before SFT, 49.3% of these tasks gave a mixed group. After SFT, that dropped to 31.5%, 31.8% and 27.0% across the three training runs, mostly because tasks became right on all eight tries.
+- **Base model.** Before SFT, only 6.0% of tasks gave a mixed group. After SFT, that rose to 42.5%, 49.3% and 43.0%, mostly tasks it used to get wrong every time now coming out right on some tries.
+
+The control, trained on random calls, is all wrong almost everywhere for both models.
+
+So SFT helped the two models in different ways. For the instruct model it made many tasks consistently right, which leaves fewer mixed groups for GRPO to learn from. For the base model it turned many tasks that were always wrong into mixed ones, which gives GRPO more to work with. That makes the SFT-trained base model particularly interesting for the next experiment: it has learned how to call tools, but still makes enough mistakes for reinforcement learning to potentially improve it ([§6](#ready-for-rl)). Mixed groups make a task usable for GRPO; they don't guarantee that RL will help.
+
+<mark class="hl hl-takeaway" id="hl-ae8a1f" markdown="span">So why not skip SFT and apply RL directly to the instruct model? That's a reasonable option. The untrained instruct model already writes calls in the right format, and it has more mixed groups than any trained model here, 49.3% of the tasks that need a call. SFT made it better at filling arguments but left it fewer tasks to learn from, while for the base model SFT is what makes RL possible at all.</mark> <mark class="hl hl-takeaway" id="hl-ff1619" markdown="span">The two starts ask different questions: can RL improve a model that already calls tools, and can RL build on a skill SFT has just taught? The results here don't say which will gain more from RL, and a higher share of mixed groups doesn't by itself mean a bigger gain.</mark> That's something I'll need to measure, and [what's next](#whats-next) lays out the starting points.
 
 #### What got worse? {#short-worse}
 
@@ -110,6 +121,7 @@ uv run tinytools sft-followup     # §5's follow-ups, from the main run's saved 
 scripts/lambda.sh run base        # the same for the base model (§4)
 uv run tinytools sft-report --reading tagfree                 # §5's tag-free reading,
 uv run tinytools sft-report --profile base --reading tagfree  # from the saved replies
+uv run tinytools sft-check --only rows --profile base         # the embedding rows alone, on the Mac
 uv run tinytools sft-data --variant onetool  # the real set less its one-tool rows (§5)
 scripts/lambda.sh run onetool                # the one-tool rerun: 3 runs, scored
 uv run tinytools sft-report --profile onetool  # the rerun against the main run
@@ -1148,6 +1160,17 @@ All four are in the base model's vocabulary, but as far as its weights show, it 
 ```
 
 In the base model the four rows are the same vector: every pairwise cosine is 1.0000, and each has a norm of 0.414, against a median row norm of 1.032. They're not alone. 2,234 rows of the table point the same way as `<|im_start|>`'s: 21 of the 22 special tokens Qwen added to the vocabulary (all but `<|endoftext|>`), 1,942 tokens of the ordinary vocabulary, and 271 padding rows that no text produces (the table has 151,936 rows and the tokenizer 151,665 tokens). In the instruct model the four are distinct, with pairwise cosines from 0.9201 to 0.9482.
+
+The 22, and which added token is left out, come from a re-run of that section on the Mac, which prints the same numbers (with the weights in float32 there) plus two lines that count the added tokens and name the one that doesn't share the direction ([`_print_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r4e-added -->
+```text
+  rows sharing <|im_start|>'s embedding: 2,234
+    (21 added tokens + 1,942 vocabulary tokens + 271 padding rows; ids
+    151644-151935 and 1,942 more from 124 to 151638)
+    added tokens: 22 (ids 151643-151664); not sharing: <|endoftext|>
+    (151643)
+```
 
 Rows like these stay alike because of the only update they get. A row whose token never appears in the input and is never the right next token gets one kind of gradient in pre-training: at every position the softmax pushes its score down, by an amount that depends on the row only through that score. Rows that start equal get equal pushes and stay equal.
 
