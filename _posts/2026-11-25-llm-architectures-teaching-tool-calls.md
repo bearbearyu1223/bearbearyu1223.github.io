@@ -535,11 +535,11 @@ On our 800 test tasks that need a call, the 600 choose+fill and 200 tricky-args 
 
 How it fails is more interesting than the accuracy. None of its replies are unparseable, so whenever it opens a `<tool_call>` tag, what's inside parses as a call. That fits [Qwen's documentation](https://qwen.readthedocs.io/en/v2.5/framework/function_call.html): "Qwen2.5 were pre-trained with various types of templates that could support function calling". Only 12 replies choose the wrong function. The two biggest problems are wrong arguments (204 replies) and not calling at all (104 replies). It never makes the wrong number of calls, which makes sense on tasks that each need one call.
 
-So SFT won't be teaching this model to call tools from scratch. It already knows the format and usually picks the right function. What's left to improve is how it fills in arguments, and when it decides to call.
+<mark class="hl hl-insight" id="hl-1ccbf5" markdown="span">So SFT won't be teaching this model to call tools from scratch. It already knows the format and usually picks the right function. What's left to improve is how it fills in arguments, and when it decides to call.</mark>
 
 The tricky-argument tasks show the weakness most clearly. The model gets 107 of 200 of them right (53.5%), against 373 of 600 choose-and-fill tasks (62.2%), although [§1](#what-a-tool-call-is)'s calendar task, one of the tricky ones, came out right. (Both rates are in the first table under [Validation and reproducibility](#validation-and-reproducibility).)
 
-The other problem is knowing when not to call. On the 200 tasks where no offered tool fits, it declines 107 times and calls a tool anyway on the other 93, almost half. Qwen's documentation warns about a neighbouring habit: "Sometimes, it will fabricate required function arguments instead of asking the user for input" ([Qwen docs](https://qwen.readthedocs.io/en/v2.5/framework/function_call.html)).
+<mark class="hl hl-insight" id="hl-87e2b8" markdown="span">The other problem is knowing when not to call. On the 200 tasks where no offered tool fits, it declines 107 times and calls a tool anyway on the other 93, almost half. Qwen's documentation warns about a neighbouring habit: "Sometimes, it will fabricate required function arguments instead of asking the user for input"</mark> ([Qwen docs](https://qwen.readthedocs.io/en/v2.5/framework/function_call.html)).
 
 The replies come from [`cmd_score`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), and the counts from [`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in the same file, which re-checks those saved replies with the current checkers, using the outcome rules in [`tinytools/src/tinytools/classify.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/classify.py). [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) prints both blocks. The second table in each counts replies that hit the **token cap**: generation stops after 512 new tokens, and a reply still going at that point is cut off. On our tasks no reply reached it.
 
@@ -591,7 +591,7 @@ Wrong arguments are still the most common miss, 99 replies. But BFCL also tests 
 
 On BFCL's 216 irrelevance items, its category where no tool fits, the model declines 147 times (68.1%), against 107 of 200 (53.5%) on our no-tool-fits tasks. BFCL's own verdict is also 147, so none of the 69 replies that called anyway failed to decode.
 
-The same model gets quite different numbers on the two sets, a reminder that one benchmark's score doesn't carry over to another, and part of why [§2](#checking-a-call) keeps both. The gap fits our tasks being less like what the model has seen before, but nothing here shows that's the cause: the tools, the requests and the checkers all differ between the two.
+<mark class="hl hl-insight" id="hl-244a1b" markdown="span">The same model gets quite different numbers on the two sets, a reminder that one benchmark's score doesn't carry over to another, and part of why [§2](#checking-a-call) keeps both. T</mark><label class="hl-mark hl-insight" for="hl-244a1b-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-244a1b-n"><span class="hl-note hl-insight" markdown="span">This is a very honest remark re all the various benchmarks.</span>he gap fits our tasks being less like what the model has seen before, but nothing here shows that's the cause: the tools, the requests and the checkers all differ between the two.
 
 BFCL's replies get the same outcomes, on the eval items only ([§2](#checking-a-call)). They come from [`cmd_bfcl_score`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), and both blocks from [`cmd_bfcl_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in the same file, which re-judges those saved replies and keeps the eval items, with the scoring in [`tinytools/src/tinytools/bfcl.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfcl.py) ([`score`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfcl.py) and [`rejudge`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfcl.py)). [`_bfcl_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) prints the irrelevance block:
 
@@ -652,20 +652,20 @@ Before training, I ran **Milestone 0** ([Setup](#setup)) to decide which model t
 
 I wanted a model that met three requirements:
 
-- **Room to improve.** It shouldn't already solve nearly every task, or SFT would have little measurable effect.
-- **Enough signal for RL.** Sampled 8 times at temperature 1 on the same task, it should sometimes give both right and wrong answers. A task where it does that is a **mixed group**. GRPO learns only from mixed groups, since a group that's all right or all wrong gets no push ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)).
-- **A reasonable starting point.** It should already solve some tool-calling tasks. A model that never calls leaves room everywhere, but gives training nothing to build on.
+- <mark class="hl hl-try" id="hl-dfc044" markdown="span">**Room to improve.** It shouldn't already solve nearly every task, or SFT would have little measurable effect.</mark>
+- <mark class="hl hl-try" id="hl-b7c111" markdown="span">**Enough signal for RL.** Sampled 8 times at temperature 1 on the same task, it should sometimes give both right and wrong answers. A task where it does that is a **mixed group**. GRPO learns only from mixed groups, since a group that's all right or all wrong gets no push ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)).</mark>
+- <mark class="hl hl-try" id="hl-e9e8d4" markdown="span">**A reasonable starting point.** It should already solve some tool-calling tasks. A model that never calls leaves room everywhere, but gives training nothing to build on.</mark>
 
 I turned these into four conditions, fixed before any of the numbers existed:
 
-| | Condition | Requirement |
+| | What's measured, on data held back for this choice | Passes if |
 |---|---|---|
-| (a) | our dev tasks, greedy, right by execution | at most 70% |
-| (b) | BFCL dev slice, call categories, greedy right | at most 80% |
-| (c) | dev tasks that need a call, mixed groups of 8 at temperature 1 | at least 10% |
-| (d) | dev tasks that need a call, greedy, right by execution | at least 20% |
+| (a) | our 200 dev tasks, one greedy reply each: the share it gets right (execution match) | at most 70%, 140 of 200 |
+| (b) | BFCL's 100 dev items that need a call, one greedy reply each: the share BFCL's checker marks right | at most 80%, 80 of 100 |
+| (c) | our 160 dev tasks that need a call, 8 answers each sampled at temperature 1: the share of tasks where some of the 8 are right and some wrong (a mixed group) | at least 10%, 16 of 160 |
+| (d) | the same 160 tasks, one greedy reply each: the share it gets right | at least 20%, 32 of 160 |
 
-(a) and (b) ask for room to improve, (c) for signal for RL, and (d) is the floor. The rule picks the smaller of the 1.5B and 3B instruct models that meets all four. If neither does, it falls back to the **base models**, the same Qwen2.5 models before instruction tuning, the training that teaches a model to answer in a chat format ([post 8's Setup](/posts/llm-architectures-learning-from-rewards/#setup)): base 1.5B, then base 3B. If none of them qualifies, it stops and hands the choice back to me.
+In plain words: (a) and (b) make sure the model isn't already so good that training has nothing left to fix, on our tasks and on BFCL. (c) makes sure that when it answers the same task eight times, it sometimes gets it right and sometimes wrong, because that mix is what GRPO learns from in post 10. (d) makes sure it already gets at least some calls right, so training has something to build on. The rule picks the smaller of the 1.5B and 3B instruct models that meets all four. If neither does, it falls back to the **base models**, the same Qwen2.5 models before instruction tuning, the training that teaches a model to answer in a chat format ([post 8's Setup](/posts/llm-architectures-learning-from-rewards/#setup)): base 1.5B, then base 3B. If none of them qualifies, it stops and hands the choice back to me.
 
 None of them passed. 3B instruct was already too accurate on both test sets: 161 of 200 (80.5%) on our dev tasks, and 89 of 100 on BFCL's dev calls. The base models never wrote a valid tagged call, so they had no right calls and no mixed groups. 1.5B instruct met three of the four conditions and missed only (b): it got 86 of the 100 BFCL dev calls right, above the 80% limit.
 
@@ -763,7 +763,7 @@ That doesn't necessarily mean the base models can't write a call. In the base mo
 
 The last decision was how to train it. A **full fine-tune** updates every weight in the model; LoRA freezes them and trains small low-rank adapter matrices beside them ([post 6](/posts/llm-architectures-lora/)), here at rank 16 on every attention and MLP (feed-forward) projection. Milestone 0 timed a few training steps of each on one A100 40 GB, using rows from the real SFT set ([§4](#sft-and-the-control)); the full setup is under [Validation and reproducibility](#validation-and-reproducibility).
 
-On 1.5B, a LoRA step took 0.297 seconds and peaked at 21.9 GB, against 0.340 seconds and 28.8 GB for the full fine-tune. LoRA trained 18.5M parameters instead of all 1543.7M.
+On 1.5B, a LoRA step took 0.297 seconds, and the GPU memory it used peaked at 21.9 GB (the most PyTorch had allocated at any point in training), against 0.340 seconds and a 28.8 GB peak for the full fine-tune. LoRA trained 18.5M parameters instead of all 1543.7M.
 
 The speeds are close, so the rest settles it. LoRA leaves more memory to spare, it's post 6's method, and switching the adapter off gives back the starting model. That's the frozen copy GRPO measures drift against in post 10 (post 8's reference model, unrelated to this post's reference calls; [post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)), and LoRA gives it for free. So the post's model is Qwen2.5-1.5B-Instruct with a rank-16 LoRA adapter.
 
