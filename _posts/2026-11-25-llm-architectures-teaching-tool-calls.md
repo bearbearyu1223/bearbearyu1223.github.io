@@ -354,7 +354,7 @@ _Execution match forgives differences that exact match punishes, like swapped op
 
 The third call is the one that matters for post 10. "sales report" does find the Q3 report, along with three others, and a lenient check would pass it. Execution match is going to be a reward, and a reward gets optimized: if a broad search scored as well as a precise one, training could learn to search broadly. So a search passes only if it returns the same set of results, and a call that changes something, like creating an event, is compared by the calendar it leaves behind, with the data reset before every call. Execution match is this post's headline number, and exact match is printed beside it.
 
-In short: training uses ToolACE, a public set of tool-calling conversations ([§4](#sft-and-the-control)), and testing uses two sets that training never sees, our own tasks and the public BFCL benchmark, both described next.
+In short: training uses ToolACE, a public set of tool-calling conversations ([§4](#sft-and-the-control)), and testing uses two sets whose requests never appear in the training data, our own tasks and the public BFCL benchmark, both described next. Some of ToolACE's tools do look like ours, though ([§4](#sft-and-the-control) counts them).
 
 #### Our tasks
 
@@ -466,19 +466,37 @@ Each task offers the model 3 to 5 tools, 4 on average. If a tool fits the reques
 
 #### BFCL
 
-The second test set is BFCL, a public benchmark that ToolACE, the training data in [§4](#sft-and-the-control), and ToolRL, a paper on training tool calls with reinforcement learning, both report on ([ToolACE, Table 2](https://arxiv.org/abs/2409.00920); [ToolRL, Table 1](https://arxiv.org/abs/2504.13958)). Its single-turn categories, in the paper's own definitions ([Patil et al., App. C.2](#references)):
+The second test set is BFCL, a public benchmark for how well language models call tools. I picked it partly because two pieces of work this post leans on report on it: ToolACE, the training data in [§4](#sft-and-the-control), and ToolRL, a paper on training tool calls with reinforcement learning ([ToolACE, Table 2](https://arxiv.org/abs/2409.00920); [ToolRL, Table 1](https://arxiv.org/abs/2504.13958)). And unlike our tasks, I didn't write it.
 
-| category | in BFCL's words |
-| --- | --- |
-| simple | "Single available tool, single function invocation" |
-| multiple | "Multiple available tools, single function invocation" |
-| parallel | "Single available tool, multiple function invocations in a single turn" |
-| parallel_multiple | "Multiple available tools, multiple distinct functions called in parallel" |
-| irrelevance | "Single or multiple available tools, but no function invocation is expected." |
+It has five single-turn categories (one request, one reply), defined in the paper ([Patil et al., App. C.2](#references)). The middle column is my plain reading, the last is BFCL's own words:
 
-**Multiple** means several tools are offered and one call is expected; **parallel** means several calls in one reply. **Irrelevance** is the nearest BFCL has to our no-tool-fits kind, and broader: besides requests no offered tool fits, it includes requests with a needed value removed, where the model was "expected to either ask a follow-up question to clarify the missing information or return an error message instead of making a function call" ([Patil et al., App. B](#references)). I use `bfcl-eval` 2025.12.17, the version the [leaderboard](https://gorilla.cs.berkeley.edu/leaderboard.html) says it evaluates with, and all items of those five categories. A seeded slice of each category is held back for Milestone 0, and the scores in [§3](#before-training) use only the rest, the **eval** items. BFCL's model list has no Qwen2.5 entry (its Qwen handlers are registered for Qwen3 and QwQ models and a few community fine-tunes), so the prompts use Qwen2.5's own template and BFCL's checker scores the calls. One difference in scoring: on irrelevance, BFCL counts a reply as a correct decline whenever no call can be decoded from it, garbage included, while I count any `<tool_call>` tag as calling anyway, and the capture prints both counts.
+| category | what the model has to do | in BFCL's words |
+| --- | --- | --- |
+| simple | call the one tool offered, once | "Single available tool, single function invocation" |
+| multiple | pick the right tool from several offered, and call it once | "Multiple available tools, single function invocation" |
+| parallel | call the one tool offered several times, in one reply | "Single available tool, multiple function invocations in a single turn" |
+| parallel_multiple | call several different tools from those offered, in one reply | "Multiple available tools, multiple distinct functions called in parallel" |
+| irrelevance | make no call | "Single or multiple available tools, but no function invocation is expected." |
 
-Why two test sets? ToolACE uses BFCL's system prompt and a similar shape of request, so a gain only on BFCL could be the model learning to look like BFCL. Our tasks have different tools, different wording and a clock, so they're the check that the gain carries over.
+**Multiple** and **parallel** are easy to mix up. Multiple is about choosing: several tools are offered and one call is right. Parallel is about how many: several calls in one reply. **Parallel_multiple** asks for both at once.
+
+An example makes them easier to keep apart. Take two made-up tools, `get_weather` and `get_forecast` (they're mine, not BFCL items). Asked for the weather in Seattle with only `get_weather` offered, the model calls it once: simple. Offered both tools for the same request, it has to pick `get_weather`: multiple. Asked for the weather in Seattle and in Boston with only `get_weather` offered, it calls `get_weather` twice in one reply: parallel. Asked for Seattle's weather now and its forecast for tomorrow with both offered, it calls each tool in one reply: parallel_multiple.
+
+**Irrelevance** is the nearest BFCL has to our no-tool-fits kind, and broader. Besides requests no offered tool fits, it includes requests with a needed value removed, where the model was "expected to either ask a follow-up question to clarify the missing information or return an error message instead of making a function call" ([Patil et al., App. B](#references)).
+
+I use `bfcl-eval` 2025.12.17, the version the [leaderboard](https://gorilla.cs.berkeley.edu/leaderboard.html) says it evaluates with, and all items of those five categories. A seeded slice of each category is held back for Milestone 0, and the scores in [§3](#before-training) use only the rest, the **eval** items. BFCL's model list has no Qwen2.5 entry (its Qwen handlers are registered for Qwen3 and QwQ models and a few community fine-tunes), so the prompts use Qwen2.5's own template and BFCL's checker scores the calls.
+
+Irrelevance is also scored a little differently. BFCL counts a reply as a correct decline whenever no call can be decoded from it, so a reply that tries to call and garbles it still passes. I count any `<tool_call>` tag as calling anyway. [§3](#before-training) prints both counts.
+
+#### Why two test sets?
+
+What I want to know is whether SFT teaches the model to call tools in general, or only to call tools that look like its training data. BFCL alone can't settle that. A model that just picked up ToolACE's habits could still do well on it: ToolACE uses BFCL's system prompt and a similar shape of request, and some of BFCL's tools share a name with one of ToolACE's ([§4](#sft-and-the-control) counts them).
+
+Our tasks are a stronger test of whether the skill carries over, though not necessarily a harder one. Their requests come from our own generator, they run on our own made-up data, and the system turn carries a frozen clock ([§1](#what-a-tool-call-is)): a fixed date and time, so a relative date like "the 4th of next month" has one right answer. Five of their eleven tools, the calculator, the three calendar tools and set_reminder, never appear by name in the training data, and the other six appear in at most 10 of its 8,504 rows each.
+
+A name the model has never seen doesn't make a tool new to it, though. A calendar tool under an unfamiliar name might still look a lot like tools it trained on. So a gain on our tasks shows the skill transferring to new tool names, schemas, request wording and data to run on. It can't show that SFT taught the model something it had no way to pick up from ToolACE.
+
+The two sets answer different questions. BFCL asks how the model does on an established benchmark; our tasks ask whether what it learned transfers to tools and data it hasn't met in that form. If SFT helps on both, that's better evidence it taught more than ToolACE's habits.
 
 #### Where the two checks disagree
 
