@@ -112,6 +112,7 @@ uv sync
 uv run tinytools tasks            # generate our tool tasks and count them
 uv run tinytools check-demo       # three calls, checked two ways
 uv run tinytools prompt-view      # §1's prompt, part by part (no model)
+uv run tinytools reply-view       # §1's reply beside the reference (no model)
 uv run tinytools toolace-stats    # what's in ToolACE, and how it converts
 uv run tinytools toolace-convert  # write the converted rows
 uv run tinytools sft-data         # the two training sets: real and control
@@ -261,36 +262,43 @@ The tool this task needs, `create_calendar_event`, is the third line of that lis
   line of JSON, exactly as in outputs/r1-prompt.txt.
 ```
 
-Only `title`, `date` and `start_time` are required. Here's the model's reply, and what the program does with it, from [`_r1`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+Only `title`, `date` and `start_time` are required. Here's the 1.5B Instruct model's reply from the A100 run, laid out by `reply-view` ([`cmd_reply_view`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with [`replyview.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/replyview.py)). It doesn't run the model. It takes the reply the run saved, then parses, checks and runs it again:
 
-<!-- RECEIPT: r1b -->
+<!-- RECEIPT: r1b-view -->
 ```text
-  raw reply (up to the end-of-turn token):
+  The model's reply, up to the end-of-turn token:
     <tool_call>
-    {"name": "create_calendar_event", "arguments": {"title": "Coffee \
-    chat", "date": "2026-04-04", "start_time": "14:30", \
-    "duration_minutes": 180, "attendees": []}}
+    {"name": "create_calendar_event",
+     "arguments": {"title": "Coffee chat", "date": "2026-04-04",
+                   "start_time": "14:30", "duration_minutes": 180,
+                   "attendees": []}}
     </tool_call>
-  parsed call:
-    {"name": "create_calendar_event", "arguments": {"title": "Coffee \
-    chat", "date": "2026-04-04", "start_time": "14:30", \
-    "duration_minutes": 180, "attendees": []}}
-  the tool's result, fed back as the next turn:
+    (one line in the reply; broken here after commas)
+
+  The call, parsed, beside the reference:
+    tool              create_calendar_event  create_calendar_event
+    argument          model                  reference
+    title             "Coffee chat"          "Coffee chat"
+    date              "2026-04-04"           "2026-04-04"
+    start_time        "14:30"                "14:30"
+    duration_minutes  180                    180
+    attendees         []                     (left out)
+
+  exact match      no
+  execution match  yes
+  outcome          right
+
+  What the program writes back, as the next turn:
     <|im_start|>user
     <tool_response>
-    {"created": {"id": "evt-079", "date": "2026-04-04", "start_time": \
-    "14:30", "duration_minutes": 180, "title": "Coffee chat", \
-    "attendees": []}}
+    {"created": {"id": "evt-079", "date": "2026-04-04",
+                 "start_time": "14:30", "duration_minutes": 180,
+                 "title": "Coffee chat", "attendees": []}}
     </tool_response><|im_end|>
-  reference call:
-    {"name": "create_calendar_event", "arguments": {"title": "Coffee \
-    chat", "date": "2026-04-04", "start_time": "14:30", \
-    "duration_minutes": 180}}
-  outcome                            right
-  exact match / execution match      no / yes
+    (one line in the turn; broken here after commas)
 ```
 
-The model wrote a well-formed call to the right tool and worked out both values the request leaves implicit: "the 4th of next month" became `2026-04-04` and "three hours" became `180` minutes, as in the reference. It also added an empty `attendees` list that the reference leaves out, which is why one check says no and the other yes; [§2](#checking-a-call) explains both. The program would have run the call just as readily with the wrong date. It **parses** the text, which means reading it into a structure it can use (a tool name and a set of named arguments), runs `create_calendar_event` with exactly those arguments, and writes the result back into the conversation as a new turn (Qwen2.5's template puts it in a user turn), between `<tool_response>` tags, for the model to read next.
+The model wrote a well-formed call to the right tool and worked out both values the request leaves implicit: "the 4th of next month" became `2026-04-04` and "three hours" became `180` minutes, as in the reference. It also added an empty `attendees` list that the reference leaves out (the table's last row), which is why one check says no and the other yes; [§2](#checking-a-call) explains both. The program would have run the call just as readily with the wrong date. It **parses** the text, which means reading it into a structure it can use (a tool name and a set of named arguments), runs `create_calendar_event` with exactly those arguments, and writes the result back into the conversation as a new turn (Qwen2.5's template puts it in a user turn), between `<tool_response>` tags, for the model to read next.
 
 ![A diagram of one tool call's round trip, in five numbered boxes, with a program on the left, which builds the prompt, parses the reply and runs the tool, and the model on the right, which reads text and writes text. Box 1, the program: the chat template puts the tool list and the request into one prompt, shown as text: the system turn with the frozen clock line "The current time is 2026-03-11 09:30, Wednesday.", the tools section with three tool entries (get_calendar_event, calculator, create_calendar_event) bracketed as the tool list, the instruction to return each call within tool_call tags, and the user's request "Add "Coffee chat" to my calendar on the 4th of next month at 2:30pm for three hours." bracketed as the request; brackets on the right name the parts as in the view above: [system], [tools] with the tool list inside it, [format], [user]. One bar under it: the whole prompt, 540 tokens, drawn as an outline, with the tool list's 388 of them filled in from its left edge. An arrow labelled text leads to box 2, the model: the model writes text, its reply between tool_call tags naming create_calendar_event with title "Coffee chat", date "2026-04-04", start_time "14:30", duration_minutes 180 and attendees, an empty list, with the note that it picks create_calendar_event, one of the 3 tools offered. An arrow labelled text goes back to box 3, the program: a program parses the text into a call, listing name create_calendar_event and the five arguments, with attendees = [] highlighted and the note that attendees isn't in the reference call, so exact match says no and execution match yes, and that the program parses and runs the call as written, right or wrong. Box 4: it runs create_calendar_event and writes the result into the conversation as text, a user turn holding a tool_response with the created event: id evt-079, date 2026-04-04, start_time 14:30, duration_minutes 180, title Coffee chat, attendees an empty list. An arrow labelled text leads to box 5, the model: the model reads it, as more prompt, and writes again](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/tool-call-round-trip-light.png){: .light width="1000" height="852" }
 ![A diagram of one tool call's round trip, in five numbered boxes, with a program on the left, which builds the prompt, parses the reply and runs the tool, and the model on the right, which reads text and writes text. Box 1, the program: the chat template puts the tool list and the request into one prompt, shown as text: the system turn with the frozen clock line "The current time is 2026-03-11 09:30, Wednesday.", the tools section with three tool entries (get_calendar_event, calculator, create_calendar_event) bracketed as the tool list, the instruction to return each call within tool_call tags, and the user's request "Add "Coffee chat" to my calendar on the 4th of next month at 2:30pm for three hours." bracketed as the request; brackets on the right name the parts as in the view above: [system], [tools] with the tool list inside it, [format], [user]. One bar under it: the whole prompt, 540 tokens, drawn as an outline, with the tool list's 388 of them filled in from its left edge. An arrow labelled text leads to box 2, the model: the model writes text, its reply between tool_call tags naming create_calendar_event with title "Coffee chat", date "2026-04-04", start_time "14:30", duration_minutes 180 and attendees, an empty list, with the note that it picks create_calendar_event, one of the 3 tools offered. An arrow labelled text goes back to box 3, the program: a program parses the text into a call, listing name create_calendar_event and the five arguments, with attendees = [] highlighted and the note that attendees isn't in the reference call, so exact match says no and execution match yes, and that the program parses and runs the call as written, right or wrong. Box 4: it runs create_calendar_event and writes the result into the conversation as text, a user turn holding a tool_response with the created event: id evt-079, date 2026-04-04, start_time 14:30, duration_minutes 180, title Coffee chat, attendees an empty list. An arrow labelled text leads to box 5, the model: the model reads it, as more prompt, and writes again](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/tool-call-round-trip-dark.png){: .dark width="1000" height="852" }
