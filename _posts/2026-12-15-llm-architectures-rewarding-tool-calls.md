@@ -521,7 +521,7 @@ The fallback column is what the gate below switches to if the one-tool fits grou
 
 Before any RL, Milestone 1 measures whether the start gives the reward something to push on. A one-tool fits task teaches only when its group of eight is mixed, and a mixed group is an **informative group**. So the gate is the number of informative groups the run can expect on those tasks: the start's mixed share on them, measured on train-sample, times their weight in each step, times the prompts per step, times the steps.
 
-With the weights above, one-tool fits tasks are 15 of every 100 prompts. At 16 prompts a step and the working figure of 200 steps, that's 0.15 × 16 × 200 = 480 one-tool fits prompts over the run, and the three seeds' draws in [§3](#sft-on-the-same-prompts) come to 468, 455 and 489. To expect 200 informative groups out of about 480, the start needs about 200 / 480 ≈ 42% of its one-tool fits groups mixed. The rule, fixed before Milestone 1 ran:
+With the weights above, one-tool fits tasks are 15 of every 100 prompts. At 16 prompts a step and the 170 steps Milestone 1 set, that's 0.15 × 16 × 170 = 408 one-tool fits prompts over the run, and the three seeds' draws in [§3](#sft-on-the-same-prompts) come to 384, 390 and 425. To expect 200 informative groups out of about 408, the start needs about 200 / 408 ≈ 49% of its one-tool fits groups mixed. The rule, fixed before Milestone 1 ran (then on the working figure of 200 steps):
 
 | Milestone 1 finds | what runs | what the main question becomes |
 | --- | --- | --- |
@@ -648,14 +648,14 @@ The second control answers a different question. Suppose RL does fix the one-too
 <!-- RECEIPT: r3b-plan -->
 ```text
   train tasks per kind               3000 / 1000 / 1000 / 1000 / 1000
-  seed 1: prompts per kind           1301 / 456 / 491 / 468 / 484
-  seed 1: plan sha256                603b61250c021646
-  seed 2: prompts per kind           1278 / 472 / 517 / 455 / 478
-  seed 2: plan sha256                f9a5d71b548ed4df
-  seed 3: prompts per kind           1275 / 479 / 479 / 489 / 478
-  seed 3: plan sha256                b164fb3335d73d13
+  seed 1: prompts per kind           1120 / 387 / 417 / 384 / 412
+  seed 1: plan sha256                2bed4676966d1606
+  seed 2: prompts per kind           1061 / 405 / 443 / 390 / 421
+  seed 2: plan sha256                e46fa1ab572a9ca5
+  seed 3: prompts per kind           1076 / 403 / 411 / 425 / 405
+  seed 3: plan sha256                65be4a4333f3c935
   Kinds: choose+fill / tricky args / no tool fits / one tool, fits / one
-  tool, no fit; weights 40 / 15 / 15 / 15 / 15; 200 steps x 16 prompts.
+  tool, no fit; weights 40 / 15 / 15 / 15 / 15; 170 steps x 16 prompts.
 ```
 <!-- re-paste after T2c -->
 
@@ -665,18 +665,18 @@ And the set built from seed 1's draw, from the same [`run_check`](https://github
 ```text
   tokenizer (start A's, pinned)      Qwen/Qwen2.5-1.5B-Instruct @
                                      989aa7980e4c
-  rows                               3,200
-  tokens, tokens trained             1,567,766, 86,443
-  optimizer steps                    200 (one epoch, 16 rows a step)
+  rows                               2,720
+  tokens, tokens trained             1,336,520, 73,526
+  optimizer steps                    170 (one epoch, 16 rows a step)
   decline sentence                   "None of the tools I have can do
                                      that."
-  rows with the decline sentence     975
+  rows with the decline sentence     829
 ```
 <!-- re-paste after T2c; the decline sentence is a placeholder until Han writes it (T-H7) -->
 
 > **[PLACEHOLDER: the decline sentence. The capture prints the working placeholder; Han writes the real one (T-H7), and the set is re-printed with it.]**
 
-The tokenizer is the instruct model's even for start A, because post 9's base arm rendered every prompt and training row with the instruct model's chat template ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#the-base-model)), and this post keeps that. Of 1,567,766 tokens in the 3,200 rows, 86,443 are trained: the rest, mostly the prompt, is read as context and not scored, as in post 9. This isn't rejection-sampling fine-tuning, which samples the model's own answers and trains on the right ones. RFT ([Yuan et al. §3.3](#references)) fine-tunes the pretrained model on the original data plus its own correct samples; this arm trains the start on reference answers to RL's prompts, so it differs from RL in three ways: it gets no reward, it trains on reference answers instead of the model's own sampled replies, and it has no KL term holding it near the start.
+The tokenizer is the instruct model's even for start A, because post 9's base arm rendered every prompt and training row with the instruct model's chat template ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#the-base-model)), and this post keeps that. Of 1,336,520 tokens in the 2,720 rows, 73,526 are trained: the rest, mostly the prompt, is read as context and not scored, as in post 9. This isn't rejection-sampling fine-tuning, which samples the model's own answers and trains on the right ones. RFT ([Yuan et al. §3.3](#references)) fine-tunes the pretrained model on the original data plus its own correct samples; this arm trains the start on reference answers to RL's prompts, so it differs from RL in three ways: it gets no reward, it trains on reference answers instead of the model's own sampled replies, and it has no KL term holding it near the start.
 
 #### Seeds, and how a difference is read {#seeds}
 
