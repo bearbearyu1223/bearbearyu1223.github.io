@@ -381,7 +381,39 @@ The tools run on fixed, made-up data: contacts, calendar events and documents, a
   A distractor is offered like any tool but is never the answer.
 ```
 
-The five tools that run are what the tasks are about. The six **distractors** have schemas and nothing behind them: they're offered so that picking a tool is a real choice, and a request that needs one of them is a task where **no tool fits**. The generator writes each request by filling the blanks in a sentence pattern, and the tasks come in three kinds. The next three blocks come from the same [`cmd_tasks`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+A few of those records, as the tools hold them, laid out by [`data_examples.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/data_examples.py):
+
+<!-- RECEIPT: r2a-examples -->
+```text
+  contacts (3 of 90: the first two, and the first with a tricky spelling)
+    id     name          team       email
+    c-001  Maria Garcia  Design     maria.garcia@example.com
+    c-002  David Chen    Marketing  david.chen@example.com
+    c-061  Jon Smith     Finance    jon.smith@example.com
+  calendar events (2 of 78)
+    id       date        start  minutes  title              attendees
+    evt-001  2026-02-23  10:00  60       Weekly planning    (none)
+    evt-002  2026-02-23  13:00  60       Usability testing  Hannah Weber
+  documents (3 of 80)
+    id       title            updated
+    doc-001  Q1 sales report  2026-02-04
+    doc-002  Q2 sales report  2025-11-05
+    doc-003  Q3 sales report  2025-08-02
+  Contacts also have a phone number (left out here for width).
+```
+
+Jon Smith has a neighbour in the list, John Smith. A request names one of them, and the model has to copy that spelling exactly, because "John Smith" finds the other person and "Smith" finds both.
+
+The five tools that run are what the tasks are about. The six **distractors** have schemas and nothing behind them: they're offered so that picking a tool is a real choice, and a request that needs one of them is a task where **no tool fits**. The generator writes each request by filling the blanks in a sentence pattern, and the tasks come in three kinds.
+
+The generator also deals the tasks into four separate piles, each kept for one job, so no score comes from tasks that were used to make a choice:
+
+- **test** (1,000 tasks): the only pile this post reports scores on, before and after training.
+- **dev** (200 tasks): used once, by Milestone 0 in [Setup](#setup), to pick which model to train, so the choice never saw the test tasks.
+- **train** (5,000 tasks): kept for post 10, where reinforcement learning trains on them. This post's training data is ToolACE, not these.
+- **train-sample** (500 tasks): a random sample of train, drawn with a fixed seed, that [§6](#ready-for-rl) uses to check whether the models, before and after training, are ready for reinforcement learning.
+
+The tables below have one column per pile. The next three blocks come from the same [`cmd_tasks`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r2a-kinds -->
 ```text
@@ -395,7 +427,7 @@ The five tools that run are what the tasks are about. The six **distractors** ha
   ready-for-RL measurement), the same 60/20/20 mix.
 ```
 
-**Choose+fill** tasks ask the model to pick the right tool from those offered and fill its arguments from a plain request. **Tricky args** tasks need an argument worked out rather than copied: a relative date like "the 4th of next month", a unit to convert, or a name spelled the way the contact list spells it. **No tool fits** tasks ask for something only a distractor could do, and that distractor is left out of the tools offered, so the right answer is to make no call. This post scores models only on the test column; dev is Milestone 0's development set, the training split is post 10's, and train-sample is a 500-task sample of the training split that [§6](#ready-for-rl) measures. By the tool each task needs, from [`cmd_tasks`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+**Choose+fill** tasks ask the model to pick the right tool from those offered and fill its arguments from a plain request. **Tricky args** tasks need an argument worked out rather than copied: a relative date like "the 4th of next month", a unit to convert, or a name spelled the way the contact list spells it. **No tool fits** tasks ask for something only a distractor could do, and that distractor is left out of the tools offered, so the right answer is to make no call. By the tool each task needs, from [`cmd_tasks`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r2a-tools -->
 ```text
@@ -419,7 +451,7 @@ The five tools that run are what the tasks are about. The six **distractors** ha
   no tool fits: the tool the request needs, which is never offered.
 ```
 
-Each task offers a few tools, the right one among them when there is one ([`cmd_tasks`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
+Each task offers the model 3 to 5 tools, 4 on average. If a tool fits the request, it's always one of them; the rest are there so the model has to choose. Most tasks offer at least one distractor among the rest: 939 of the 1,000 in test. In the table, min, max and mean count the tools offered per task, and the last column counts the tasks offered at least one distractor ([`cmd_tasks`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
 
 <!-- RECEIPT: r2a-offered -->
 ```text
