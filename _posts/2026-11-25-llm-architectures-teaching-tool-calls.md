@@ -1,6 +1,6 @@
 ---
 title: "LLM Architecture Refresh [9]: Teaching a Small Model to Call Tools"
-date: 2026-12-19 09:00:00 -0800
+date: 2026-11-25 09:00:00 -0800
 categories: [LLM Architecture Refresh, Tool Use]
 tags: [tool-calling, function-calling, sft, bfcl, toolace, lora, qwen, pytorch]
 description: >-
