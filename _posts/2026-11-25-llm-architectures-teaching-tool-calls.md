@@ -498,43 +498,7 @@ A name the model has never seen doesn't make a tool new to it, though. A calenda
 
 The two sets answer different questions. BFCL asks how the model does on an established benchmark; our tasks ask whether what it learned transfers to tools and data it hasn't met in that form. If SFT helps on both, that's better evidence it taught more than ToolACE's habits.
 
-#### Where the two checks disagree
-
-Jumping ahead to [§3](#before-training)'s run, the untrained 1.5B model's greedy reply to each of the 1,000 test tasks, here are the cases where the two checks disagree. `disagree-view` ([`cmd_disagree_view`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with [`disagreeview.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/disagreeview.py)) lays them out from the replies that run saved, without running the model, and shows only the arguments that differ:
-
-<!-- RECEIPT: r2c-view -->
-```text
-  execution match yes, exact match no  9 replies (below)
-  exact match yes, execution match no  0 replies
-  Only the arguments that differ are shown; the rest are the same.
-
-  calculator: the expression differs (7)
-    task       reference           model
-    test-0321  2162.09 * 75 / 100  0.75 * 2162.09
-      gives    1621.5675           1621.5675
-    test-0437  3438 * 48 / 100     0.48 * 3438
-      gives    1650.24             1650.24
-    test-0479  1481 * 64 / 100     64 * 1481 / 100
-      gives    947.84              947.84
-    test-0812  4396.3 * 81 / 100   81/100*4396.3
-      gives    3561.0029999999997  3561.003
-    test-0835  2242 * 31 / 100     31/100*2242
-      gives    695.02              695.02
-    test-0951  368 * 77 / 100      77 * 368 / 100
-      gives    283.36              283.36
-    test-0964  1062 * 68 / 100     0.68 * 1062
-      gives    722.16              722.1600000000001
-    2 pairs of results differ; execution match counts results within a
-    relative 1e-06 of each other as the same.
-
-  create_calendar_event: an argument the reference leaves out (2)
-    task       argument   reference   model
-    test-0013  attendees  (left out)  []
-    test-0405  attendees  (left out)  []
-    both calls leave the same calendar
-```
-
-Nine replies pass execution match and fail exact match, and they're the kind of difference execution match is for. Seven are calculator calls that write the expression another way: `0.48 * 3438` where the reference has `3438 * 48 / 100`, or `31/100*2242` for `2242 * 31 / 100`. Two of those give results that differ only in the last digits, from floating-point rounding, and execution match allows for that. The other two create a calendar event with an empty `attendees` list the reference leaves out, which leaves the same calendar; one of them is [§1](#what-a-tool-call-is)'s coffee chat. The reverse, exact match yes and execution match no, should never happen, since a call that matches the reference exactly also runs the same way, and the second line shows it never does.
+**Where the two checks disagree.** On the untrained model's 1,000 test replies, the two checks disagree on only 9, all harmless: a calculation written another way, or an empty `attendees` list the reference leaves out. [§3](#validation-and-reproducibility) lists them.
 
 ---
 
@@ -817,7 +781,43 @@ These are the checks behind the numbers above, and what it takes to rerun them.
   declined.
 ```
 
-Exact match is right on 578 of the 1,000 tasks and execution match on 587, and the difference is the 9 replies listed in [§2](#checking-a-call).
+Exact match is right on 578 of the 1,000 tasks and execution match on 587, and the difference is 9 replies.
+
+Here are those 9, the untrained 1.5B model's greedy replies where the two checks disagree. `disagree-view` ([`cmd_disagree_view`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with [`disagreeview.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/disagreeview.py)) lays them out from the replies that run saved, without running the model, and shows only the arguments that differ:
+
+<!-- RECEIPT: r2c-view -->
+```text
+  execution match yes, exact match no  9 replies (below)
+  exact match yes, execution match no  0 replies
+  Only the arguments that differ are shown; the rest are the same.
+
+  calculator: the expression differs (7)
+    task       reference           model
+    test-0321  2162.09 * 75 / 100  0.75 * 2162.09
+      gives    1621.5675           1621.5675
+    test-0437  3438 * 48 / 100     0.48 * 3438
+      gives    1650.24             1650.24
+    test-0479  1481 * 64 / 100     64 * 1481 / 100
+      gives    947.84              947.84
+    test-0812  4396.3 * 81 / 100   81/100*4396.3
+      gives    3561.0029999999997  3561.003
+    test-0835  2242 * 31 / 100     31/100*2242
+      gives    695.02              695.02
+    test-0951  368 * 77 / 100      77 * 368 / 100
+      gives    283.36              283.36
+    test-0964  1062 * 68 / 100     0.68 * 1062
+      gives    722.16              722.1600000000001
+    2 pairs of results differ; execution match counts results within a
+    relative 1e-06 of each other as the same.
+
+  create_calendar_event: an argument the reference leaves out (2)
+    task       argument   reference   model
+    test-0013  attendees  (left out)  []
+    test-0405  attendees  (left out)  []
+    both calls leave the same calendar
+```
+
+Nine replies pass execution match and fail exact match, and they're the kind of difference execution match is for. Seven are calculator calls that write the expression another way: `0.48 * 3438` where the reference has `3438 * 48 / 100`, or `31/100*2242` for `2242 * 31 / 100`. Two of those give results that differ only in the last digits, from floating-point rounding, and execution match allows for that. The other two create a calendar event with an empty `attendees` list the reference leaves out, which leaves the same calendar; one of them is [§1](#what-a-tool-call-is)'s coffee chat. The reverse, exact match yes and execution match no, should never happen, since a call that matches the reference exactly also runs the same way, and the second line shows it never does.
 
 **The harness can give full marks.** It's checked by scoring two fixed answer sheets (from [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) too): the reference calls themselves, which should get everything right, and a model that never calls, which should get only the no-tool-fits tasks right:
 
