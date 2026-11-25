@@ -381,29 +381,6 @@ The tools run on fixed, made-up data: contacts, calendar events and documents, a
   A distractor is offered like any tool but is never the answer.
 ```
 
-A few of those records, as the tools hold them, laid out by [`data_examples.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/data_examples.py):
-
-<!-- RECEIPT: r2a-examples -->
-```text
-  contacts (3 of 90: the first two, and the first with a tricky spelling)
-    id     name          team       email
-    c-001  Maria Garcia  Design     maria.garcia@example.com
-    c-002  David Chen    Marketing  david.chen@example.com
-    c-061  Jon Smith     Finance    jon.smith@example.com
-  calendar events (2 of 78)
-    id       date        start  minutes  title              attendees
-    evt-001  2026-02-23  10:00  60       Weekly planning    (none)
-    evt-002  2026-02-23  13:00  60       Usability testing  Hannah Weber
-  documents (3 of 80)
-    id       title            updated
-    doc-001  Q1 sales report  2026-02-04
-    doc-002  Q2 sales report  2025-11-05
-    doc-003  Q3 sales report  2025-08-02
-  Contacts also have a phone number (left out here for width).
-```
-
-Jon Smith has a neighbour in the list, John Smith. A request names one of them, and the model has to copy that spelling exactly, because "John Smith" finds the other person and "Smith" finds both.
-
 The five tools that run are what the tasks are about. The six **distractors** have schemas and nothing behind them: they're offered so that picking a tool is a real choice, and a request that needs one of them is a task where **no tool fits**. The generator writes each request by filling the blanks in a sentence pattern, and the tasks come in three kinds.
 
 The generator also deals the tasks into four separate piles, each kept for one job, so no score comes from tasks that were used to make a choice:
