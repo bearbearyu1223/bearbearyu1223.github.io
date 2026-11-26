@@ -37,17 +37,12 @@ This post points post 8's loop at those calls. The reward is post 9's checker: a
 
 The question I care most about is what happens when the model is offered one tool. A reward can raise the score on BFCL's `simple` items in two ways. The model can learn to **read the tool**: call it when the request is that tool's job, and decline when it isn't. Or it can **flip the rule**, swapping "with one tool, don't call" for "with one tool, call", which also gets `simple` right and gets every item that should be declined wrong. Both look like progress on the items that need a call. Telling them apart needs prompts that offer one tool where the right answer is sometimes a call and sometimes not, and a way to be sure the model couldn't have found the answer without reading the tool ([§2](#the-task-set)). That's the risk I planned for; as [§2](#the-start) shows, on our own one-tool tasks the start errs the other way, and the test works either way.
 
-<!-- Han: framing is the main session's interim call (2026-11-25), yours to decide. The gate found the start already
-calls on our one-tool fits items, so post 9's one-function habit is read on BFCL only; the read-the-tool verdict on our
-one-tool test stays the main result (there the start called too much). Applied in Q4, §2 "Two levels", the BFCL
-section, the gate, §3 "Reading the verdict", §5 and the short version. -->
-
 So the post asks:
 
 1. What changes when post 8's loop is pointed at tool calls? ([§1](#the-loop-on-tool-calls))
 2. Where does RL start, and is there anything for a reward to work with there? ([§2](#the-task-set))
 3. Does the reward matter, or would the loop alone do it? ([§3](#the-reward-and-the-controls), [§5](#what-rl-changed))
-4. Offered one tool, does RL read the tool, or only change how often it calls? And does it fix the habits SFT copied? Post 9's one-function habit, rarely calling, turned out to show only on BFCL; on our own one-tool tasks the start calls too often ([§2](#the-start), [§5](#what-rl-changed)).
+4. Offered one tool, does RL read it, or only change how often it calls? And does it undo post 9's habit of rarely calling with one function, which here shows only on BFCL? ([§2](#the-start), [§5](#what-rl-changed))
 5. Does the reward add anything over simply showing the model the right answers to the same prompts? ([§3](#the-reward-and-the-controls), [§5](#what-rl-changed))
 
 Other people's results don't settle what to expect. ToolRL ([Qian et al. §4.3](#references)) ran GRPO on tool calls from Qwen2.5 models with and without SFT first. With no SFT, a **cold start** in their term, it did better on BFCL overall than starting from SFT: "this setup still underperforms compared to cold start GRPO. We hypothesize that SFT initialization leads to memorization and overfitting."
