@@ -1000,6 +1000,8 @@ Seed 1's RL run took 57.8 minutes, a median of 18.7 seconds a step with a 95th p
   2026-11-25-post10-stage2-seed1   1.23  1.99  $2.44              ok
   2026-11-25-post10-stage2-seed2   1.03  1.99  $2.06              ok
   2026-11-25-post10-stage2-seed3   1.07  1.99  $2.13              ok
+  seed experiments                   $16.20 of $34
+  stage 2                            $6.63 of $15
   total                              $26.22 over 13.44 h
 ```
 
