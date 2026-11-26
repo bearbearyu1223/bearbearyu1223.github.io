@@ -15,8 +15,7 @@ pin: false
 published: false
 ---
 
-<!-- FOR HAN. Decided: the decline sentence stays "None of the tools I have can do that." (no re-run). Also decided: "Rule A" renamed "verb only"; §2 split into "§2 the tasks" and "§3 where RL starts". Yours to decide, not applied: the Milestone 1 receipts still print "plan 3f" and "plan 3c's rule" (that
-capture is from the A100 and can't be regenerated). Title and date are yours too. -->
+<!-- FOR HAN. Decided: the decline sentence stays "None of the tools I have can do that." (no re-run). Also decided: "Rule A" renamed "verb only"; §2 split into "§2 the tasks" and "§3 where RL starts". Milestone 1 receipts trimmed so no plan IDs show. Title and date are yours too. -->
 
 ## From demonstrations to a reward
 
@@ -653,11 +652,9 @@ Milestone 1 also fixes three of [§1](#the-loop-on-tool-calls)'s settings. The l
   1e-05                 207  280
   3e-05                 232  280
   chosen                             3e-05 by 25 dev tasks
-  Rule (plan 3f): the higher mean dev reward wins; under 4 dev tasks apart
-  is a tie, and ties go to 1e-5. 40 steps favours the higher lr.
 ```
 
-3e-5 rewarded 232 of the 280 dev tasks against 207 for 1e-5, 25 more, where anything under 4 would have been a tie. The rule leans toward the lower rate because a 40-step race favours the higher one, which moves further in the same number of steps. Whether 3e-5 is too fast over a full run is something only the full runs' reward curves can show ([§5](#what-training-looked-like)).
+3e-5 rewarded 232 of the 280 dev tasks against 207 for 1e-5, 25 more, where anything under 4 would have been a tie, and a tie goes to 1e-5. The rule leans toward the lower rate because a 40-step race favours the higher one, which moves further in the same number of steps. Whether 3e-5 is too fast over a full run is something only the full runs' reward curves can show ([§5](#what-training-looked-like)).
 
 Then it times the steps, over 100 of them at the main settings:
 
@@ -673,7 +670,6 @@ Then it times the steps, over 100 of them at the main settings:
   start's replies at T=1 (tokens)    median 29, p90 62, p95 69, max 512
   cut off at the cap                 1 of 5600
   rewarded replies over 200 tokens   4
-  max new tokens for the runs        512 (plan 3c's rule)
 ```
 
 The median step takes 20.1 seconds, and taken separately, the median time to generate the 128 replies is 14.0 seconds and to update 6.5, so generating is most of a step. The **95th percentile** (p95), the time 95 of every 100 steps stay under, is 33.3 seconds, because a step waits for its slowest reply. The steps are set from the p95, so that a run that's slow throughout still fits its budget. Memory isn't the limit: one update with all 128 replies forced to the 512-token cap, after the longest training prompt, peaked at 29.1 GiB of allocated GPU memory. A GiB, the unit the receipts use, is $$2^{30}$$ bytes; the card's "40 GB" is its product name, in units of $$10^9$$ bytes.
