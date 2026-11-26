@@ -15,8 +15,7 @@ pin: false
 published: false
 ---
 
-<!-- FOR HAN. One open item: the decline sentence SFT on the same prompts trains on (§3's placeholder; changing
-it means re-running and re-scoring that arm). Yours to decide, not applied: rename "Rule A" to "verb only" (the receipt labels come from the code); split §2
+<!-- FOR HAN. Decided: the decline sentence stays "None of the tools I have can do that." (no re-run). Yours to decide, not applied: rename "Rule A" to "verb only" (the receipt labels come from the code); split §2
 into "§2 the tasks" and "§3 where RL starts"; the Milestone 1 receipts still print "plan 3f" and "plan 3c's rule" (that
 capture is from the A100 and can't be regenerated). Title and date are yours too. -->
 
@@ -829,11 +828,7 @@ And the set built from seed 1's draw, from the same [`run_check`](https://github
   rows with the decline sentence     829
 ```
 
-> **[PLACEHOLDER: the decline sentence. The capture prints the working placeholder; Han writes the real one (T-H7), and the set is re-printed with it.]**
-
-<!-- Han: SFT on the same prompts already trained, on all three seeds, with "None of the tools I have can do that."
-(grpo-sft-same-A-sftsame-seed{1,2,3}.txt). Changing the sentence now means re-running SFT on the same prompts and
-re-scoring it, and every RL - SFT-same row in §5 with it. -->
+The decline sentence is the same on all 829 such rows: "None of the tools I have can do that." It's generic on purpose: it says no offered tool fits without naming a tool the prompt didn't offer. Its wording doesn't touch any number in this post. Where no tool fits, the reward and the scoring check only that the reply ends without a call, never what it says, so the sentence decides what this arm learns to say, not how it's scored.
 
 The tokenizer is the instruct model's even for start A, because post 9's base arm rendered every prompt and training row with the instruct model's chat template ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#the-base-model)), and this post keeps that. Of 1,336,520 tokens in the 2,720 rows, 73,526 are trained: the rest, mostly the prompt, is read as context and not scored, as in post 9. This isn't rejection-sampling fine-tuning, which samples the model's own answers and trains on the right ones. RFT ([Yuan et al. §3.3](#references)) fine-tunes the pretrained model on the original data plus its own correct samples; this arm trains the start on reference answers to RL's prompts, so it differs from RL in three ways: it gets no reward, it trains on reference answers instead of the model's own sampled replies, and it has no KL term holding it near the start.
 
