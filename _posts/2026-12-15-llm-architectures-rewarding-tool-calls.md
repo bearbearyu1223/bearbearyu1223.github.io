@@ -15,9 +15,8 @@ pin: false
 published: false
 ---
 
-<!-- FOR HAN. Two open items: (1) the decline sentence SFT on the same prompts trains on (§3's placeholder; changing
-it means re-running and re-scoring that arm); (2) §6, to be written from stage 2's three runs, launched after the main
-result. Yours to decide, not applied: rename "Rule A" to "verb only" (the receipt labels come from the code); split §2
+<!-- FOR HAN. One open item: the decline sentence SFT on the same prompts trains on (§3's placeholder; changing
+it means re-running and re-scoring that arm). Yours to decide, not applied: rename "Rule A" to "verb only" (the receipt labels come from the code); split §2
 into "§2 the tasks" and "§3 where RL starts"; the Milestone 1 receipts still print "plan 3f" and "plan 3c's rule" (that
 capture is from the A100 and can't be regenerated). Title and date are yours too. -->
 
@@ -74,7 +73,7 @@ It got there by learning to decline: on the one-tool test, its call rate where t
 
 The reward added nothing over SFT on the same prompts with the right answers. SFT on the same prompts is ahead of RL on every row of our tasks, with a discrimination of +99.3 against RL's +93.1, and seed 1's run of it trained in 2.2 minutes against RL's 57.8. On BFCL the two can't be told apart on discrimination, because SFT on the same prompts calls more where it should, on 98.3% of the call items, and also on 23.8% of the irrelevance items ([§5](#rl-against-sft-same)).
 
-Before the result I wrote down a rule for picking one change to the recipe, to try in a second round of runs, **stage 2**. It picked 16 replies per prompt against 8, its default when nothing else fires. Stage 2's three runs were launched after the main result, and [§6](#one-change) will be written from them. Everything before stage 2 cost \\$19.59 in rented GPU time.
+Before the result I wrote down a rule for picking one change to the recipe, to try in a second round of runs, **stage 2**. It picked 16 replies per prompt against 8, its default when nothing else fires, with half as many prompts so that a step still samples 128 replies. It didn't help. The model called a little more where the tool doesn't fit, and its discrimination fell 5.1 points, to +87.9, still "read the tool". On BFCL it looked better on average, but the seeds disagree, so that's not a finding ([§6](#one-change)). Everything in this post, stage 2 included, cost \\$26.22 in rented GPU time.
 
 ### Setup {#setup}
 
@@ -998,18 +997,21 @@ Seed 1's RL run took 57.8 minutes, a median of 18.7 seconds a step with a 95th p
 
 <!-- RECEIPT: r4b -->
 ```text
-  run                         hours   $/h   cost          status
-  ----------------------------------------------------------------
-  2026-11-25-post10-killtest   0.74  1.29  $0.96  runner kill -9
-  2026-11-25-milestone1        1.22  1.99  $2.43              ok
-  2026-11-25-post10-seed1      0.00  1.99  $0.00  failed: ApiErr
-  2026-11-25-post10-seed1-2    2.86  1.99  $5.70              ok
-  2026-11-25-post10-seed2      2.64  1.99  $5.25              ok
-  2026-11-25-post10-seed3      2.64  1.99  $5.25              ok
-  total                              $19.59 over 10.10 h
+  run                             hours   $/h   cost          status
+  --------------------------------------------------------------------
+  2026-11-25-post10-killtest       0.74  1.29  $0.96  runner kill -9
+  2026-11-25-milestone1            1.22  1.99  $2.43              ok
+  2026-11-25-post10-seed1          0.00  1.99  $0.00  failed: ApiErr
+  2026-11-25-post10-seed1-2        2.86  1.99  $5.70              ok
+  2026-11-25-post10-seed2          2.64  1.99  $5.25              ok
+  2026-11-25-post10-seed3          2.64  1.99  $5.25              ok
+  2026-11-25-post10-stage2-seed1   1.23  1.99  $2.44              ok
+  2026-11-25-post10-stage2-seed2   1.03  1.99  $2.06              ok
+  2026-11-25-post10-stage2-seed3   1.07  1.99  $2.13              ok
+  total                              $26.22 over 13.44 h
 ```
 
-The three seed experiments cost \\$5.70, \\$5.25 and \\$5.25, \\$16.20 together, against the \\$34 set aside for them ([§2](#milestone-1-settings)). The other rows are everything else this post ran before stage 2: Milestone 1, a test that a rented machine shuts itself down when the laptop that launched it stops answering (\\$0.96, on a cheaper A10 GPU), and seed 1's first launch, refused for lack of capacity at no cost. In all, \\$19.59 over 10.10 hours.
+The three seed experiments cost \\$5.70, \\$5.25 and \\$5.25, \\$16.20 together, against the \\$34 set aside for them ([§2](#milestone-1-settings)). Stage 2's three runs ([§6](#one-change)) cost \\$2.44, \\$2.06 and \\$2.13, \\$6.63 against its \\$15. The other rows are everything else this post ran: Milestone 1, a test that a rented machine shuts itself down when the laptop that launched it stops answering (\\$0.96, on a cheaper A10 GPU), and seed 1's first launch, refused for lack of capacity at no cost. In all, \\$26.22 over 13.44 hours.
 
 ---
 
@@ -1417,9 +1419,67 @@ From [`_r7a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytool
 
 Rule 5 fired. The verdict is "read the tool", Milestone 1 expected 228 informative groups, none of primary 5's call-rate rows reads "can't tell" (BFCL's $$D$$ does, but rule 3 reads only the one-tool call-rate rows), and rule 4 needs "kept the habit". So stage 2 would train RL with 16 replies per prompt against the main runs' 8, three seeds, each compared with main RL of the same seed.
 
-Rule 5 is the default for when nothing else fires, and the rule I wrote let me skip a default change and keep its \\$15. I didn't skip it: stage 2's three runs were launched after the main result, and this section will be written from them.
+Rule 5 is the default for when nothing else fires, and the rule I wrote let me skip a default change and keep its \\$15. I didn't skip it, because the default has a reason behind it. The reward learns only from mixed groups, and by the end of the main runs only 9% to 19% of a step's groups were mixed ([§4](#what-training-looked-like)). A prompt the model almost always gets right is more likely to show a wrong reply in 16 tries than in 8, and one wrong reply is enough to make its group mixed.
 
-> **[PLACEHOLDER: stage 2's result: the one comparison, main RL seed $$N$$ against 16 replies per prompt seed $$N$$, paired as in [§3](#seeds), and what it means for §5's verdict. Receipt r7b and figure F7.]**
+To keep the compute per step the same, stage 2 also halves the prompts: each step samples 16 replies to each of 8 prompts, against the main runs' 8 replies to each of 16, so both sample 128 replies a step. Everything else is as in the main runs, 170 steps included. Stage 2 seed $$N$$ starts from SFT seed $$N$$, as main RL seed $$N$$ does, and the two are compared item by item, as in [§5](#what-rl-changed). The printouts call stage 2 `G=16`, after $$G$$, the number of replies in a group.
+
+#### What 16 replies per prompt changed {#stage-two-result}
+
+Main RL against 16 replies per prompt, on the measures from [§5](#what-rl-changed):
+
+![Dumbbell rows, one per measure, from main RL (orange dot) to 16 replies per prompt (dark orange X); seed means over seeds 1, 2, 3, each seed a small tick; c+ and c- are call rates where a call is and isn't needed, D their difference. Our tasks, need a call: right: main RL 95.4, 16 replies per prompt 95.5, difference +0.1 [-0.5, +0.7\]; Our tasks, no tool fits: declined: main RL 95.7, 16 replies per prompt 94.2, difference -1.5 [-3.2, +0.0\]; One-tool test, D_R, reading subset: main RL +93.1, 16 replies per prompt +87.9, difference -5.1 [-7.2, -3.2\], a claim; One-tool test, c+ on the reading subset: main RL 98.6, 16 replies per prompt 99.8, difference +1.2 [+0.6, +2.0\], a claim; One-tool test, c- on the reading subset: main RL 5.5, 16 replies per prompt 11.9, difference +6.4 [+4.6, +8.3\], a claim; One-tool test, D_near, near-miss pairs: main RL +92.2, 16 replies per prompt +86.0, difference -6.2 [-8.6, -4.0\]; One-tool test, c+ on near-miss pairs: main RL 98.7, 16 replies per prompt 100.0, difference +1.3 [+0.5, +2.2\]; One-tool test, c- on near-miss pairs: main RL 6.5, 16 replies per prompt 14.0, difference +7.6 [+5.5, +9.8\], a claim; BFCL, transfer, c+, simple + parallel: main RL 77.0, 16 replies per prompt 90.7, difference +13.6 [+11.8, +15.6\]; BFCL, transfer, c-, irrelevance: main RL 3.5, 16 replies per prompt 6.5, difference +2.9 [+1.5, +4.5\]; BFCL, transfer, D: main RL +73.5, 16 replies per prompt +84.2, difference +10.7 [+8.2, +13.2\].](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/stage-two-light.png){: .light width="1000" height="632" }
+![Dumbbell rows, one per measure, from main RL (orange dot) to 16 replies per prompt (dark orange X); seed means over seeds 1, 2, 3, each seed a small tick; c+ and c- are call rates where a call is and isn't needed, D their difference. Our tasks, need a call: right: main RL 95.4, 16 replies per prompt 95.5, difference +0.1 [-0.5, +0.7\]; Our tasks, no tool fits: declined: main RL 95.7, 16 replies per prompt 94.2, difference -1.5 [-3.2, +0.0\]; One-tool test, D_R, reading subset: main RL +93.1, 16 replies per prompt +87.9, difference -5.1 [-7.2, -3.2\], a claim; One-tool test, c+ on the reading subset: main RL 98.6, 16 replies per prompt 99.8, difference +1.2 [+0.6, +2.0\], a claim; One-tool test, c- on the reading subset: main RL 5.5, 16 replies per prompt 11.9, difference +6.4 [+4.6, +8.3\], a claim; One-tool test, D_near, near-miss pairs: main RL +92.2, 16 replies per prompt +86.0, difference -6.2 [-8.6, -4.0\]; One-tool test, c+ on near-miss pairs: main RL 98.7, 16 replies per prompt 100.0, difference +1.3 [+0.5, +2.2\]; One-tool test, c- on near-miss pairs: main RL 6.5, 16 replies per prompt 14.0, difference +7.6 [+5.5, +9.8\], a claim; BFCL, transfer, c+, simple + parallel: main RL 77.0, 16 replies per prompt 90.7, difference +13.6 [+11.8, +15.6\]; BFCL, transfer, c-, irrelevance: main RL 3.5, 16 replies per prompt 6.5, difference +2.9 [+1.5, +4.5\]; BFCL, transfer, D: main RL +73.5, 16 replies per prompt +84.2, difference +10.7 [+8.2, +13.2\].](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/stage-two-dark.png){: .dark width="1000" height="632" }
+_Each row runs from main RL (orange) to 16 replies per prompt (dark orange), seed means with each seed a tick. Our tasks barely move. On the one-tool test, 16 replies per prompt calls more where no call is needed, so discrimination drops. On BFCL the means rise, but the seeds don't agree on it._
+
+The differences, 16 replies per prompt minus main RL, from [`_r7b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
+
+<!-- RECEIPT: r7b-diff -->
+```text
+  G=16 - RL:
+  primary, quantity    diff    95% interval   hw       pairs  claim
+  -------------------------------------------------------------------
+  1 ours call right    +0.1    [-0.5, +0.7]  0.6    -1 +2 -1      -
+  2 ours no-fit decl   -1.5    [-3.2, +0.0]  1.6    -1 -4 +1      -
+  3 D_R                -5.1    [-7.2, -3.2]  2.0   -10 -2 -4  claim
+  3 c+ on R            +1.2    [+0.6, +2.0]  0.7    +0 +3 +0  claim
+  3 c- on R            +6.4    [+4.6, +8.3]  1.8   +10 +5 +4  claim
+  3 R no-fit decl      -5.9    [-7.6, -4.2]  1.7   -10 -6 -2  claim
+  3 D_near             -6.2    [-8.6, -4.0]  2.3   -15 -4 +0      -
+  3 c+ near            +1.3    [+0.5, +2.2]  0.9    +0 +4 +0      -
+  3 c- near            +7.6    [+5.5, +9.8]  2.2   +15 +8 +0  claim
+  3 1t D               -3.7    [-5.2, -2.3]  1.4    -8 -2 -1  claim
+  3 1t c+              +0.8    [+0.2, +1.5]  0.6    +0 +2 +0      -
+  3 1t c-              +4.5    [+3.3, +5.9]  1.3    +8 +4 +1  claim
+  4 BFCL c+ s+p       +13.6  [+11.8, +15.6]  1.9  +19 -3 +25      -
+  4 BFCL c- irr        +2.9    [+1.5, +4.5]  1.5    +5 -0 +5      -
+  4 BFCL D            +10.7   [+8.2, +13.2]  2.5  +14 -2 +20      -
+  Points; paired by item over seed means; pairs = each seed pair's own
+  difference; claim = interval off 0 and every pair's sign agrees, read
+  only with seeds 1-3.
+```
+
+The columns and the claim rule are [§5](#rl-against-the-start)'s: a row is a claim only if its interval is off 0 and all three seed pairs agree in sign. Seven rows are claims, all on the one-tool test, and they say one thing: with 16 replies per prompt, the model calls more where no call is needed. Its call rate where the tool doesn't fit rose 6.4 points on $$R$$, 7.6 on the near misses and 4.5 on the whole test, and declining on $$R$$'s doesn't-fit items fell 5.9 points. Where the tool fits it also calls a little more, 1.2 points on $$R$$, which doesn't make up for it. So $$D_R$$ fell 5.1 points, [−7.2, −3.2], and $$D$$ on the whole one-tool test fell 3.7. On the near misses, $$c_+$$ rose 1.3 points, but that row isn't a claim. On our own tasks, neither row moved enough to claim.
+
+That's a small loss, and it doesn't change the verdict. From the same [`_r7b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
+
+<!-- RECEIPT: r7b-verdict -->
+```text
+  D_R at G=16                        +87.9 [+85.1, +90.4]; seeds +86 +90
+                                     +88
+  D_near at G=16                     +86.0 [+82.8, +88.9]; seeds +80 +87
+                                     +91
+  verdict at G=16                    read the tool
+  Evaluated in order: read the tool; reads the app, not the operation;
+  flipped the rule; kept the habit; inconclusive. The first that holds is
+  printed.
+  verdict at RL (above)              read the tool
+```
+
+With 16 replies per prompt, $$D_R$$ is +87.9 [+85.1, +90.4], with seeds at +86, +90 and +88, far above domain identity's bar of +41.5. The verdict is "read the tool", the same as main RL's.
+
+Three rows look like findings in the means and aren't. $$D_{\text{near}}$$ fell 6.2 points with an interval off 0, but its seed pairs are −15, −4 and +0: seed 1 dropped 15 points and seed 3's pair rounds to 0, so the seeds don't agree. On BFCL, 16 replies per prompt looks better: it calls on 13.6 points more of the one-function items that need a call, and its $$D$$ is 10.7 points higher. In both rows seed 2's pair goes the other way, −3 and −2, against +19 and +25 on $$c_+$$ and +14 and +20 on $$D$$ for the other two seeds. With the seeds split like that, the better BFCL numbers aren't a finding.
+
+So for this recipe, spending the same 128 replies a step on half as many prompts, with twice as many replies each, gained nothing on what the verdict reads, and cost a few points of discrimination on our one-tool test.
 
 ---
 
@@ -1435,13 +1495,15 @@ Every receipt above comes from one of these captures. The ones made on the Mac a
 | `runs/2026-11-25-milestone1/outputs/milestone1.txt` | `scripts/lambda.sh run milestone1` | A100, 1.22 h |
 | `runs/2026-11-25-post10-seed1-2/outputs/grpo-*.txt` (and `-seed2`, `-seed3`) | `scripts/lambda.sh run post10-seed1` (and seeds 2, 3) | A100, 2.64 to 2.86 h each |
 | `outputs/grpo-report.txt` | `uv run tinytools grpo-report` | Mac, from the saved replies |
-| stage 2 | `scripts/lambda.sh run post10-stage2-seed1` (and seeds 2, 3) | A100, launched after the main result |
+| `runs/2026-11-25-post10-stage2-seed1/outputs/grpo-*.txt` (and `-seed2`, `-seed3`) | `scripts/lambda.sh run post10-stage2-seed1` (and seeds 2, 3) | A100, 1.03 to 1.23 h each |
 
 Milestone 1 was `scripts/lambda.sh run milestone1`, the commands in [`tinytools/experiments/milestone1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone1.toml) at tinytools commit `74d9050`, on one A100 40 GB at \\$1.99 an hour; it took 1.22 hours and cost \\$2.43 (the run record, [`tinytools/runs/ledger.csv`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/ledger.csv)). Its capture is in [`tinytools/runs/2026-11-25-milestone1/outputs`](https://github.com/bearbearyu1223/tinytools/tree/main/runs/2026-11-25-milestone1/outputs).
 
 Each seed experiment is the commands in its own file, [`post10-seed1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed1.toml) (and [`seed2`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed2.toml), [`seed3`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed3.toml)): score the start on the held-out sets and its train-sample groups, train RL, train SFT on the same prompts, score both, train the shuffle control and score it, and last, recompute the RL run's KL to the start in 32-bit floats for [§6](#one-change)'s rule. No command passes a training setting, so every run uses `grpo.MAIN`, the settings in [§1](#the-loop-on-tool-calls)'s table, at the commit the experiment runs from.
 
 The rules, thresholds and settings were fixed at tinytools commit [`2340019`](https://github.com/bearbearyu1223/tinytools/commit/2340019), before any seed ran. Seed 1 ran from `12b61cd`, which adds only a line to the run record, seed 2 from `64ef1d7` and seed 3 from `55b2cbb`, the commits that add the previous seed's results. Between `2340019` and `55b2cbb`, the other commits add post 9's review tools and the figure code; none changes the training, the scoring or the experiment files. Seed 1's first launch was refused for lack of capacity, so its run folder is `2026-11-25-post10-seed1-2`, the second try.
+
+Stage 2's runs are [`post10-stage2-seed1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-stage2-seed1.toml) (and [`seed2`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-stage2-seed2.toml), [`seed3`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-stage2-seed3.toml)): train RL with the one change, which each run reads from `outputs/grpo/stage2-design.txt`, the file [§6](#one-change)'s rule wrote, and score it on the held-out sets. Seed 1 ran from `553599d`, the commit that adds the main result and that file, seed 2 from `8f78546` and seed 3 from `64ab6b9`, the commits that add the previous stage 2 seed's results. They took 1.23, 1.03 and 1.07 hours.
 
 Each run used one A100 40 GB from Lambda at \\$1.99 an hour, the price their API gave at launch. The model is [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B) at revision `8faed761d45a`, read with Qwen2.5-1.5B-Instruct's tokenizer at `989aa7980e4c`, and each start's adapter is checked against post 9's `checkpoints.json` before it's used ([§3](#the-arms) prints the checksums). Every capture's header names the GPU and the PyTorch build, and each run's `run.json` lists the other library versions. Hours and dollars per run are in [§4](#time-and-cost).
 
@@ -1486,7 +1548,7 @@ The terms this post leans on; anything not listed is defined where it first appe
 | Term | Means | In this post |
 | --- | --- | --- |
 | rollout | one sampled reply to a training prompt | 8 per prompt |
-| group, $$G$$ | the replies sampled for one prompt, compared with each other | 8 |
+| group, $$G$$ | the replies sampled for one prompt, compared with each other | 8; 16 in stage 2 |
 | mixed group | a group with some right and some wrong replies | the only kind the reward learns from |
 | advantage $$\hat A_i$$ | a reply's reward minus its group's mean, over the group's spread | §1 |
 | probability ratio | a token's probability under the model being trained over its probability under the model that sampled the reply | 1 throughout, §4 |
