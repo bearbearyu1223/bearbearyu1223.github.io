@@ -104,8 +104,10 @@ scripts/lambda.sh run post10-seed2
 scripts/lambda.sh run post10-seed3
 # §4-§5 and §6's rule, from the saved replies (on the Mac)
 uv run tinytools grpo-report
-# stage 2's one change (§6), seed 1; then stage2-seed2, stage2-seed3
+# stage 2's one change (§6), seed 1; then post10-stage2-seed2, post10-stage2-seed3
 scripts/lambda.sh run post10-stage2-seed1
+# the report again, now with §6's result
+uv run tinytools grpo-report
 ```
 
 **The model.** RL starts from post 9's base model after SFT: [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B) with post 9's LoRA adapter (low-rank adaptation: a small set of extra weights trained while the model's own stay frozen) and the four embedding rows post 9 also trained, the vectors for the special tokens that open and close a turn and a call, which the base model had never learned to tell apart ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#the-base-model)). There's one start per SFT seed, so RL seed 1 starts from SFT seed 1, and so on. The printouts call this start **start A**, and the fallback, the instruct model after SFT, **start B**. Before any RL, a short run I call **Milestone 1** checks that this start gives a reward enough to work with, and switches to another start by a rule fixed in advance if it doesn't ([§2](#the-start)). Base + SFT passed, so every run in this post starts from it ([§2](#the-gate)).
@@ -739,7 +741,7 @@ The `strict` column is the reward. Swapped operands score 1, as in post 9. A cal
 
 On the no-fit task, the decline rules of [§1](#what-a-decline-must-look-like) show up as rows: a decline that ends at `<|endoftext|>` instead of `<|im_end|>`, a ramble cut off at the cap, an empty reply and whitespace all score 0. The last row is a deliberate choice: a bare call's JSON with no tags scores 1 on the no-fit task, because under the strict reading it isn't a call, and so it's a decline. The tag-free column shows what the other reading would say. [§4](#what-training-looked-like) counts how often rewarded declines look like that, in case the model learns to dress a call up as a decline.
 
-`partial` is a partial-credit reward, one of the changes [stage 2](#milestone-1-settings) could have tried; the rule in [§6](#one-change) picked another. `tagfree` is for contrast only.
+`partial` is a partial-credit reward, one of the changes stage 2 could have tried; the rule in [§6](#one-change) picked another. `tagfree` is for contrast only.
 
 Tool-N1's reward, the closest published one, differs in two ways: it gives 1 only if the reply also contains a reasoning section in `<think>` tags, and it has no path for declining ([Zhang et al. §4.3](#references)). Its variant without the reasoning requirement, the one closer to this post's, scored lower on BFCL's live items, a part of the benchmark this post doesn't score, 76.24 against 80.38 (Table 4).
 
@@ -1392,7 +1394,7 @@ Before the main result, I wrote down a rule for which one change to try next, so
 2. The verdict is "reads the app, not the operation": **16 replies per prompt against 8**.
 3. The informative groups were thin (Milestone 1 expected fewer than 200, the gate), or the verdict is "inconclusive", or one of primary 5's call-rate rows reads "can't tell": **16 replies per prompt**.
 4. The verdict is "kept the habit" and the model barely moved from the start, meaning the KL over the last 50 steps, recomputed in 32-bit floats, is under 0.01: **KL off, $$\beta = 0$$**.
-5. Otherwise: **16 replies per prompt**.
+5. Otherwise: **16 replies per prompt**, a default I could also skip.
 
 From [`_r7a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
 
@@ -1458,7 +1460,7 @@ The differences, 16 replies per prompt minus main RL, from [`_r7b`](https://gith
   only with seeds 1-3.
 ```
 
-The columns and the claim rule are [§5](#rl-against-the-start)'s: a row is a claim only if its interval is off 0 and all three seed pairs agree in sign. Seven rows are claims, all on the one-tool test, and they say one thing: with 16 replies per prompt, the model calls more where no call is needed. Its call rate where the tool doesn't fit rose 6.4 points on $$R$$, 7.6 on the near misses and 4.5 on the whole test, and declining on $$R$$'s doesn't-fit items fell 5.9 points. Where the tool fits it also calls a little more, 1.2 points on $$R$$, which doesn't make up for it. So $$D_R$$ fell 5.1 points, [−7.2, −3.2], and $$D$$ on the whole one-tool test fell 3.7. On the near misses, $$c_+$$ rose 1.3 points, but that row isn't a claim. On our own tasks, neither row moved enough to claim.
+The columns and the claim rule are [§5](#rl-against-the-start)'s: a row is a claim only if its interval is off 0 and all three seed pairs agree in sign. Seven rows are claims, all on the one-tool test, and they say one thing: with 16 replies per prompt, the model calls more where no call is needed. Its call rate where the tool doesn't fit rose 6.4 points on $$R$$, 7.6 on the near misses and 4.5 on the whole test, and declining on $$R$$'s doesn't-fit items fell 5.9 points. Where the tool fits it also calls a little more, 1.2 points on $$R$$, which doesn't make up for it. So $$D_R$$ fell 5.1 points, [−7.2, −3.2], and $$D$$ on the whole one-tool test fell 3.7. On the near misses, $$c_+$$ rose 1.3 points, but that row isn't a claim: in seed 1 both settings called on every near-miss item where the tool fits, so that pair is exactly 0 and has no sign. On our own tasks, neither row moved enough to claim.
 
 That's a small loss, and it doesn't change the verdict. From the same [`_r7b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
 
@@ -1477,7 +1479,7 @@ That's a small loss, and it doesn't change the verdict. From the same [`_r7b`](h
 
 With 16 replies per prompt, $$D_R$$ is +87.9 [+85.1, +90.4], with seeds at +86, +90 and +88, far above domain identity's bar of +41.5. The verdict is "read the tool", the same as main RL's.
 
-Three rows look like findings in the means and aren't. $$D_{\text{near}}$$ fell 6.2 points with an interval off 0, but its seed pairs are −15, −4 and +0: seed 1 dropped 15 points and seed 3's pair rounds to 0, so the seeds don't agree. On BFCL, 16 replies per prompt looks better: it calls on 13.6 points more of the one-function items that need a call, and its $$D$$ is 10.7 points higher. In both rows seed 2's pair goes the other way, −3 and −2, against +19 and +25 on $$c_+$$ and +14 and +20 on $$D$$ for the other two seeds. With the seeds split like that, the better BFCL numbers aren't a finding.
+Other rows look like findings in the means and aren't. $$D_{\text{near}}$$ fell 6.2 points with an interval off 0, but its seed pairs are −15, −4 and +0: seed 1 dropped 15 points and seed 3's pair rounds to 0, so the seeds don't agree. On BFCL, 16 replies per prompt looks better: it calls on 13.6 points more of the one-function items that need a call, and its $$D$$ is 10.7 points higher. In both rows seed 2's pair goes the other way, −3 and −2, against +19 and +25 on $$c_+$$ and +14 and +20 on $$D$$ for the other two seeds. It also calls on 2.9 points more of BFCL's irrelevance items, where no call is needed, and there seed 2's pair rounds to −0. With the seeds split like that, the BFCL differences aren't a finding.
 
 So for this recipe, spending the same 128 replies a step on half as many prompts, with twice as many replies each, gained nothing on what the verdict reads, and cost a few points of discrimination on our one-tool test.
 
