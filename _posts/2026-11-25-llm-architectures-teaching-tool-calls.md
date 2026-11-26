@@ -327,6 +327,18 @@ Post 8's reward worked because a program could check an answer: it read a number
 
 "An expression compares as a syntax tree" needs one more term. A program that parses code doesn't keep its characters; it builds an **abstract syntax tree** (AST), the code's structure as a tree: here, a multiplication with two numbers under it. Comparing trees instead of characters means spacing and redundant brackets can't make two expressions differ. The Berkeley Function Calling Leaderboard (**BFCL**), the benchmark later in this section, uses the same tool to read calls written as Python: it "extract[s] function names and parameters through Python's ast module", and "A function call is correct if the function name matches exactly and if all parameter values fall within their respective possible answers" ([Patil et al. §4.1](#references)).
 
+Here's what that looks like for one calculator expression written five ways, from the same [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) (the trees drawn by [`exprtree.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/exprtree.py)). The verdicts come from exact match itself:
+
+<!-- RECEIPT: r2b-tree -->
+```text
+  expression    its tree                exact match vs 348 * 27
+  348 * 27      BinOp(348, Mult, 27)    same
+  348*27        BinOp(348, Mult, 27)    same: spacing is gone
+  (348) * 27    BinOp(348, Mult, 27)    same: brackets are gone
+  348.0 * 27    BinOp(348, Mult, 27)    same: 348.0 becomes 348
+  27 * 348      BinOp(27, Mult, 348)    different: swapped
+```
+
 Swapping the operands is where the two checks part ways, again from [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r2b-call2 -->
@@ -488,7 +500,7 @@ I use `bfcl-eval` 2025.12.17, the version the [leaderboard](https://gorilla.cs.b
 
 Irrelevance is also scored a little differently. BFCL counts a reply as a correct decline whenever no call can be decoded from it, so a reply that tries to call and garbles it still passes. I count any `<tool_call>` tag as calling anyway. [§3](#before-training) prints both counts.
 
-#### Why two test sets?
+#### Two test sets, because BFCL alone can't show the skill carries over
 
 What I want to know is whether SFT teaches the model to call tools in general, or only to call tools that look like its training data. BFCL alone can't settle that. A model that just picked up ToolACE's habits could still do well on it: ToolACE uses BFCL's system prompt and a similar shape of request, and some of BFCL's tools share a name with one of ToolACE's ([§4](#sft-and-the-control) counts them).
 
@@ -529,7 +541,7 @@ Tasks where no tool fits are scored separately, with two outcomes: **declined** 
 
 As in [post 8 §2](/posts/llm-architectures-learning-from-rewards/#a-checkable-task), producing a valid-looking answer isn't the same as producing a right one. Here I go further and separate the misses into writing a call (no call, unparseable), choosing it (wrong function, wrong number of calls) and filling it in (wrong arguments), to see what the model still needs to learn.
 
-#### Our tasks: what can the model already do?
+#### Our tasks: it knows the format, but misses arguments
 
 On our 800 test tasks that need a call, the 600 choose+fill and 200 tricky-args tasks of the test split ([§2](#checking-a-call)), the untrained 1.5B instruct model gets 480 right (60.0%).
 
@@ -579,7 +591,7 @@ The replies come from [`cmd_score`](https://github.com/bearbearyu1223/tinytools/
   counts as declined.
 ```
 
-#### BFCL: does the same pattern hold?
+#### BFCL: higher scores, the same weak spot in arguments
 
 BFCL tells a similar story, with higher accuracy. The model gets 766 of 900 call items right (85.1%), against 60.0% on our tasks. These aren't leaderboard numbers, though: the prompt is Qwen2.5's own chat template ([§2](#checking-a-call)), not one the [leaderboard](https://gorilla.cs.berkeley.edu/leaderboard.html) uses, so a row here can't be set beside a leaderboard row.
 
@@ -638,6 +650,220 @@ BFCL's replies get the same outcomes, on the eval items only ([§2](#checking-a-
   counts as declined.
 ```
 
+Here's what those outcomes look like on real items: a right and a wrong reply for each call category, from the replies that run saved, with no model run. They come from [`cmd_bfcl_examples`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) (laid out by [`bfclexamples.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfclexamples.py)), which rechecks each one with BFCL's checker. First, how they're picked, so nothing is hand-chosen:
+
+<!-- RECEIPT: r3a-ex-rule -->
+```text
+  right: the first right reply in BFCL's file order. wrong: the first
+  reply, in the same order, whose outcome is the category's most common
+  wrong outcome (a tie goes to the outcome listed first in the capture's
+  table).
+
+  category   wrong replies      most common wrong  replies
+  ----------------------------------------------------------
+  simple                34        wrong arguments       32
+  multiple              25        wrong arguments       23
+  parallel              34  wrong number of calls       15
+  par_multi             41        wrong arguments       29
+  parallel: wrong arguments ties with wrong number of calls; wrong number
+  of calls comes first in the table.
+```
+
+`simple`:
+
+<!-- RECEIPT: r3a-ex-simple -->
+```text
+--------------------------------------------------------------------------
+simple, right: simple_python_1
+--------------------------------------------------------------------------
+  request:
+    Calculate the factorial of 5 using math functions.
+  functions offered                  math.factorial
+  the model's call:
+    math.factorial(number=5)
+  BFCL accepts, per argument:
+    number  5
+  outcome                            right
+
+--------------------------------------------------------------------------
+simple, wrong: simple_python_13
+--------------------------------------------------------------------------
+  request:
+    Calculate the area under the curve y=x^2 from x=1 to x=3.
+  functions offered                  calculate_area_under_curve
+  the model's call:
+    calculate_area_under_curve(function="lambda x: x ** 2", interval=[1, 3])
+  BFCL accepts, per argument:
+    function  "x**2" or "lambda x: x**2" or "y=x**2"
+    interval  [1.0, 3.0]
+    method    (may be left out) or "trapezoidal"
+  outcome                            wrong arguments
+  bfcl error type                    type_error:nested
+  the first argument BFCL rejects    interval
+  BFCL's message:
+    Nested type checking failed for parameter 'interval'. Expected outer
+    type array with inner type <class 'float'>. Parameter value: [1, 3].
+```
+
+`multiple`:
+
+<!-- RECEIPT: r3a-ex-multiple -->
+```text
+--------------------------------------------------------------------------
+multiple, right: multiple_0
+--------------------------------------------------------------------------
+  request:
+    Can I find the dimensions and properties of a triangle, if I know its
+    three sides are 5 units, 4 units and 3 units long?
+  functions offered                  triangle_properties.get,
+                                     circle_properties.get
+  the model's call:
+    triangle_properties.get(side1=5, side2=4, side3=3, get_area=True, get_perimeter=True, get_angles=True)
+  BFCL accepts, per argument:
+    side1          5
+    side2          4
+    side3          3
+    get_area       (may be left out) or True
+    get_perimeter  (may be left out) or True
+    get_angles     (may be left out) or True
+  outcome                            right
+
+--------------------------------------------------------------------------
+multiple, wrong: multiple_10
+--------------------------------------------------------------------------
+  request:
+    I need to delete some columns from my employees database on
+    personal_data table. I want to remove their email addresses and social
+    security numbers to respect privacy.
+  functions offered                  database.modify_columns,
+                                     database.create_backup
+  the model's call:
+    database.modify_columns(db_name="personal_data", table="employees", operation="delete", columns=["email", "ssn"])
+  BFCL accepts, per argument:
+    db_name    "employees"
+    table      "personal_data"
+    operation  "delete"
+    columns    ["email", "ssn"]
+               or ["ssn", "email"]
+               or ["email", "social_security_number"]
+               or ["social_security_number", "email"]
+               or ["email", "social security number"]
+               or ["social security number", "email"]
+  outcome                            wrong arguments
+  bfcl error type                    value_error:string
+  the first argument BFCL rejects    db_name
+  BFCL's message:
+    Invalid value for parameter 'db_name': 'personal_data'. Expected one
+    of ['employees']. Case insensitive.
+```
+
+`parallel`:
+
+<!-- RECEIPT: r3a-ex-parallel -->
+```text
+--------------------------------------------------------------------------
+parallel, right: parallel_0
+--------------------------------------------------------------------------
+  request:
+    Play songs from the artists Taylor Swift and Maroon 5, with a play
+    time of 20 minutes and 15 minutes respectively, on Spotify.
+  functions offered                  spotify.play
+  the model's calls:
+    spotify.play(artist="Taylor Swift", duration=20)
+    spotify.play(artist="Maroon 5", duration=15)
+  BFCL accepts, per argument:
+    call 1: spotify.play
+      artist    "Taylor Swift"
+      duration  20
+    call 2: spotify.play
+      artist    "Maroon 5"
+      duration  15
+  outcome                            right
+
+--------------------------------------------------------------------------
+parallel, wrong: parallel_9
+--------------------------------------------------------------------------
+  request:
+    Find two movie theatres near San Diego with availability for Tenet at
+    5 pm and No Time To Die at 7:30 pm.
+  functions offered                  find_movie_showing
+  the model's call:
+    find_movie_showing(location="San Diego, CA", movie=["Tenet", "No Time To Die"], time=["5:00 pm", "7:30 pm"])
+  BFCL accepts, per argument:
+    call 1: find_movie_showing
+      location  "San Diego" or "San Diego, CA" or "CA"
+      movie     ["Tenet"]
+      time      ["5 pm"] or ["17:00"]
+    call 2: find_movie_showing
+      location  "San Diego" or "San Diego, CA" or "CA"
+      movie     ["No Time To Die"]
+      time      ["7:30 pm"] or ["19:30"]
+  outcome                            wrong number of calls
+  bfcl error type:
+    parallel_function_checker_no_order:wrong_count
+  calls                              1 given, 2 expected
+  BFCL's message:
+    Wrong number of functions.
+```
+
+`parallel_multiple` (`par_multi` in the tables):
+
+<!-- RECEIPT: r3a-ex-parmulti -->
+```text
+--------------------------------------------------------------------------
+par_multi, right: parallel_multiple_0
+--------------------------------------------------------------------------
+  request:
+    Find the sum of all the multiples of 3 and 5 between 1 and 1000. Also
+    find the product of the first five prime numbers.
+  functions offered                  math_toolkit.sum_of_multiples,
+                                     math_toolkit.product_of_primes
+  the model's calls:
+    math_toolkit.sum_of_multiples(lower_limit=1, upper_limit=1000, multiples=[3, 5])
+    math_toolkit.product_of_primes(count=5)
+  BFCL accepts, per argument:
+    call 1: math_toolkit.sum_of_multiples
+      lower_limit  1
+      upper_limit  1000
+      multiples    [3, 5]
+    call 2: math_toolkit.product_of_primes
+      count  5
+  outcome                            right
+
+--------------------------------------------------------------------------
+par_multi, wrong: parallel_multiple_19
+--------------------------------------------------------------------------
+  request:
+    Perform Gaussian integral of the function exp(-x^2) from -2 to 2. Also
+    calculate the definite integral from 0 to 3.1416 of sin(x).
+  functions offered                  math.gaussian_integral,
+                                     math.definite_integral
+  the model's calls:
+    math.gaussian_integral(function="lambda x: math.exp(-x**2)", lower_limit=-2, upper_limit=2)
+    math.definite_integral(function="lambda x: math.sin(x)", lower_limit=0, upper_limit=3.1416)
+  BFCL accepts, per argument:
+    call 1: math.gaussian_integral
+      function     "exp(-x**2)" or "lambda x: exp(-x**2)"
+      lower_limit  -2.0
+      upper_limit  2.0
+    call 2: math.definite_integral
+      function     "sin(x)" or "lambda x: sin(x)"
+      lower_limit  0.0
+      upper_limit  3.1416
+  outcome                            wrong arguments
+  bfcl error type:
+    parallel_function_checker_no_order:cannot_find_match
+  the first argument BFCL rejects    call 1, function
+  BFCL's message:
+    Could not find a matching function among index [0, 1] of model output
+    for index 0 of possible answers.
+    Invalid value for parameter 'function': 'lambda x: math.exp(-x**2)'.
+    Expected one of ['exp(-x**2)', 'lambda x: exp(-x**2)']. Case
+    insensitive.
+```
+
+Two of the wrong cases say as much about BFCL's grading as about the model. `simple_python_13` fails only because the model wrote the interval as whole numbers, `[1, 3]`, where BFCL's type check wants floats, `[1.0, 3.0]`. And `multiple_10`'s request, "my employees database on personal_data table", can be read either way round: the model took `personal_data` as the database and BFCL's answer takes `employees`. So some of BFCL's wrong arguments are strict or debatable grading rather than real mistakes.
+
 On the call categories, 4 replies ran to the token cap, 3 of them in `parallel`, and count as unparseable. On irrelevance, 7 of the 147 declines are replies cut off at the cap before they wrote any `<tool_call>` tag. They count as declined because the reply ran out before a tag, which isn't the same as the model choosing not to call.
 
 ![A chart of every greedy reply of the untrained Qwen2.5-1.5B-Instruct, by outcome, as horizontal bars from 0% to 100% of each category's replies, with the counts printed where they fit and the number right at the end of each bar. Our tasks, a call is needed: choose+fill, 373 right, 138 wrong arguments, a sliver of wrong function and 83 no call, 373 of 600 right; tricky arguments, 107 right, 66 wrong arguments, 6 wrong function and 21 no call, 107 of 200 right. BFCL, a call is needed: simple, 326 right and 32 wrong arguments, with slivers of unparseable and no call, 326 of 360 right; multiple, 155 right, 23 wrong arguments and a sliver of wrong function, 155 of 180 right; parallel, 146 right, 15 wrong arguments, 15 wrong number of calls and a sliver of unparseable, 146 of 180 right; parallel_multiple, 139 right, 29 wrong arguments, 7 wrong number of calls and slivers of wrong function and unparseable, 139 of 180 right. No tool fits, declining is right: ours, 107 declined and 93 called anyway, 107 of 200 right; BFCL irrelevance, 147 declined and 69 called anyway, 147 of 216 right](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/untrained-outcomes-light.png){: .light width="1000" height="663" }
@@ -646,7 +872,7 @@ _Before any training, the 1.5B model's calls almost always parse and name the ri
 
 The pattern holds on both test sets. The model usually writes a well-formed call and picks the right function, and struggles more with arguments and with whether to call at all. So what training has to improve is the model's decisions. It already writes the `<tool_call>` tags.
 
-#### Choosing the model {#choosing-the-model}
+#### No candidate passed, so I chose 1.5B Instruct {#choosing-the-model}
 
 Before training, I ran **Milestone 0** ([Setup](#setup)) to decide which model to use for the rest of the experiment. It ran on data no published number uses: the 200 tasks of our **dev split** (the development set beside the test set in [§2](#checking-a-call)'s task table) and the 10% slice of each BFCL category held back from the eval items.
 
@@ -729,7 +955,7 @@ Here is every scored model against each condition, and the verdict, from [`_prin
     stop: no candidate or fallback qualifies; bring it to the author
 ```
 
-#### Why the base models didn't qualify {#why-not-the-base-models}
+#### The base models never wrote a valid tagged call {#why-not-the-base-models}
 
 Why did the base models fail so completely? Neither has a single right call or mixed group on the 160 dev tasks that need a call, and the 40 of 200 each gets right in (a) are the 200 − 160 = 40 no-tool-fits tasks, where writing no call is right. 1.5B base's replies, from [`_print_model`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py) (3B base's table is the same):
 
@@ -759,7 +985,7 @@ Why did the base models fail so completely? Neither has a single right call or m
 
 That doesn't necessarily mean the base models can't write a call. In the base model, the token that ends a turn and the token that opens a call have the same embedding, the vector the model reads for a token. This model also scores each possible next token with that same vector, so at any point in a reply the two tokens get the same score, and nothing the model computes from the context can make it prefer one to the other ([§4](#the-base-model) comes back to this). It also sometimes writes a call's JSON with no tags around it, which the strict check counts as no call; [§5](#what-sft-gives-the-base-model) reads the base model both ways.
 
-#### Why LoRA? {#why-lora}
+#### LoRA: less memory, and the starting model one switch away {#why-lora}
 
 The last decision was how to train it. A **full fine-tune** updates every weight in the model; LoRA freezes them and trains small low-rank adapter matrices beside them ([post 6](/posts/llm-architectures-lora/)), here at rank 16 on every attention and MLP (feed-forward) projection. Milestone 0 timed a few training steps of each on one A100 40 GB, using rows from the real SFT set ([§4](#sft-and-the-control)); the full setup is under [Validation and reproducibility](#validation-and-reproducibility).
 
@@ -917,19 +1143,19 @@ BFCL's harness is checked the same way, by scoring BFCL's own answers, written a
 
 ### 4. What SFT trains, and the control {#sft-and-the-control}
 
-#### What does SFT teach?
+#### SFT learns from examples, so it needs a control
 
 The idea behind SFT is simple: show the model examples of requests and the right tool calls, and train it to write those replies. Each example here is a user's request, the tools on offer, and the call the model should make. It's post 8's §1 again: raise the log-probs of the turns someone wrote as the answer, and here the answers are tool calls. Only the assistant's turns are scored; the system turn with its tool list and the user's request are **masked**, read as context but not scored, the same as the question was in [post 8 §1](/posts/llm-architectures-learning-from-rewards/#sequence-log-probability).
 
-That raises a question. If SFT makes the model better at calling tools, is it because the model learns which call a request needs, or only because it gets a lot of practice writing calls? Both would raise the scores.
+<mark class="hl hl-question" id="hl-0b16e5" markdown="span">That raises a question. If SFT makes the model better at calling tools, is it because the model learns which call a request needs, or only because it gets a lot of practice writing calls? Both would raise the scores.</mark>
 
-To tell them apart, I train the same model in two **arms**, as in a trial. The **real arm** learns from ToolACE's own calls. The **control** learns from random calls: the same prompts and the same format, but the call no longer follows from the request. If both arms improve about as much, much of the gain could be practice with the format. If the real arm improves more, that's evidence the model learned to connect a request to the right call.
+<mark class="hl hl-try" id="hl-cda8b7" markdown="span">To tell them apart, I train the same model in two **arms**, as in a trial. The **real arm** learns from ToolACE's own calls. The **control** learns from random calls: the same prompts and the same format, but the call no longer follows from the request. If both arms improve about as much, much of the gain could be practice with the format. If the real arm improves more, that's evidence the model learned to connect a request to the right call.</mark>
 
 #### The data: ToolACE
 
 ToolACE is a public set of tool-calling conversations, made by language models rather than people ([Liu et al.](https://arxiv.org/abs/2409.00920)). Its authors built "a comprehensive API pool of 26,507 diverse APIs" (an API, or application programming interface, is what this post calls a tool), then had "three agents—user, assistant, and tool—each simulated by an LLM" act out "single function calls, parallel function calls, dependent function calls, and non-tool-use dialogs" (§2.2.1). The tool agent gives "simulated results" (§2.2.1), and the calls were checked by rules, "without the need for actual execution", and then by another model, with the results "overseen by human experts" (§2.3). What's on [Hugging Face](https://huggingface.co/datasets/Team-ACE/ToolACE) is, in the paper's words, "a subset of the data" ([abstract](https://arxiv.org/abs/2409.00920)).
 
-That mix matters here. I don't want the model to learn that every request needs a tool. Because the set includes non-tool-use dialogs, it also teaches the model to decline and to ask for a missing argument, which matters for [§5](#what-sft-changed).
+<mark class="hl hl-takeaway" id="hl-175521" markdown="span">That mix matters here. I don't want the model to learn that every request needs a tool. Because the set includes non-tool-use dialogs, it also teaches the model to decline and to ask for a missing argument, which matters for [§5](#what-sft-changed).</mark>
 
 ToolACE writes its calls as Python-like text in square brackets, `[Name(arg=value)]`, and some tool names contain spaces or brackets, so the calls aren't valid Python. I convert every row to Qwen's own template, the JSON `<tool_call>` form from [§1](#what-a-tool-call-is), so the model is trained and tested in one format.
 
@@ -1142,7 +1368,7 @@ Both arms start from Qwen2.5-1.5B-Instruct and train with the same settings, fix
 
 An **epoch** is one pass over the 8,504 rows, and two epochs at 16 rows a step, with a shorter last step in each epoch, make 1,064 optimizer steps. Rows differ a lot in length, so a step's 16 rows are split into **micro-batches** that each fit a budget of 8,192 token slots, and their gradients are added up before the one update. The learning rate climbs from 0 over the first 32 steps (the **warmup**) to 0.0002, then falls along a cosine curve to 0 at the last step. The adapters sit on all seven projections in every layer, 18,464,768 trainable parameters, and they're kept in float32 while the frozen weights are bfloat16, because one update to an adapter is tiny next to its value and bfloat16 would round many of them away. No row is cut: the longest is 2,975 tokens, under the limit of 3,072, so every tool list reaches the model whole. A seed sets the adapters' starting values and the order the rows are shuffled in, and real N and control N share both, so the two runs of a pair differ only in their calls. Each run took about 22 minutes on the A100.
 
-#### What training loss tells us
+#### Loss shows a fit to the training rows, not a skill
 
 Each run's loss at the first step and the last (same report, [`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
@@ -1172,7 +1398,7 @@ The first-step losses differ by seed because each seed's first step draws differ
 
 A low training loss only says the model fits the rows it trained on. It doesn't say the model learned to call tools on requests it hasn't seen. That's what the held-out test sets are for, and [§5](#what-sft-changed) puts both arms on them.
 
-#### The base-model experiment {#the-base-model}
+#### The base model: four untrained rows get their own fix {#the-base-model}
 
 The instruct model already calls tools before any training here ([§3](#before-training)), so SFT on it is a second round. To see what SFT does for a model that can't call tools yet, a second **base arm** runs the same experiment on [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B), the base model the instruct one was trained from: the same rows, the same seeds, real and control, scored the same way. Its prompts are rendered with the instruct model's chat template, so every prompt and every training row is byte for byte the instruct arm's.
 
@@ -1622,7 +1848,7 @@ Untrained, the base model declined on our no-tool-fits tasks mostly because it r
 
 The two models end up close together on our tasks from very different starts. Both end up calling on nearly every task of ours, including where no tool fits, and both are left with many no-call replies on BFCL, which [the one-tool rows](#the-one-tool-rows) trace to the training set. It was my first hint that learning to call and learning when to call are different problems.
 
-#### What SFT teaches an instruct model {#the-instruct-model}
+#### The instruct model's real gain is in filling arguments {#the-instruct-model}
 
 The instruct model told a different story. Before any training it already wrote well-formed calls and usually chose the right tool ([§3](#before-training)), so SFT had less to teach it. Still, on our 800 tasks that need a call, paired by task and averaged over seeds as the comparisons are, SFT is right on 90.0% against the untrained model's 60.0%. This one is descriptive, not one of the five comparisons, from [`cmd_sft_followup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) on the main run's saved replies:
 
@@ -1737,7 +1963,7 @@ On our no-tool-fits tasks SFT called a tool anyway on 77.7% of them, against 46.
 
 Seed 3 declined 4 times in 200 and seed 2 declined 74 times. That spread is what the interval above doesn't cover: it resamples tasks for these three seeds, so it doesn't say where a fourth run would land. The literature hadn't settled which way this would go. The authors of Hammer, a family of small on-device function-calling models, fine-tuning on the xlam-function-calling-60k dataset, report an "inverse relationship between the model's ability to accurately execute function calls and its capacity for irrelevance detection" ([Lin et al. §4.2](https://arxiv.org/abs/2410.04587), ICLR 2025). ToolACE trains not-calling on purpose: without its mix of dialog types, their model reached "only 6.99% accuracy in irrelevance detection" ([Liu et al. App. E.2](https://arxiv.org/abs/2409.00920)). ToolRL's Table 1 has SFT on Qwen2.5 models of the same sizes as this post's candidates, and the two sizes don't agree: the 1.5B model's irrelevance score fell from 82.49 to 60.14 with 400 SFT examples and to 71.34 with 4,000, while the 3B model's fell from 56.01 to 8.11 with 400 and was 75.12 with 4,000, above where it started ([Qian et al.](https://arxiv.org/abs/2504.13958)). Their prompt isn't ours and their SFT data includes written-out reasoning, so those numbers say only that the direction isn't given. Here it went down, so post 10's reward has to score declining, which execution match already does: on a no-tool-fits task, no call is the right answer.
 
-#### The unexpected BFCL regression {#bfcl-regression}
+#### On BFCL, SFT dropped the instruct model from 85.1% to 51.3% {#bfcl-regression}
 
 The biggest surprise came when I scored the trained instruct model on BFCL's call items:
 
@@ -1899,9 +2125,9 @@ The same habit shows up where it happens to be right, on BFCL's irrelevance item
 
 Both arms decline all or nearly all of them, and SFT minus control has an interval that includes 0. A model that asks for a missing value whenever it's unsure declines every irrelevance item, so this is the same habit landing where it happens to be right. Our no-tool-fits tasks, where both arms got worse at declining, are the better test of whether SFT taught the model when no tool fits.
 
-#### Tracing the failure to training data {#the-one-tool-rows}
+#### The likely cause: one-tool rows that never call {#the-one-tool-rows}
 
-Both models' weak spot on BFCL, and the no-call replies behind it, point to the training set. Eventually I traced them to a decision I'd made when preparing the training data. For the random-call control I had to leave out the rows that offer one tool and call it, because a random draw from a list of one would always pick the right tool. So in [§4](#sft-and-the-control) I removed all 2,264 of them. But the rows with no call all stayed in, so that both arms learn declining from the same examples, and 514 of those offer one tool (the hatched block in the funnel there). That left a pattern I hadn't intended: in every one-tool row either model trains on, the assistant doesn't call. With two or more tools it's the other way round: 6,975 rows make a call and 767 don't. Nothing in the training set shows a model calling the only tool it's offered.
+<mark class="hl hl-pitfall" id="hl-996f32" markdown="span">Both models' weak spot on BFCL, and the no-call replies behind it, point to the training set. Eventually I traced them to a decision I'd made when preparing the training data. For the random-call control I had to leave out the rows that offer one tool and call it, because a random draw from a list of one would always pick the right tool. So in [§4](#sft-and-the-control) I removed all 2,264 of them. But the rows with no call all stayed in, so that both arms learn declining from the same examples, and 514 of those offer one tool (the hatched block in the funnel there). That left a pattern I hadn't intended: in every one-tool row either model trains on, the assistant doesn't call. With two or more tools it's the other way round: 6,975 rows make a call and 767 don't. Nothing in the training set shows a model calling the only tool it's offered.</mark>
 
 BFCL's simple and parallel categories offer a single function, and multiple and parallel_multiple offer several ([§2](#checking-a-call)). The instruct model's right answers by category, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) ([`_r5a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
@@ -1925,7 +2151,7 @@ Its losses sit on the one-function side: simple fell 56.5 points and parallel 48
 
 So it looked as if SFT had learned a rule the training set taught by accident: with one tool offered, don't call. ToolACE's clarification wording would be how those refusals read, which is why most of them say a parameter is missing, but not their cause. Both arms share the one-tool rows, so the control would learn the rule too. A pattern across categories is still a guess, though, so I tested it.
 
-#### Testing the hypothesis {#the-one-tool-rerun}
+#### Without those 514 rows, most of the one-function loss comes back {#the-one-tool-rerun}
 
 To test this explanation, I retrained the instruct model without those 514 rows. The **one-tool rerun** trains its real arm again, three runs with the same seeds and the main run's settings, on the same set less its 514 one-tool rows with no call. From [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--variant onetool`:
 
