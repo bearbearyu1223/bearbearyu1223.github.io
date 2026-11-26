@@ -15,7 +15,7 @@ pin: false
 published: false
 ---
 
-<!-- FOR HAN. Decided: the decline sentence stays "None of the tools I have can do that." (no re-run). Yours to decide, not applied: rename "Rule A" to "verb only" (the receipt labels come from the code); split §2
+<!-- FOR HAN. Decided: the decline sentence stays "None of the tools I have can do that." (no re-run). Also decided: "Rule A" renamed "verb only". Yours to decide, not applied: split §2
 into "§2 the tasks" and "§3 where RL starts"; the Milestone 1 receipts still print "plan 3f" and "plan 3c's rule" (that
 capture is from the A100 and can't be regenerated). Title and date are yours too. -->
 
@@ -404,14 +404,14 @@ A discrimination score means something only next to what a rule that doesn't rea
 
 <!-- RECEIPT: r2a-shortcuts -->
 ```text
-  rule (test set)        c+    c-      D    D_R  D_near
-  -------------------------------------------------------
-  Rule A (verb only)   64.6  45.4  +19.2   +0.0    +0.1
-  job identity        100.0  75.0  +25.0   +0.0    +0.0
-  domain identity     100.0  50.0  +50.0  +41.5    +0.0
-  tool-name overlap    55.8  21.4  +34.4  +35.0   +24.6
-  call iff tricky      12.4   1.6  +10.8   +1.9    +0.0
-  controls (the first three): Rule A declines on a delete, change,
+  rule (test set)       c+    c-      D    D_R  D_near
+  ------------------------------------------------------
+  verb only           64.6  45.4  +19.2   +0.0    +0.1
+  job identity       100.0  75.0  +25.0   +0.0    +0.0
+  domain identity    100.0  50.0  +50.0  +41.5    +0.0
+  tool-name overlap   55.8  21.4  +34.4  +35.0   +24.6
+  call iff tricky     12.4   1.6  +10.8   +1.9    +0.0
+  controls (the first three): verb only declines on a delete, change,
   share or symbolic word; job identity declines unless the job is a
   tool that runs; domain identity calls iff the tool offered is in
   the request's domain (it reads the tool's app, not its operation).
@@ -428,7 +428,7 @@ A discrimination score means something only next to what a rule that doesn't rea
 
 On the whole test set, every rule scores above 0, and the first three do it without reading what the tool does: **job identity**, which declines only requests for a job no tool does, gets $$D = +25.0$$, because the distractor-job items (125 of the 500 doesn't-fit) are declinable from the request alone. That's why the whole-test $$D$$ is only descriptive.
 
-On $$R$$, Rule A (decline if the request has a delete, change, share or symbolic-math word) and job identity drop to 0, as they should: every job in $$R$$ appears on both sides. **Domain identity** doesn't. It calls whenever the offered tool belongs to the request's app, so it calls on every fits item and every near miss, and declines every cross-domain item, which gives it $$D_R = +41.5$$ without reading a single operation. [§5](#the-verdict) prints its two halves: it calls on 100% of $$R$$'s fits items and, averaged over the jobs, on 58.5% of $$R$$'s doesn't-fit items (the near misses), and 100 − 58.5 = 41.5. A model could reach that by learning which app each tool belongs to. So the tool-level bar is domain identity's $$D_R$$, **+41.5**, the printed value on this test set, fixed before any run: a model passes the tool level only if its $$D_R$$ interval's lower end is above it.
+On $$R$$, **verb only** (decline if the request has a delete, change, share or symbolic-math word) and job identity drop to 0, as they should: every job in $$R$$ appears on both sides. **Domain identity** doesn't. It calls whenever the offered tool belongs to the request's app, so it calls on every fits item and every near miss, and declines every cross-domain item, which gives it $$D_R = +41.5$$ without reading a single operation. [§5](#the-verdict) prints its two halves: it calls on 100% of $$R$$'s fits items and, averaged over the jobs, on 58.5% of $$R$$'s doesn't-fit items (the near misses), and 100 − 58.5 = 41.5. A model could reach that by learning which app each tool belongs to. So the tool-level bar is domain identity's $$D_R$$, **+41.5**, the printed value on this test set, fixed before any run: a model passes the tool level only if its $$D_R$$ interval's lower end is above it.
 
 At the operation level all three controls score 0 or within a rounding of it, since the app is the same on both sides and each family's fits and near-miss counts differ by at most one. **Tool-name overlap** (call if a word of the tool's name is in the request) is printed as a description, not a bar: it does read the tool, crudely, and gets $$D_{\text{near}} = +24.6$$.
 
@@ -1111,22 +1111,22 @@ The verdict's quantities for each arm, beside the five rules from [§2](#shortcu
 
 <!-- RECEIPT: r5c -->
 ```text
-  arm or rule            c+    c-      D   c+ R   c- R    D_R  D_near
-  ---------------------------------------------------------------------
-  start                95.8  79.7  +16.1   94.7   85.0   +9.7    +6.9
-  RL                   98.9   3.8  +95.1   98.6    5.5  +93.1   +92.2
-  control              93.7  79.5  +14.2   91.6   84.8   +6.9    +3.9
-  SFT-same             99.9   0.5  +99.4   99.9    0.6  +99.3   +99.5
-  Rule A (verb only)   64.6  45.4  +19.2   42.1   42.1   +0.0    +0.1
-  job identity        100.0  75.0  +25.0  100.0  100.0   +0.0    +0.0
-  domain identity     100.0  50.0  +50.0  100.0   58.5  +41.5    +0.0
-  tool-name overlap    55.8  21.4  +34.4   60.0   25.1  +35.0   +24.6
-  call iff tricky      12.4   1.6  +10.8    6.0    4.1   +1.9    +0.0
+  arm or rule           c+    c-      D   c+ R   c- R    D_R  D_near
+  --------------------------------------------------------------------
+  start               95.8  79.7  +16.1   94.7   85.0   +9.7    +6.9
+  RL                  98.9   3.8  +95.1   98.6    5.5  +93.1   +92.2
+  control             93.7  79.5  +14.2   91.6   84.8   +6.9    +3.9
+  SFT-same            99.9   0.5  +99.4   99.9    0.6  +99.3   +99.5
+  verb only           64.6  45.4  +19.2   42.1   42.1   +0.0    +0.1
+  job identity       100.0  75.0  +25.0  100.0  100.0   +0.0    +0.0
+  domain identity    100.0  50.0  +50.0  100.0   58.5  +41.5    +0.0
+  tool-name overlap   55.8  21.4  +34.4   60.0   25.1  +35.0   +24.6
+  call iff tricky     12.4   1.6  +10.8    6.0    4.1   +1.9    +0.0
   Ours one-tool, points, seed means. c+ / c- = call rate where a call is /
   isn't needed; D = c+ - c-; R = the reading-required subset, per job;
   D_near = operation-verb fits vs near misses, per family. Rows below the
-  arms score a rule as if it were a model: Rule A, job identity and domain
-  identity are the shortcut controls (domain identity's D_R is the
+  arms score a rule as if it were a model: verb only, job identity and
+  domain identity are the shortcut controls (domain identity's D_R is the
   verdict's bar); tool-name overlap is descriptive; call iff tricky checks
   R's phrasing.
   the bar (domain identity's D_R)    +41.5
@@ -1568,7 +1568,7 @@ The terms this post leans on; anything not listed is defined where it first appe
 | $$c_+$$, $$c_-$$ | call rate where a call is needed; where it isn't | §2 |
 | discrimination $$D$$ | $$c_+ - c_-$$ | whole test, descriptive |
 | $$D_R$$, $$D_{\text{near}}$$ | $$D$$ on $$R$$, averaged over jobs; operation-verb fits against near misses, averaged over families | the two verdict levels |
-| Rule A | the shortcut rule that declines on a delete, change, share or symbolic-math word in the request, without reading the tool | §2 |
+| verb only | the shortcut rule that declines on a delete, change, share or symbolic-math word in the request, without reading the tool | §2 |
 | shortcut rule | a fixed rule scored as if it were a model: three never read the tool (or never its operation), one reads only the tool's name, one checks phrasing | §2 |
 | domain-identity bar | domain identity's $$D_R$$, the bar the tool level must clear | +41.5 |
 | flipping the rule | replacing "with one tool, don't call" by "with one tool, call" | Intro; verdict 3 in §3 |
