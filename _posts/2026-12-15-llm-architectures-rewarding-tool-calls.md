@@ -80,7 +80,7 @@ uv sync
 uv run tinytools tasks --onetool
 # §2: functions offered per BFCL item, from the data files
 uv run tinytools bfcl-functions
-# §3: the starts' digests, the reward's truth table, the shuffle
+# §4: the starts' digests, the reward's truth table, the shuffle
 # control, the SFT-on-the-same-prompts set
 uv run tinytools grpo-check
 ```
@@ -88,18 +88,18 @@ uv run tinytools grpo-check
 The parts that need a GPU run on a rented A100 through post 9's runner, each experiment a list of commands in [`tinytools/experiments`](https://github.com/bearbearyu1223/tinytools/tree/main/experiments):
 
 ```bash
-# Milestone 1 (§2): the gate, the learning rate, the steps
+# Milestone 1 (§3): the gate, the learning rate, the steps
 scripts/lambda.sh run milestone1
-# one seed experiment each (§3-§5): the start scored, then RL, SFT on
+# one seed experiment each (§3-§6): the start scored, then RL, SFT on
 # the same prompts and the shuffle control, each trained and scored
 scripts/lambda.sh run post10-seed1
 scripts/lambda.sh run post10-seed2
 scripts/lambda.sh run post10-seed3
-# §4-§5 and §6's rule, from the saved replies (on the Mac)
+# §5-§6 and §7's rule, from the saved replies (on the Mac)
 uv run tinytools grpo-report
-# stage 2's one change (§6), seed 1; then post10-stage2-seed2, post10-stage2-seed3
+# stage 2's one change (§7), seed 1; then post10-stage2-seed2, post10-stage2-seed3
 scripts/lambda.sh run post10-stage2-seed1
-# the report again, now with §6's result
+# the report again, now with §7's result
 uv run tinytools grpo-report
 ```
 
