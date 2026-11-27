@@ -312,7 +312,7 @@ Training a model to call tools changes the reply in box 2 and nothing else, whic
 
 ### 2. Checking a call, and the two test sets {#checking-a-call}
 
-Post 8's reward worked because a program could check an answer: it read a number and compared it with the right product. A tool call needs the same kind of check, and there are two natural ones. Both compare the model's call with <mark class="hl hl-question" id="hl-7a6d76" markdown="span">a **reference call**</mark><label class="hl-mark hl-question" for="hl-7a6d76-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-7a6d76-n"><span class="hl-note hl-question" markdown="span">Need some study to understand how to generate the reference call.</span>, the call written down in advance as right for that task.
+Post 8's reward worked because a program could check an answer: it read a number and compared it with the right product. A tool call needs the same kind of check, and there are two natural ones. Both compare the model's call with <mark class="hl hl-question" id="hl-7a6d76" markdown="span">a **reference call**</mark><label class="hl-mark hl-question" for="hl-7a6d76-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-7a6d76-n"><span class="hl-note hl-question" markdown="span">Need some study to understand how to generate the reference call.</span>, the call written down in advance as right for that task. On our tasks the generator writes it from the same values it fills into the request, so "the 4th of next month" in the request is already a date in the reference; BFCL ships its own accepted answers with each item.
 
 <mark class="hl hl-concept" id="hl-a19dc3" markdown="span">**Exact match** compares the call itself with the reference: the same tool, the same arguments. A good exact match ignores differences that can't change anything, like the order the arguments are written in.</mark> <mark class="hl hl-concept" id="hl-ff3c65" markdown="span">**Execution match** runs both calls and compares what they return.</mark> From [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the checks themselves in [`tinytools/src/tinytools/checkers.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py) ([`exact_match`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py) and [`execution_match`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py)):
 
@@ -882,7 +882,7 @@ I wanted a model that met three requirements:
 - <mark class="hl hl-try" id="hl-b7c111" markdown="span">**Enough signal for RL.** Sampled 8 times at temperature 1 on the same task, it should sometimes give both right and wrong answers. A task where it does that is a **mixed group**. GRPO learns only from mixed groups, since a group that's all right or all wrong gets no push ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)).</mark>
 - <mark class="hl hl-try" id="hl-e9e8d4" markdown="span">**A reasonable starting point.** It should already solve some tool-calling tasks. A model that never calls leaves room everywhere, but gives training nothing to build on.</mark>
 
-I turned these into four conditions, fixed before any of the numbers existed:
+I turned these into four conditions, fixed before any of the numbers existed. Room to improve became two, one per test set, (a) on our tasks and (b) on BFCL; (c) is the signal for RL and (d) the starting point:
 
 | | What's measured, on data held back for this choice | Passes if |
 |---|---|---|
@@ -1763,7 +1763,7 @@ The count of added tokens, and the one that doesn't share `<|im_start|>`'s direc
 
 Each model trained in two arms ([§4](#sft-and-the-control)): on ToolACE's real calls, which the tables from here call **SFT**, and on the control's random calls. Each arm trains three times with different seeds, each control sharing its seed with one real run, as in post 8, and every run is scored greedily on all of our test tasks and on BFCL's eval items, beside its untrained model.
 
-So what did the models actually learn? The results were more complicated than I expected. On our 800 tasks that need a call, SFT made the instruct model right 30.0 points more often. On BFCL's 900 call items, the same training made it right 33.9 points less often. Most of this section is about how both can be true. I eventually traced much of the BFCL drop to a choice I'd made when preparing the control's training data, and it turned out to be one of the most useful lessons of the experiment.
+So what did the models actually learn? The results were more complicated than I expected. On our 800 tasks that need a call, SFT made the instruct model right 30.0 points more often. On BFCL's 900 call items, the same training took it from 85.1% right to 51.3%. Most of this section is about how both can be true. I eventually traced much of the BFCL drop to a choice I'd made when preparing the control's training data, and it turned out to be one of the most useful lessons of the experiment.
 
 #### How I measure SFT's effect
 
