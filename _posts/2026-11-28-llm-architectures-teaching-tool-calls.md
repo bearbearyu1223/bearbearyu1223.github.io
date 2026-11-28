@@ -997,7 +997,7 @@ The speeds are close, so the rest settles it. LoRA leaves more memory to spare w
 
 These are the checks behind the numbers above, and what it takes to rerun them.
 
-**Two checks on the same replies.** Our tasks scored by execution match and by exact match, from [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which prints all three of our tasks' blocks for [`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+**Two checks on the same replies.** Our tasks scored by execution match (run the model's call and the reference call, then compare what they return) and by exact match (compare the calls themselves), both defined in [§2](#checking-a-call), from [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which prints all three of our tasks' blocks for [`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r3b-right -->
 ```text
