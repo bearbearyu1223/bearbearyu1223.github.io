@@ -991,7 +991,7 @@ The last decision was how to train it. A **full fine-tune** updates every weight
 
 On 1.5B, a LoRA step took 0.297 seconds, and the GPU memory it used peaked at 21.9 GB (the most PyTorch had allocated at any point in training), against 0.340 seconds and a 28.8 GB peak for the full fine-tune. LoRA trained 18.5M parameters instead of all 1543.7M.
 
-The speeds are close, so the rest settles it. LoRA leaves more memory to spare, it's post 6's method, and switching the adapter off gives back the starting model. That's the frozen copy GRPO measures drift against in post 10 (post 8's reference model, unrelated to this post's reference calls; [post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)), and LoRA gives it for free. So the post's model is Qwen2.5-1.5B-Instruct with a rank-16 LoRA adapter.
+The speeds are close, so the rest settles it. LoRA leaves more memory to spare while training (only its adapter's 18.5M parameters need gradients and optimizer state; for generating replies it saves nothing, and adds almost nothing), it's post 6's method, and switching the adapter off gives back the starting model. That's the frozen copy GRPO measures drift against in post 10 (post 8's reference model, unrelated to this post's reference calls; [post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)), and LoRA gives it for free. So the post's model is Qwen2.5-1.5B-Instruct with a rank-16 LoRA adapter.
 
 #### Validation and reproducibility {#validation-and-reproducibility}
 
