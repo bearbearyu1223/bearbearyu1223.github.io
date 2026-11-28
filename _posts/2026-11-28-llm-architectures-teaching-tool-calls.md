@@ -987,7 +987,7 @@ That doesn't necessarily mean the base models can't write a call. In the base mo
 
 #### LoRA: less memory, and the starting model one switch away {#why-lora}
 
-The last decision was how to train it. A **full fine-tune** updates every weight in the model; LoRA freezes them and trains small low-rank adapter matrices beside them ([post 6](/posts/llm-architectures-lora/)), here at rank 16 on every attention and MLP (feed-forward) projection. Milestone 0 timed a few training steps of each on one A100 40 GB, using rows from the real SFT set ([§4](#sft-and-the-control)); the full setup is under [Validation and reproducibility](#validation-and-reproducibility).
+The last decision was how to train it. A **full fine-tune** updates every weight in the model; LoRA freezes them and trains small low-rank adapter matrices beside them ([post 6](/posts/llm-architectures-lora/)), here at rank 16 on every attention and MLP (feed-forward) projection. Milestone 0 timed a few training steps of each on one A100 GPU with 40 GB of memory, using rows from the real SFT set ([§4](#sft-and-the-control)); the full setup is under [Validation and reproducibility](#validation-and-reproducibility).
 
 On 1.5B, a LoRA step took 0.297 seconds, and the GPU memory it used peaked at 21.9 GB (the most PyTorch had allocated at any point in training), against 0.340 seconds and a 28.8 GB peak for the full fine-tune. LoRA trained 18.5M parameters instead of all 1543.7M.
 
