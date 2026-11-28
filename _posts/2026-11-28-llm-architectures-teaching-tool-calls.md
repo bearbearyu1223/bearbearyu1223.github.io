@@ -139,7 +139,7 @@ Before training anything, I ran a cheap first evaluation, which I call **Milesto
 
 Neither candidate met the whole rule, and neither did the base models the rule tries next when no candidate qualifies (only 0.5B, the reference point, did), so the choice came back to me, and I chose 1.5B for its trade-offs. [§3](#choosing-the-model) has the full rule, the verdict and what picking 1.5B gives up.
 
-Milestone 0 ran on one rented A100 GPU (40 GB, from Lambda), as the commands in [`tinytools/experiments/milestone0.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone0.toml), with a hard limit of 4 hours and a $10 cap. The runner shuts the machine down through Lambda's API when the run ends, whether it succeeds or fails.
+Milestone 0 ran on one rented A100 GPU (40 GB, from Lambda), as the commands in [`tinytools/experiments/milestone0.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone0.toml), with a hard limit of 4 hours and a $10 cap. The runner shuts the machine down through Lambda's cloud interface when the run ends, whether it succeeds or fails.
 
 To see what SFT can teach a model that doesn't call yet, I also train [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B), the base model, the same way ([§4](#the-base-model)).
 
