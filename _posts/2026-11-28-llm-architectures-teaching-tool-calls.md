@@ -440,8 +440,9 @@ Every pile has the same **60/20/20 mix** of task kinds: 60% choose+fill, 20% tri
   tricky args    200   40   1000           100
   no tool fits   200   40   1000           100
   total         1000  200   5000           500
-  seed 0; train-sample is a seeded sample of train (post 10's
-  ready-for-RL measurement), the same 60/20/20 mix.
+  seed 0; train-sample is a seeded sample of train (§6's
+  ready-for-RL measurement, drawn from post 10's training split), the
+  same 60/20/20 mix.
 ```
 
 The same counts by the tool each task needs, from [`cmd_tasks`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
@@ -868,8 +869,8 @@ Two of the wrong cases say as much about BFCL's grading as about the model. `sim
 
 On the call categories, 4 replies ran to the token cap, 3 of them in `parallel`, and count as unparseable. On irrelevance, 7 of the 147 declines are replies cut off at the cap before they wrote any `<tool_call>` tag. They count as declined because the reply ran out before a tag, which isn't the same as the model choosing not to call.
 
-![A chart of every greedy reply of the untrained Qwen2.5-1.5B-Instruct, by outcome, as horizontal bars from 0% to 100% of each category's replies, with the counts printed where they fit and the number right at the end of each bar. Our tasks, a call is needed: choose+fill, 373 right, 138 wrong arguments, a sliver of wrong function and 83 no call, 373 of 600 right; tricky arguments, 107 right, 66 wrong arguments, 6 wrong function and 21 no call, 107 of 200 right. BFCL, a call is needed: simple, 326 right and 32 wrong arguments, with slivers of unparseable and no call, 326 of 360 right; multiple, 155 right, 23 wrong arguments and a sliver of wrong function, 155 of 180 right; parallel, 146 right, 15 wrong arguments, 15 wrong number of calls and a sliver of unparseable, 146 of 180 right; parallel_multiple, 139 right, 29 wrong arguments, 7 wrong number of calls and slivers of wrong function and unparseable, 139 of 180 right. No tool fits, declining is right: ours, 107 declined and 93 called anyway, 107 of 200 right; BFCL irrelevance, 147 declined and 69 called anyway, 147 of 216 right](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/untrained-outcomes-light.png){: .light width="1000" height="663" }
-![A chart of every greedy reply of the untrained Qwen2.5-1.5B-Instruct, by outcome, as horizontal bars from 0% to 100% of each category's replies, with the counts printed where they fit and the number right at the end of each bar. Our tasks, a call is needed: choose+fill, 373 right, 138 wrong arguments, a sliver of wrong function and 83 no call, 373 of 600 right; tricky arguments, 107 right, 66 wrong arguments, 6 wrong function and 21 no call, 107 of 200 right. BFCL, a call is needed: simple, 326 right and 32 wrong arguments, with slivers of unparseable and no call, 326 of 360 right; multiple, 155 right, 23 wrong arguments and a sliver of wrong function, 155 of 180 right; parallel, 146 right, 15 wrong arguments, 15 wrong number of calls and a sliver of unparseable, 146 of 180 right; parallel_multiple, 139 right, 29 wrong arguments, 7 wrong number of calls and slivers of wrong function and unparseable, 139 of 180 right. No tool fits, declining is right: ours, 107 declined and 93 called anyway, 107 of 200 right; BFCL irrelevance, 147 declined and 69 called anyway, 147 of 216 right](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/untrained-outcomes-dark.png){: .dark width="1000" height="663" }
+![A chart of every greedy reply of the untrained Qwen2.5-1.5B-Instruct, by outcome, as horizontal bars from 0% to 100% of each category's replies, with the counts printed where they fit, the counts of segments too thin to label named beside the bar, and the number right at the end of each bar. Our tasks, a call is needed: choose+fill, 373 right, 138 wrong arguments, 6 wrong function and 83 no call, 373 of 600 right; tricky arguments, 107 right, 66 wrong arguments, 6 wrong function and 21 no call, 107 of 200 right. BFCL, a call is needed: simple, 326 right and 32 wrong arguments, with 1 unparseable and 1 no call, 326 of 360 right; multiple, 155 right, 23 wrong arguments and 2 wrong function, 155 of 180 right; parallel, 146 right, 15 wrong arguments, 15 wrong number of calls and 4 unparseable, 146 of 180 right; parallel_multiple, 139 right, 29 wrong arguments, 7 wrong number of calls, 4 wrong function and 1 unparseable, 139 of 180 right. No tool fits, declining is right: ours, 107 declined and 93 called anyway, 107 of 200 right; BFCL irrelevance, 147 declined and 69 called anyway, 147 of 216 right. Called anyway is hatched, so it doesn't share a fill with any outcome above](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/untrained-outcomes-light.png){: .light width="1000" height="663" }
+![A chart of every greedy reply of the untrained Qwen2.5-1.5B-Instruct, by outcome, as horizontal bars from 0% to 100% of each category's replies, with the counts printed where they fit, the counts of segments too thin to label named beside the bar, and the number right at the end of each bar. Our tasks, a call is needed: choose+fill, 373 right, 138 wrong arguments, 6 wrong function and 83 no call, 373 of 600 right; tricky arguments, 107 right, 66 wrong arguments, 6 wrong function and 21 no call, 107 of 200 right. BFCL, a call is needed: simple, 326 right and 32 wrong arguments, with 1 unparseable and 1 no call, 326 of 360 right; multiple, 155 right, 23 wrong arguments and 2 wrong function, 155 of 180 right; parallel, 146 right, 15 wrong arguments, 15 wrong number of calls and 4 unparseable, 146 of 180 right; parallel_multiple, 139 right, 29 wrong arguments, 7 wrong number of calls, 4 wrong function and 1 unparseable, 139 of 180 right. No tool fits, declining is right: ours, 107 declined and 93 called anyway, 107 of 200 right; BFCL irrelevance, 147 declined and 69 called anyway, 147 of 216 right. Called anyway is hatched, so it doesn't share a fill with any outcome above](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/untrained-outcomes-dark.png){: .dark width="1000" height="663" }
 _Before any training, the 1.5B model's calls almost always parse and name the right tool. Its commonest miss on both test sets is wrong arguments, and where no tool fits it declines more often than it calls one anyway: 107 to 93 on ours, 147 to 69 on BFCL._
 
 #### No candidate passed, so I chose 1.5B Instruct {#choosing-the-model}
@@ -1080,7 +1081,7 @@ BFCL's harness is checked the same way, by scoring BFCL's own answers, written a
   checked by                         rescore of the saved replies
 ```
 
-**Greedy is repeatable.** Greedy decoding should give the same reply every time, and Milestone 0 checks that on the GPU. It ran 1.5B instruct's greedy pass over the 200 dev tasks twice, and all 200 replies came back byte-identical ([`_print_repeat`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)):
+**Greedy is repeatable.** Greedy decoding has no randomness: at each step it takes the single most likely next token, so the same prompt should give the same reply every time. Only "should", because a GPU adds numbers in parallel and doesn't promise the same order each run. Floating-point sums in a different order can differ in the last digits, and when two tokens are almost tied, that can flip which one wins. Milestone 0 checks that this doesn't happen on the GPU. It ran 1.5B instruct's greedy pass over the 200 dev tasks twice, and all 200 replies came back byte-identical ([`_print_repeat`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)):
 
 <!-- RECEIPT: r3c-twice -->
 ```text
@@ -1134,6 +1135,8 @@ BFCL's harness is checked the same way, by scoring BFCL's own answers, written a
   3B        full          -       -        -             -
   3B full: out of memory
 ```
+
+`loss, step 1` is the training loss on the first batch, before any update: the model's average cross-entropy on the tokens it's trained to write (the assistant turn). LoRA's second matrix starts at zero, so at step 1 the LoRA model computes exactly what the untrained model does ([post 6](/posts/llm-architectures-lora/)). Both methods therefore start from the same model and should give the same loss, and on 1.5B they do: 0.583 and 0.583. That's a check that the two timings trained on the same rows, masked the same way.
 
 **Runs and versions.** Milestone 0 was `scripts/lambda.sh run milestone0`, the commands in [`tinytools/experiments/milestone0.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone0.toml) at tinytools commit `a926140`, on one A100 40 GB; it took 0.96 hours and cost $1.91 (the run record, [`tinytools/runs/ledger.csv`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/ledger.csv)). Every Milestone 0 block comes from [`cmd_milestone0`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py) in [`tinytools/src/tinytools/milestone0.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py), with the rule in the same file ([`verdict`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)). The BFCL scores use `bfcl-eval` 2025.12.17, on every item of the five categories except the 10% slice of each held back for Milestone 0.
 
@@ -1441,8 +1444,8 @@ That would be harmless if the table were only read at the input, but Qwen2.5-1.5
 
 So the base arm trains a correction to those four rows beside LoRA: one new parameter, `delta`, with a row of 1,536 numbers (the model's hidden size) for each of the four tokens, 4 × 1,536 = 6,144 in all. It starts at zero, so the model starts exactly as it was. Both ends of the tied table see it: at the input, each of the four tokens gets its delta added to its embedding, and at the output, each of their scores gets the hidden state's dot product with its delta added. For scoring, the trained delta is written into the table itself, so the merged model is an ordinary model with four changed rows. Nothing else changes: every other row of the table, including the rest of the rows that share the four's direction, stays as Qwen released it, and so does every original weight. The base arm trains these 6,144 parameters beside LoRA's 18,464,768; the instruct arm trains no rows, since its four are already distinct. The code and the base arm's settings are in [Validation and reproducibility](#sft-validation).
 
-![Two panels. Left: the base model's embedding table with four special-token rows (<|im_start|>, <|im_end|>, <tool_call>, </tool_call>) drawn identical, pairwise cosine 1.0000, norm 0.414; the same table reads tokens at the input and scores them at the output, so a hidden state gives end the turn and start a call equal scores; LoRA changes the hidden state, not the rows. Right: after training, each of the four rows has its own delta added (sizes 0.067, 0.175, 0.165 and 0.159 in seed 1), the pairwise cosines fall to 0.9139 to 0.9269, and the same hidden state gives the two tokens different scores; 6,144 trained numbers, 4 rows of 1,536.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/tied-rows-light.png){: .light width="1000" height="620" }
-![Two panels. Left: the base model's embedding table with four special-token rows (<|im_start|>, <|im_end|>, <tool_call>, </tool_call>) drawn identical, pairwise cosine 1.0000, norm 0.414; the same table reads tokens at the input and scores them at the output, so a hidden state gives end the turn and start a call equal scores; LoRA changes the hidden state, not the rows. Right: after training, each of the four rows has its own delta added (sizes 0.067, 0.175, 0.165 and 0.159 in seed 1), the pairwise cosines fall to 0.9139 to 0.9269, and the same hidden state gives the two tokens different scores; 6,144 trained numbers, 4 rows of 1,536.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/tied-rows-dark.png){: .dark width="1000" height="620" }
+![Two panels. Left: the base model's embedding table with four special-token rows (<|im_start|>, <|im_end|>, <tool_call>, </tool_call>) drawn identical, pairwise cosine 1.0000, norm 0.414; the same table reads tokens at the input and scores them at the output, so a hidden state gives end the turn and start a call equal scores; LoRA changes the hidden state, not the rows. Right: after training, each of the four rows has its own delta added, drawn as blocks in one fill whose length shows the size (sizes 0.067, 0.175, 0.165 and 0.159 in seed 1), the pairwise cosines fall to 0.9139 to 0.9269, and the same hidden state gives the two tokens different scores (score bars illustrative); 6,144 trained numbers, 4 rows of 1,536.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/tied-rows-light.png){: .light width="1000" height="620" }
+![Two panels. Left: the base model's embedding table with four special-token rows (<|im_start|>, <|im_end|>, <tool_call>, </tool_call>) drawn identical, pairwise cosine 1.0000, norm 0.414; the same table reads tokens at the input and scores them at the output, so a hidden state gives end the turn and start a call equal scores; LoRA changes the hidden state, not the rows. Right: after training, each of the four rows has its own delta added, drawn as blocks in one fill whose length shows the size (sizes 0.067, 0.175, 0.165 and 0.159 in seed 1), the pairwise cosines fall to 0.9139 to 0.9269, and the same hidden state gives the two tokens different scores (score bars illustrative); 6,144 trained numbers, 4 rows of 1,536.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/tied-rows-dark.png){: .dark width="1000" height="620" }
 _In the base model the four special tokens share one embedding row, and because the table also scores the output, ending a turn and opening a call always tie. A trained delta per row breaks the tie; LoRA alone can't, since it only changes the hidden state._
 
 The base arm's six runs and the repeat of seed 1 (same report, [`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
@@ -1816,17 +1819,17 @@ By category (same report, [`_r5a`](https://github.com/bearbearyu1223/tinytools/b
 <!-- RECEIPT: r5a-base -->
 ```text
   SFT - untrained, paired by task (SFT: mean of 3 seeds):
-  category      untrained     SFT    seed range   gain    95% interval
-  ----------------------------------------------------------------------
-  choose+fill       12.7%   93.0%    91.7-93.7%  +80.3  [+77.2, +83.3]
-  tricky args       11.0%   67.3%    65.0-70.0%  +56.3  [+49.7, +62.8]
-  no tool fits      84.0%    0.3%      0.0-0.5%  -83.7  [-88.7, -78.3]
-  simple             6.7%    8.0%     3.6-12.8%   +1.3    [-2.3, +4.8]
-  multiple          22.2%   69.3%    67.2-70.6%  +47.0  [+38.9, +55.0]
-  parallel           0.0%   10.2%     8.9-12.2%  +10.2   [+6.7, +13.9]
-  par_multi          0.0%   65.9%    62.2-70.0%  +65.9  [+59.4, +72.2]
-  irrelevance       85.2%  100.0%  100.0-100.0%  +14.8  [+10.2, +19.9]
-  BFCL calls         7.1%   32.3%    29.7-33.6%  +25.1  [+22.0, +28.3]
+  category      untrained      SFT    seed range   gain    95% interval
+  -----------------------------------------------------------------------
+  choose+fill       12.7%    93.0%    91.7-93.7%  +80.3  [+77.2, +83.3]
+  tricky args       11.0%    67.3%    65.0-70.0%  +56.3  [+49.7, +62.8]
+  no tool fits      84.0%     0.3%      0.0-0.5%  -83.7  [-88.7, -78.3]
+  simple             6.7%     8.0%     3.6-12.8%   +1.3    [-2.3, +4.8]
+  multiple         22.22%   69.26%    67.2-70.6%  +47.0  [+38.9, +55.0]
+  parallel           0.0%    10.2%     8.9-12.2%  +10.2   [+6.7, +13.9]
+  par_multi          0.0%    65.9%    62.2-70.0%  +65.9  [+59.4, +72.2]
+  irrelevance       85.2%   100.0%  100.0-100.0%  +14.8  [+10.2, +19.9]
+  BFCL calls       7.111%  32.259%    29.7-33.6%  +25.1  [+22.0, +28.3]
 ```
 
 SFT takes the base model from 12.7% to 93.0% right on choose+fill and from 11.0% to 67.3% on tricky arguments. On BFCL the improvement wasn't uniform. Where several functions are offered it gains a lot, from 22.2% to 69.3% on multiple and from 0.0% to 65.9% on parallel_multiple. Where only one function is offered, strangely, it barely moves: simple goes from 6.7% to 8.0%, with an interval that includes 0, and parallel from 0.0% to 10.2%. The instruct model loses on the same two categories, and [the one-tool rows](#the-one-tool-rows) explain why.
@@ -1883,7 +1886,7 @@ _Where SFT and the control land together, on calling and declining, the change c
   calling when a tool fits  [primary 1]
     1 = no call or unparseable
     on ours, tasks that need a call, 800 tasks
-    untrained 13.0%   SFT 0.6%   control 0.5%   (seed means)
+    untrained 13.00%   SFT 0.63%   control 0.46%   (seed means)
   difference           points    95% interval  excludes 0
   ---------------------------------------------------------
   SFT - untrained       -12.4  [-14.7, -10.1]         yes
@@ -1891,7 +1894,7 @@ _Where SFT and the control land together, on calling and declining, the change c
   SFT - control          +0.2    [-0.2, +0.5]          no
 ```
 
-SFT made the model far more likely to call when a call is needed: tasks with no call fell from 13.0% to 0.6%. Interestingly, the control fell just as far, to 0.5%, so the gap between the arms, +0.2 points, has an interval that includes 0. The format was already there ([§3](#before-training) found no unparseable reply), so seeing tool-calling examples was enough to make the model use it nearly every time, even when the examples' calls were wrong.
+SFT made the model far more likely to call when a call is needed: tasks with no call fell from 13.00% to 0.63%. Interestingly, the control fell just as far, to 0.46%, so the gap between the arms, +0.2 points, has an interval that includes 0. The format was already there ([§3](#before-training) found no unparseable reply), so seeing tool-calling examples was enough to make the model use it nearly every time, even when the examples' calls were wrong.
 
 **Filling** is where the two arms part (same report, [`_r5d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
@@ -1925,7 +1928,7 @@ Wrong arguments fell from 25.5% of tasks to 8.4% under SFT, 17.1 points. The con
   SFT - control         -64.0  [-66.3, -61.5]         yes
 ```
 
-SFT didn't change it: −0.5 points, with an interval that includes 0, from a start of 1.5%. On BFCL's call items it moved slightly the other way, toward fewer wrong choices: −1.3 points [−2.5, −0.1], from 3.1% to 1.9% (same report, its BFCL choosing rows; not a primary comparison). The control is where choosing breaks, at 65.0%, which is what training on random tools should do ([the control's check](#what-sft-changed-validation)).
+SFT didn't change it: −0.5 points, with an interval that includes 0, from a start of 1.5%. On BFCL's call items it moved slightly the other way, toward fewer wrong choices: −1.3 points [−2.5, −0.1], from 3.11% to 1.85% (same report, its BFCL choosing rows; not a primary comparison). The control is where choosing breaks, at 65.0%, which is what training on random tools should do ([the control's check](#what-sft-changed-validation)).
 
 So far the story is encouraging: SFT made the instruct model call more consistently and fill arguments better, without hurting how it chooses a tool.
 
@@ -1976,7 +1979,7 @@ The biggest surprise came when I scored the trained instruct model on BFCL's cal
   right  [primary 4]
     1 = right
     on BFCL call items, pooled, 900 tasks
-    untrained 85.1%   SFT 51.3%   control 3.5%   (seed means)
+    untrained 85.11%   SFT 51.26%   control 3.48%   (seed means)
   difference           points    95% interval  excludes 0
   ---------------------------------------------------------
   SFT - untrained       -33.9  [-37.2, -30.4]         yes
@@ -2005,7 +2008,7 @@ SFT answers 376.3 of the 900 call items on average with no call at all, where th
   calling when a tool fits
     1 = no call or unparseable
     on BFCL call items, pooled, 900 tasks
-    untrained 0.8%   SFT 41.9%   control 41.3%   (seed means)
+    untrained 0.78%   SFT 41.89%   control 41.33%   (seed means)
   difference           points    95% interval  excludes 0
   ---------------------------------------------------------
   SFT - untrained       +41.1  [+38.1, +44.1]         yes
@@ -2081,8 +2084,8 @@ Both arms learned it, and besides the format the two arms share every row with n
 <!-- RECEIPT: r5-wording -->
 ```text
   Each no-call row by its first assistant turn, first match wins:
-    1 template: the turn opens "The [given] question|query", then
-      "lacks" or "does not provide";
+    1 "question lacks" opener: the turn opens "The [given]
+      question|query", then "lacks" or "does not provide";
     2 lacks the required: it contains that phrase (the SFT replies'
       wording);
     3 asks outright: please / could you / can you / would you, then
@@ -2091,14 +2094,14 @@ Both arms learned it, and besides the format the two arms share every row with n
       functions", "do not support", "cannot be used", ...);
     5 other. A keyword rule: classes name the wording, not the intent.
 
-  wording               ToolACE   SFT  control  untr
-  ----------------------------------------------------
-  1 template                304   369      424     0
-  2 lacks the required      204   665      617     0
-  3 asks outright           289    36       25     1
-  4 no function fits        557    23       29     0
-  5 other                   175    36       15     0
-  total                    1529  1129     1110     1
+  wording                    ToolACE   SFT  control  untr
+  ---------------------------------------------------------
+  1 "question lacks" opener      304   369      424     0
+  2 lacks the required           204   665      617     0
+  3 asks outright                289    36       25     1
+  4 no function fits             557    23       29     0
+  5 other                        175    36       15     0
+  total                         1529  1129     1110     1
   ToolACE: the no-call rows (both arms train on them). SFT, control:
   their no-call replies on BFCL's 900 call items, seeds pooled;
   untr: the untrained model's. No call: no <tool_call> tag (strict).
@@ -2108,10 +2111,10 @@ Both arms learned it, and besides the format the two arms share every row with n
   Any assistant turn containing the phrase, whatever its class above.
 ```
 
-Of the 8,504 training rows, 235 contain "lacks the required", all of them in a no-call row's first turn. The two wordings that report a missing value, the template ("The question lacks...") and "lacks the required", are about a third of ToolACE's 1,529 no-call rows and nearly all of both trained models' BFCL no-call replies, while asking outright and saying no function fits, common in ToolACE, nearly vanish (the chart below has the counts). So both trained models narrowed ToolACE's several ways of not calling down to the two that say a value is missing. The classes are a keyword rule on the wording, not a judgement of what a reply means, but the shift is large.
+Of the 8,504 training rows, 235 contain "lacks the required", all of them in a no-call row's first turn. The two wordings that report a missing value, the "question lacks" opener ("The question lacks...") and "lacks the required", are about a third of ToolACE's 1,529 no-call rows and nearly all of both trained models' BFCL no-call replies, while asking outright and saying no function fits, common in ToolACE, nearly vanish (the chart below has the counts). So both trained models narrowed ToolACE's several ways of not calling down to the two that say a value is missing. The classes are a keyword rule on the wording, not a judgement of what a reply means, but the shift is large.
 
-![Three stacked bars of ways of not calling. ToolACE's 1,529 no-call rows: 304 template, 204 lacks the required, 289 asks outright, 557 no function fits, 175 other. SFT's 1,129 no-call replies on BFCL: 369, 665, 36, 23, 36. The control's 1,110: 424, 617, 25, 29, 15. The two missing-value wordings are 33.2% of ToolACE's rows and 91.6% and 93.8% of the two trained models' replies.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/decline-wording-light.png){: .light width="1000" height="429" }
-![Three stacked bars of ways of not calling. ToolACE's 1,529 no-call rows: 304 template, 204 lacks the required, 289 asks outright, 557 no function fits, 175 other. SFT's 1,129 no-call replies on BFCL: 369, 665, 36, 23, 36. The control's 1,110: 424, 617, 25, 29, 15. The two missing-value wordings are 33.2% of ToolACE's rows and 91.6% and 93.8% of the two trained models' replies.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/decline-wording-dark.png){: .dark width="1000" height="429" }
+![Three stacked bars of ways of not calling. ToolACE's 1,529 no-call rows: 304 "question lacks" opener, 204 lacks the required, 289 asks outright, 557 no function fits, 175 other. SFT's 1,129 no-call replies on BFCL: 369, 665, 36, 23, 36. The control's 1,110: 424, 617, 25, 29, 15. The two missing-value wordings, drawn as a pair of oranges under a bracket that reads says a value is missing, are 33.2% of ToolACE's rows and 91.6% and 93.8% of the two trained models' replies; the other three classes are greys, darkest for asks outright.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/decline-wording-light.png){: .light width="1000" height="429" }
+![Three stacked bars of ways of not calling. ToolACE's 1,529 no-call rows: 304 "question lacks" opener, 204 lacks the required, 289 asks outright, 557 no function fits, 175 other. SFT's 1,129 no-call replies on BFCL: 369, 665, 36, 23, 36. The control's 1,110: 424, 617, 25, 29, 15. The two missing-value wordings, drawn as a pair of oranges under a bracket that reads says a value is missing, are 33.2% of ToolACE's rows and 91.6% and 93.8% of the two trained models' replies; the other three classes are greys, darkest for asks outright.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/decline-wording-dark.png){: .dark width="1000" height="429" }
 _Both trained models answer BFCL's call items, when they don't call, almost only by saying a value is missing, one of ToolACE's five ways of declining. Classes are a keyword rule on the wording, not a judgement of meaning._
 
 In ToolACE's rows the value is meant to be missing. On BFCL the model says it's missing when it's in the question, or not required at all. So the models picked up a way of declining, saying a value is missing, without learning to check that it is. That explains how the failures read, but not why they happen on BFCL and hardly at all on our tasks, 5.0 no-call replies in 800 on average. The reason is in which tools a prompt offers ([next](#the-one-tool-rows)).
@@ -2150,9 +2153,9 @@ BFCL's simple and parallel categories offer a single function, and multiple and 
   simple            90.6%   34.1%    28.9-38.3%  -56.5  [-61.4, -51.4]
   multiple          86.1%   79.6%    78.3-81.1%   -6.5   [-12.4, -0.7]
   parallel          81.1%   33.1%    26.1-39.4%  -48.0  [-54.8, -40.9]
-  par_multi         77.2%   75.4%    72.2-79.4%   -1.9    [-8.5, +5.0]
+  par_multi        77.22%  75.37%    72.2-79.4%   -1.9    [-8.5, +5.0]
   irrelevance       68.1%  100.0%  100.0-100.0%  +31.9  [+25.5, +38.0]
-  BFCL calls        85.1%   51.3%    47.6-53.3%  -33.9  [-37.2, -30.4]
+  BFCL calls       85.11%  51.26%    47.6-53.3%  -33.9  [-37.2, -30.4]
 ```
 
 Its losses sit on the one-function side: simple fell 56.5 points and parallel 48.0, while multiple fell 6.5 and parallel_multiple's change, −1.9, has an interval that includes 0. The base model shows the same split from the other direction ([its table above](#what-sft-gives-the-base-model)): it gained 47.0 and 65.9 points where several functions are offered, and 1.3 and 10.2 where one is. The misses are mostly no-call replies: the instruct model's SFT gives no call on 225.3 of simple's 360 items and 112.3 of parallel's 180, on average over its seeds ([by category](#what-sft-changed-validation)). Our tasks always offer 3 to 5 tools ([§2](#checking-a-call)), so on them both models call, even when no tool fits.
@@ -2185,17 +2188,17 @@ I fixed the prediction and the rule for reading it before the run. On BFCL's one
   primary: right on BFCL's one-function call items (simple + parallel,
   540), onetool real - main real: +43.6 points [+39.8, +47.3], excludes 0
   upward: yes -> confirmed
-  (untrained 87.4%, main real 33.8%, onetool real 77.3%; bootstrap, 10,000
-  resamples, seed 0, 95%, over 540 items.)
+  (untrained 87.41%, main real 33.77%, onetool real 77.35%; bootstrap,
+  10,000 resamples, seed 0, 95%, over 540 items.)
 ```
 
-Confirmed. On those 540 items the main run's SFT was right on 33.8%, and the rerun is right on 77.3%, +43.6 points [+39.8, +47.3], most of the way back to the untrained model's 87.4%. The comparisons beside it (same report, [`_beside`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py)):
+Confirmed. On those 540 items the main run's SFT was right on 33.77%, and the rerun is right on 77.35%, +43.6 points [+39.8, +47.3], most of the way back to the untrained model's 87.41%. The comparisons beside it (same report, [`_beside`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool.py)):
 
 <!-- RECEIPT: onetool-beside -->
 ```text
   set, share                    n    main  onetool  points    95% interval
   ------------------------------------------------------------------------
-  one-function, right *       540   33.8%    77.3%   +43.6  [+39.8, +47.3]
+  one-function, right *       540  33.77%   77.35%   +43.6  [+39.8, +47.3]
   one-function, no call       540   62.5%    10.4%   -52.1  [-55.7, -48.3]
   multi-function, right       360   77.5%    81.5%    +4.0    [+2.1, +5.9]
   multi-function, no call     360   10.7%     6.0%    -4.7    [-6.4, -3.1]
@@ -2203,6 +2206,7 @@ Confirmed. On those 540 items the main run's SFT was right on 33.8%, and the rer
   ours, no fit, declined      200   22.3%    17.0%    -5.3    [-8.2, -2.5]
   BFCL irrelevance, declined  216  100.0%    94.3%    -5.7    [-8.8, -2.9]
   * the primary comparison, above. points: onetool - main real.
+  Shares at more than one decimal where one would not give the points.
   one-function: BFCL simple + parallel; multi-function: multiple +
   parallel_multiple; ours, call tasks: the kinds that need a call;
   no fit / irrelevance: declined is right. Predicted before the run:
@@ -2527,9 +2531,9 @@ r6a: untrained -> SFT, task by task
 
 An all-right group gives GRPO nothing to push on, just like an all-wrong one, so those 557 are tasks where SFT has already done the work and a reward has nothing left to do. Post 10's signal from the base model is in the 514 task-runs that became mixed.
 
-![A chart in two stacked panels titled Where the 400 tasks that need a call move, from the untrained model's group to the trained model's. Groups of 8 answers at T = 1: all wrong, mixed, all right; the noise floor is the untrained model sampled again, no training. For each movement, three horizontal bars as a share of the 400 tasks, on one axis for both panels: the noise floor in grey with its 95% interval, SFT in blue and the control in green, each the mean of 3 seeds, and on the right SFT minus floor and control minus floor in points with 95% intervals. Top panel, Qwen2.5-1.5B-Instruct: mixed to all right, in bold, SFT taught it, less left for a reward: floor 8.0%, SFT 29.5%, control 0.0%; SFT minus floor +21.5 [+17.2, +25.9], control minus floor -8.0 [-10.8, -5.5]. All wrong to mixed, new signal for a reward: floor 3.0%, SFT 9.4%, control 0.0%; +6.4 [+3.8, +9.2] and -3.0 [-4.8, -1.5]. Mixed to all wrong, damage: floor 6.3%, SFT 0.7%, control 48.8%; -5.6 [-8.1, -3.2] and +42.5 [+37.6, +47.3]. All wrong to all wrong, neither model gets it in 8 tries: floor 16.8%, SFT 3.6%, control 19.8%; -13.2 [-16.5, -9.9] and +3.0 [+1.5, +4.8]. Bottom panel, Qwen2.5-1.5B (base), read tag-free: mixed to all right: floor 0.0%, SFT 3.8%, control 0.0%; +3.8 [+2.1, +5.6] and 0.0 [0.0, 0.0], the control's in grey because its interval includes 0. All wrong to mixed, in bold: floor 4.0%, SFT 42.8%, control 0.3%; +38.8 [+34.0, +43.5] and -3.8 [-5.8, -1.9]. Mixed to all wrong: floor 4.5%, SFT 0.2%, control 6.0%; -4.3 [-6.5, -2.5] and +1.5 [+0.5, +2.8]. All wrong to all wrong: floor 90.0%, SFT 4.8%, control 93.8%; -85.3 [-88.6, -81.8] and +3.8 [+1.9, +5.8]](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/group-movements-light.png){: .light width="1000" height="936" }
-![A chart in two stacked panels titled Where the 400 tasks that need a call move, from the untrained model's group to the trained model's. Groups of 8 answers at T = 1: all wrong, mixed, all right; the noise floor is the untrained model sampled again, no training. For each movement, three horizontal bars as a share of the 400 tasks, on one axis for both panels: the noise floor in grey with its 95% interval, SFT in blue and the control in green, each the mean of 3 seeds, and on the right SFT minus floor and control minus floor in points with 95% intervals. Top panel, Qwen2.5-1.5B-Instruct: mixed to all right, in bold, SFT taught it, less left for a reward: floor 8.0%, SFT 29.5%, control 0.0%; SFT minus floor +21.5 [+17.2, +25.9], control minus floor -8.0 [-10.8, -5.5]. All wrong to mixed, new signal for a reward: floor 3.0%, SFT 9.4%, control 0.0%; +6.4 [+3.8, +9.2] and -3.0 [-4.8, -1.5]. Mixed to all wrong, damage: floor 6.3%, SFT 0.7%, control 48.8%; -5.6 [-8.1, -3.2] and +42.5 [+37.6, +47.3]. All wrong to all wrong, neither model gets it in 8 tries: floor 16.8%, SFT 3.6%, control 19.8%; -13.2 [-16.5, -9.9] and +3.0 [+1.5, +4.8]. Bottom panel, Qwen2.5-1.5B (base), read tag-free: mixed to all right: floor 0.0%, SFT 3.8%, control 0.0%; +3.8 [+2.1, +5.6] and 0.0 [0.0, 0.0], the control's in grey because its interval includes 0. All wrong to mixed, in bold: floor 4.0%, SFT 42.8%, control 0.3%; +38.8 [+34.0, +43.5] and -3.8 [-5.8, -1.9]. Mixed to all wrong: floor 4.5%, SFT 0.2%, control 6.0%; -4.3 [-6.5, -2.5] and +1.5 [+0.5, +2.8]. All wrong to all wrong: floor 90.0%, SFT 4.8%, control 93.8%; -85.3 [-88.6, -81.8] and +3.8 [+1.9, +5.8]](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/group-movements-dark.png){: .dark width="1000" height="936" }
-_Beyond what sampling again moves, the instruct model's mixed groups mostly become all right, while on the base model 42.8% of the 400 tasks go from all wrong to mixed, new signal for a reward. The control sends 48.8% of the instruct model's tasks from mixed to all wrong, and leaves the base model's all wrong on 93.8%._
+![A chart in two stacked panels titled Where the 400 tasks that need a call move, from the untrained model's group to the trained model's. Groups of 8 answers at T = 1: all wrong, mixed, all right; the noise floor is the untrained model sampled again, no training. A note under the title says the rows are the four movements named before the run plus, for the base model, its largest, and that tasks staying mixed or all right aren't shown, so rows don't sum to 100%. For each movement, three horizontal bars as a share of the 400 tasks, on one axis for both panels: the noise floor in grey with its 95% interval, SFT in blue and the control in green, each the mean of 3 seeds, and on the right SFT minus floor and control minus floor in points with 95% intervals. Top panel, Qwen2.5-1.5B-Instruct: mixed to all right, in bold, SFT taught it, less left for a reward: floor 8.0%, SFT 29.5%, control 0.0%; SFT minus floor +21.5 [+17.2, +25.9], control minus floor -8.0 [-10.8, -5.5]. All wrong to mixed, new signal for a reward: floor 3.0%, SFT 9.4%, control 0.0%; +6.4 [+3.8, +9.2] and -3.0 [-4.8, -1.5]. Mixed to all wrong, damage: floor 6.3%, SFT 0.7%, control 48.8%; -5.6 [-8.1, -3.2] and +42.5 [+37.6, +47.3]. All wrong to all wrong, neither model gets it in 8 tries: floor 16.8%, SFT 3.6%, control 19.8%; -13.2 [-16.5, -9.9] and +3.0 [+1.5, +4.8]. Bottom panel, Qwen2.5-1.5B (base), read tag-free: mixed to all right: floor 0.0%, SFT 3.8%, control 0.0%; +3.8 [+2.1, +5.6] and 0.0 [0.0, 0.0], the control's in grey because its interval includes 0. All wrong to mixed, in bold: floor 4.0%, SFT 42.8%, control 0.3%; +38.8 [+34.0, +43.5] and -3.8 [-5.8, -1.9]. Mixed to all wrong: floor 4.5%, SFT 0.2%, control 6.0%; -4.3 [-6.5, -2.5] and +1.5 [+0.5, +2.8]. All wrong to all wrong: floor 90.0%, SFT 4.8%, control 93.8%; -85.3 [-88.6, -81.8] and +3.8 [+1.9, +5.8]. A fifth base-model row, all wrong to all right, not named before the run: SFT 46.4% of task-runs pooled over 3 seeds, no floor shown.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/group-movements-light.png){: .light width="1000" height="1031" }
+![A chart in two stacked panels titled Where the 400 tasks that need a call move, from the untrained model's group to the trained model's. Groups of 8 answers at T = 1: all wrong, mixed, all right; the noise floor is the untrained model sampled again, no training. A note under the title says the rows are the four movements named before the run plus, for the base model, its largest, and that tasks staying mixed or all right aren't shown, so rows don't sum to 100%. For each movement, three horizontal bars as a share of the 400 tasks, on one axis for both panels: the noise floor in grey with its 95% interval, SFT in blue and the control in green, each the mean of 3 seeds, and on the right SFT minus floor and control minus floor in points with 95% intervals. Top panel, Qwen2.5-1.5B-Instruct: mixed to all right, in bold, SFT taught it, less left for a reward: floor 8.0%, SFT 29.5%, control 0.0%; SFT minus floor +21.5 [+17.2, +25.9], control minus floor -8.0 [-10.8, -5.5]. All wrong to mixed, new signal for a reward: floor 3.0%, SFT 9.4%, control 0.0%; +6.4 [+3.8, +9.2] and -3.0 [-4.8, -1.5]. Mixed to all wrong, damage: floor 6.3%, SFT 0.7%, control 48.8%; -5.6 [-8.1, -3.2] and +42.5 [+37.6, +47.3]. All wrong to all wrong, neither model gets it in 8 tries: floor 16.8%, SFT 3.6%, control 19.8%; -13.2 [-16.5, -9.9] and +3.0 [+1.5, +4.8]. Bottom panel, Qwen2.5-1.5B (base), read tag-free: mixed to all right: floor 0.0%, SFT 3.8%, control 0.0%; +3.8 [+2.1, +5.6] and 0.0 [0.0, 0.0], the control's in grey because its interval includes 0. All wrong to mixed, in bold: floor 4.0%, SFT 42.8%, control 0.3%; +38.8 [+34.0, +43.5] and -3.8 [-5.8, -1.9]. Mixed to all wrong: floor 4.5%, SFT 0.2%, control 6.0%; -4.3 [-6.5, -2.5] and +1.5 [+0.5, +2.8]. All wrong to all wrong: floor 90.0%, SFT 4.8%, control 93.8%; -85.3 [-88.6, -81.8] and +3.8 [+1.9, +5.8]. A fifth base-model row, all wrong to all right, not named before the run: SFT 46.4% of task-runs pooled over 3 seeds, no floor shown.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/group-movements-dark.png){: .dark width="1000" height="1031" }
+_Beyond what sampling again moves, the instruct model's mixed groups mostly become all right. On the base model, SFT sends 42.8% of the tasks from all wrong to mixed, new signal for a reward, and 46.4% straight to all right. The control sends 48.8% of the instruct model's tasks from mixed to all wrong, and leaves the base model's all wrong on 93.8%._
 
 That leaves post 10 three starting points with signal for a reward: the untrained instruct model and both models after SFT. The base model after SFT stands out. It now calls tools, it's nearly as accurate on our tasks as the instruct model after SFT, and it still makes enough mistakes for a reward to work with. But it almost never declines where no tool fits ([§5](#what-sft-gives-the-base-model)), and while post 10's reward scores declining, GRPO can only push up a decline the model actually samples. Which start post 10 uses is its first question ([what's next](#whats-next)).
 
