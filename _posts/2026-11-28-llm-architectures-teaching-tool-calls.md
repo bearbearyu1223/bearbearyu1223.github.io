@@ -893,7 +893,7 @@ I turned these into four conditions, fixed before any of the numbers existed. Ro
 
 The rule picks the smaller of the 1.5B and 3B instruct models that meets all four. If neither does, it falls back to the base models (introduced at the top): base 1.5B, then base 3B. If none of them qualifies, it stops and hands the choice back to me.
 
-None of them passed. 3B instruct was already too accurate on both sets' dev data: 161 of 200 (80.5%) on our dev tasks, and 89 of 100 on BFCL's dev calls. The base models never wrote a valid tagged call, so they had no right calls and no mixed groups. 1.5B instruct met three of the four conditions and missed only (b): it got 86 of the 100 BFCL dev calls right, above the 80% limit.
+None of them passed. 3B instruct was already too accurate on both sets' dev data: 161 of 200 (80.5%) on our dev tasks, and 89 of 100 on BFCL's dev calls. The base models never wrote a valid tagged call, so they had no right calls and no mixed groups. Their 40 of 200 in (a) are the 40 no-tool-fits tasks, where writing no call counts as right: a model that never calls meets (a) without being able to do anything. 1.5B instruct met three of the four conditions and missed only (b): it got 86 of the 100 BFCL dev calls right, above the 80% limit.
 
 0.5B instruct, the model from post 8, met all four. But I'd ruled it out before the run as too weak for post 11's tasks of several steps, so it was only a comparison row and the rule couldn't pick it.
 
