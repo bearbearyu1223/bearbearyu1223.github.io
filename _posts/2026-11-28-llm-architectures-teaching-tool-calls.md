@@ -1136,7 +1136,7 @@ BFCL's harness is checked the same way, by scoring BFCL's own answers, written a
   3B full: out of memory
 ```
 
-`loss, step 1` is the training loss on the first batch, before any update: the model's average cross-entropy on the tokens it's trained to write (the assistant turn). LoRA's second matrix starts at zero, so at step 1 the LoRA model computes exactly what the untrained model does ([post 6](/posts/llm-architectures-lora/)). Both methods therefore start from the same model and should give the same loss, and on 1.5B they do: 0.583 and 0.583. That's a check that the two timings trained on the same rows, masked the same way.
+`loss, step 1` is the training loss on the first batch, before any update: the model's average cross-entropy on the tokens it's trained to write (the assistant turn). LoRA leaves each weight matrix frozen and trains two small matrices beside it, A and B; what it adds to the weight is their product BA. B starts at zero, so BA starts at zero, and at step 1 the LoRA model computes exactly what the untrained model does ([post 6](/posts/llm-architectures-lora/)). Both methods therefore start from the same model and should give the same loss, and on 1.5B they do: 0.583 and 0.583. That's a check that the two timings trained on the same rows, masked the same way.
 
 **Runs and versions.** Milestone 0 was `scripts/lambda.sh run milestone0`, the commands in [`tinytools/experiments/milestone0.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone0.toml) at tinytools commit `a926140`, on one A100 40 GB; it took 0.96 hours and cost $1.91 (the run record, [`tinytools/runs/ledger.csv`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/ledger.csv)). Every Milestone 0 block comes from [`cmd_milestone0`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py) in [`tinytools/src/tinytools/milestone0.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py), with the rule in the same file ([`verdict`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone0.py)). The BFCL scores use `bfcl-eval` 2025.12.17, on every item of the five categories except the 10% slice of each held back for Milestone 0.
 
@@ -1831,6 +1831,8 @@ By category (same report, [`_r5a`](https://github.com/bearbearyu1223/tinytools/b
   irrelevance       85.2%   100.0%  100.0-100.0%  +14.8  [+10.2, +19.9]
   BFCL calls       7.111%  32.259%    29.7-33.6%  +25.1  [+22.0, +28.3]
 ```
+
+A few shares in this table and the ones below print with two or three decimals. The report uses as many as it takes for the printed shares to give the printed gain: at one decimal, 7.1% and 32.3% would suggest +25.2, not +25.1.
 
 SFT takes the base model from 12.7% to 93.0% right on choose+fill and from 11.0% to 67.3% on tricky arguments. On BFCL the improvement wasn't uniform. Where several functions are offered it gains a lot, from 22.2% to 69.3% on multiple and from 0.0% to 65.9% on parallel_multiple. Where only one function is offered, strangely, it barely moves: simple goes from 6.7% to 8.0%, with an interval that includes 0, and parallel from 0.0% to 10.2%. The instruct model loses on the same two categories, and [the one-tool rows](#the-one-tool-rows) explain why.
 
