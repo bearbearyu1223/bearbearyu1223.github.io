@@ -1265,42 +1265,27 @@ The checks compare text and names and run no model. The counting is in [`tinytoo
 
 #### Training {#training}
 
-Both arms start from Qwen2.5-1.5B-Instruct and train with the same settings, fixed before the run. It's LoRA at rank 16, as Milestone 0 settled ([§3](#choosing-the-model)): the model's own weights stay frozen and only the small adapter matrices beside them learn. The settings, from the SFT report's [`_r4c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py):
+Both arms start from Qwen2.5-1.5B-Instruct and use the same training settings, fixed before the experiment. As decided in Milestone 0 ([§3](#choosing-the-model)), I use LoRA with rank 16: the model's original weights stay frozen, and only the added adapter matrices are trained.
 
-<!-- RECEIPT: r4c -->
-```text
-  model (base weights frozen)        Qwen/Qwen2.5-1.5B-Instruct
-  rows per arm                       8504
-  epochs                             2
-  optimizer steps                    1064
-  16 rows each; the last step of an epoch takes the rest.
-  effective batch                    16 rows
-    micro-batches                    token budget 8,192
-    (rows x the longest row's tokens; gradients accumulated)
-    gradient checkpointing           off
-  loss                               mean over the step's scored tokens
-  optimizer                          AdamW, betas (0.9, 0.999), eps 1e-08
-    weight decay                     0
-    gradient clipping                none
-  learning rate                      0.0002, cosine to 0
-    warmup                           3% of the steps: 32
-  LoRA                               rank 16, alpha 32, dropout 0
-    on                               q,k,v,o,gate,up,down; all layers
-    trainable parameters             18,464,768
-  dtype: base weights                bfloat16
-  dtype: activations (compute)       bfloat16
-  dtype: LoRA A, B                   float32
-  dtype: gradients of A, B           float32
-  dtype: AdamW state                 float32
-  max length                         3,072 tokens, no truncation
-    rows cut                         0
-    longest row                      2975
-  seed N sets                        LoRA A's init and the shuffle order
-  Real N and control N share both: the pair. The real set has no
-  randomness; control set N was drawn by sft-data with seed N.
-```
+| Setting | Value |
+|---|---|
+| Training | 8,504 rows per arm, 2 epochs, 1,064 optimizer steps |
+| Batch size | 16 rows per step; micro-batches capped at 8,192 token slots (rows × the longest row's tokens) |
+| Optimizer | AdamW, betas (0.9, 0.999), eps 1e-08; no weight decay or gradient clipping |
+| Learning rate | 0.0002, cosine decay to 0, with 32 warmup steps |
+| LoRA | rank 16, alpha 32, dropout 0; on q, k, v, o, gate, up and down in every layer |
+| Trainable parameters | 18,464,768 |
+| Precision | bfloat16 base weights and compute; float32 adapters, their gradients and the optimizer state |
+| Sequence length | at most 3,072 tokens; longest row 2,975; no truncation |
+| Loss | mean over scored tokens per optimizer step |
 
-An **epoch** is one pass over the 8,504 rows, and two epochs at 16 rows a step, with a shorter last step in each epoch, make 1,064 optimizer steps. Rows differ a lot in length, so a step's 16 rows are split into **micro-batches** that each fit a budget of 8,192 token slots, and their gradients are added up before the one update. The learning rate climbs from 0 over the first 32 steps (the **warmup**) to 0.0002, then falls along a cosine curve to 0 at the last step. The adapters sit on all seven projections in every layer, 18,464,768 trainable parameters, and they're kept in float32 while the frozen weights are bfloat16, because one update to an adapter is tiny next to its value and bfloat16 would round many of them away. No row is cut: the longest is 2,975 tokens, under the limit of 3,072, so every tool list reaches the model whole. A seed sets the adapters' starting values and the order the rows are shuffled in, and real N and control N share both, so the two runs of a pair differ only in their calls. Each run took about 22 minutes on the A100.
+An **epoch** is one pass through the training rows. Each optimizer step processes up to 16 rows, split into smaller **micro-batches** to fit GPU memory. Their gradients accumulate before the model updates once. The learning rate climbs from 0 during the first 32 steps (the **warmup**), then falls to 0 along a cosine curve.
+
+**Paired runs.** For each seed, the real and control runs share the same LoRA initialization and row-shuffle order. The real dataset stays fixed, while the control's calls are randomized using that seed. So the two runs of a pair share the initialization, the data order and the training configuration, and differ in the calls they're trained to write. This controls for initialization and data order when I compare the two arms.
+
+The adapters are kept in float32 (32-bit numbers), which helps preserve small updates, while the frozen model uses bfloat16, a 16-bit format that's more memory-efficient. No row is cut to fit the length limit, so the model sees every tool list in full. Each run took about 22 minutes on the A100, loading included.
+
+The full configuration, as the SFT report prints it, is in [Validation and reproducibility](#sft-validation).
 
 #### Loss shows how well each arm fits its training rows
 
@@ -1696,6 +1681,41 @@ BFCL's tools are counted by name too. An eval item counts if any function it off
 ```
 
 The names shared most often are generic: `convert`, `calculatebmi`, `search`, and `search` alone is offered in 103 training rows. ToolACE's paper doesn't report checking its data against BFCL ([Liu et al.](https://arxiv.org/abs/2409.00920)), and the BFCL categories used here (BFCL calls them its AST categories, because it checks their calls by parsing them, [§2](#checking-a-call)) are built from functions in "popular GitHub repositories (top 100 starred)" ([Patil et al., App. E.1](#references)).
+
+**Training settings.** The configuration behind the [Training](#training) table, as the SFT report prints it ([`_r4c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r4c -->
+```text
+  model (base weights frozen)        Qwen/Qwen2.5-1.5B-Instruct
+  rows per arm                       8504
+  epochs                             2
+  optimizer steps                    1064
+  16 rows each; the last step of an epoch takes the rest.
+  effective batch                    16 rows
+    micro-batches                    token budget 8,192
+    (rows x the longest row's tokens; gradients accumulated)
+    gradient checkpointing           off
+  loss                               mean over the step's scored tokens
+  optimizer                          AdamW, betas (0.9, 0.999), eps 1e-08
+    weight decay                     0
+    gradient clipping                none
+  learning rate                      0.0002, cosine to 0
+    warmup                           3% of the steps: 32
+  LoRA                               rank 16, alpha 32, dropout 0
+    on                               q,k,v,o,gate,up,down; all layers
+    trainable parameters             18,464,768
+  dtype: base weights                bfloat16
+  dtype: activations (compute)       bfloat16
+  dtype: LoRA A, B                   float32
+  dtype: gradients of A, B           float32
+  dtype: AdamW state                 float32
+  max length                         3,072 tokens, no truncation
+    rows cut                         0
+    longest row                      2975
+  seed N sets                        LoRA A's init and the shuffle order
+  Real N and control N share both: the pair. The real set has no
+  randomness; control set N was drawn by sft-data with seed N.
+```
 
 **Determinism.** Seed 1's real run was trained a second time, in a second process, for each model, and matched the first exactly: all 1,064 losses and every bit of the adapter (the "real again" rows and the determinism lines in the two loss blocks above).
 
