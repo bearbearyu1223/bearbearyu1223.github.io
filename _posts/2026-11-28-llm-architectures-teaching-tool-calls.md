@@ -1449,9 +1449,9 @@ This section collects the checks behind the experiment: how I built the training
 
 **Where the blocks come from.** The main entry points are [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), [`cmd_toolace_overlap`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), [`cmd_sft_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) and [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), all in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py). The conversion is in [`tinytools/src/tinytools/toolace.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/toolace.py) ([`convert_row`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/toolace.py)), and the training sets are built in [`tinytools/src/tinytools/sft.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py) ([`build_sets`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py)). Training runs in [`tinytools/src/tinytools/train.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/train.py) ([`train`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/train.py)), and the reports in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py): `cmd_sft_report` runs [`run_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py), and `cmd_sft_check` runs [`run_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py). Each part below names the function that prints its blocks.
 
-**1. Preparing ToolACE.**
+**1. Preparing ToolACE.** Both models, base and instruct, train on exactly the same rows: the real set and the three control sets built here once. The base model's prompts use the instruct model's chat template, so the rendered rows are identical too. The reasons for each cut are in [Preparing the training sets](#preparing-the-training-sets); these are the counts behind them.
 
-**Language and tool formats.** I started with ToolACE's 11,300 rows. The language filter drops 18 rows classified as Chinese, leaving 11,282. The rule looks for a CJK ideograph in the first 200 characters of the system prompt. It's a simple filtering rule, not a complete language detector: for comparison, 25 rows contain a CJK ideograph somewhere in their text. Both blocks are from [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+**Language and tool formats.** The language rule drops a row if a CJK ideograph appears in the first 200 characters of its system prompt: 18 rows. It's a simple rule, not a language detector; 25 rows have a CJK ideograph somewhere. The 500 format variants break down by how the tool list is written; "JSON with other keys" uses `tool_name`, `definition` and `arguments` in place of `name`, `description` and `parameters`. From [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r4a-language -->
 ```text
@@ -1461,8 +1461,6 @@ This section collects the checks behind the experiment: how I built the training
   English rows                       11282
   contrast: rows with any CJK        25
 ```
-
-Another 500 rows write their tool list in some format other than the JSON the conversion expects. The block breaks them down by how the list is written, from 151 in YAML-like lines down to 14 with no tool list at all. "JSON with other keys" uses `tool_name`, `definition` and `arguments` in place of `name`, `description` and `parameters`. That leaves 10,782 converted rows: 248 with an empty tool list, 797 with tool results, and 5,869 that keep a date/time line.
 
 <!-- RECEIPT: r4a-convert -->
 ```text
@@ -1491,7 +1489,7 @@ Another 500 rows write their tool list in some format other than the JSON the co
     with a date/time line kept       5869
 ```
 
-**Selecting the training rows.** From the converted rows, I keep every row that offers two or more tools and makes a call, and every row with no call. I leave out the rows that offer one tool and call it, because a random draw from a list of one always picks the right tool, so the control would be right by construction. Fourteen more rows are dropped from both arms: 5 with an empty assistant turn, which could teach the model to end its turn at once, and 9 with a bracket-style call, `[Name(...)]`, written in a text turn, which would train as text rather than as a call. That leaves 8,504 rows in each arm, 6,975 with a call and 1,529 without ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
+**The training rows.** From [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py). Read the "no call, 1 tool" and "1 tool, with a call" lines together: 514 rows offer one tool and decline, and none offer one tool and call it, the imbalance [§5](#the-one-tool-rows) traces the drop on BFCL's one-function items back to.
 
 <!-- RECEIPT: r4a-rows -->
 ```text
@@ -1526,9 +1524,7 @@ Another 500 rows write their tool list in some format other than the JSON the co
   [Name(...)] call written in a text turn would train as plain text.
 ```
 
-**The one-tool imbalance.** Read the "no call, 1 tool" and "1 tool, with a call" lines together. All 2,264 rows that offer one tool and call it are left out, while 514 rows that offer one tool and don't call it stay in both arms. So the training set has 514 examples where one tool is offered and the model declines, and none where one tool is offered and the model calls it. [§5](#the-one-tool-rows) traces much of the drop on BFCL's one-function items back to this imbalance.
-
-**Checking the converted conversations.** Every row is cut right after its first assistant turn that makes a call, so no training row contains a tool result. An assistant turn that doesn't call and comes before that call, such as asking for a missing argument, stays in, and a row with no call is kept whole. That's why the 8,504 rows hold 8,571 assistant turns: 6,975 call turns, 3,257 of them with parallel calls, and 1,596 turns that don't call, such as asking for an argument, saying no function fits, or chatting. The report counts the two kinds of turn separately ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
+**The turns.** Each row is cut right after its first call turn, so no row has a tool result; a non-call turn before it stays, and a row with no call is kept whole. That's why 8,504 rows hold 8,571 assistant turns (6,975 call turns and 1,596 that don't call). The real set and every control set have the same rows, turns and calls ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
 
 <!-- RECEIPT: r4a-turns -->
 ```text
@@ -1548,8 +1544,6 @@ Another 500 rows write their tool list in some format other than the JSON the co
   (checked). Not-calls after user: asking for an argument, saying
   no function fits, chatting.
 ```
-
-Read the last two columns: the real arm and every control set have the same 8,504 rows, 8,571 assistant turns and 13,550 calls, and no tool results.
 
 **2. Checking the random-call control.**
 
