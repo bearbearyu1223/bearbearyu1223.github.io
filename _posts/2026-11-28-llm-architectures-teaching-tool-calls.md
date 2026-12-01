@@ -1424,35 +1424,28 @@ It's 1 when two arrows point the same way and drops below 1 as they turn apart. 
 
 `<|im_start|>`, which opens every turn, moved least, and the other three more than twice as far. Before training every pairwise cosine was 1.0000, and after it they run from 0.9139 to 0.9269 in this run. Across all six base-arm runs they end between 0.9100 and 0.9301, close to the instruct model's 0.9201 to 0.9482. The output layer can now give ending a turn and opening a call different scores.
 
-**How did the base model train?** With the four rows training beside LoRA, I run the same SFT as for the instruct model: three seeds of the real arm and three of the control, 1,064 optimizer steps each, plus a repeat of seed 1's real run (the base report, [`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+**How did the base model train?** With the four embedding corrections training alongside LoRA, I repeat the same SFT as for the instruct model: three seeds of the real arm, three of the control, and 1,064 optimizer steps per run. I also repeat seed 1's real run, to check it reproduces. The first- and final-step losses, from the base report ([`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py); the full log is in [Validation and reproducibility](#sft-validation)):
 
-<!-- RECEIPT: r4d-base -->
-```text
-  arm         seed  steps  loss, first  loss, last  minutes
-  -----------------------------------------------------------
-  real           1   1064       1.2314      0.0723     22.4
-  control        1   1064       1.8764      0.4122     22.3
-  real           2   1064       1.0752      0.0765     22.4
-  control        2   1064       1.8968      0.5212     22.4
-  real           3   1064       1.1372      0.0783     22.4
-  control        3   1064       1.7750      0.4614     22.4
-  real again     1   1064       1.2314      0.0723     22.4
-  loss: the step's mean over its scored tokens. minutes: wall clock,
-  loading included (varies run to run).
+| Run | Seed | First-step loss | Final loss |
+|---|---|---|---|
+| Real arm | 1 | 1.2314 | 0.0723 |
+| Real arm | 2 | 1.0752 | 0.0765 |
+| Real arm | 3 | 1.1372 | 0.0783 |
+| Control | 1 | 1.8764 | 0.4122 |
+| Control | 2 | 1.8968 | 0.5212 |
+| Control | 3 | 1.7750 | 0.4614 |
 
-  Training determinism: real-seed1 trained twice (two processes)
-    same LoRA init (A)               yes
-    same first-step rows             yes
-    losses identical, step by step   1064 of 1064
-    largest loss difference          0.000e+00
-    adapters bitwise identical       yes
-```
+The base model starts with a much higher loss than the instruct model. Its real runs' first-step losses run from 1.0752 to 1.2314, against 0.1649 to 0.4691 for the instruct arm. That fits Milestone 0, where the base model never wrote a correctly tagged call.
 
-The base model starts with a higher loss than the instruct model: its real runs' first-step losses are 1.2314, 1.0752 and 1.1372, against 0.4691, 0.3244 and 0.1649 for the instruct arm. That fits Milestone 0, where it never wrote a tagged call. By the end of real SFT its loss is 0.0723, 0.0765 and 0.0783, close to the instruct arm's 0.0644, 0.0714 and 0.0718. The control again ends much higher, at 0.4122, 0.5212 and 0.4614.
+But after 1,064 steps the gap has nearly closed. The base model's final losses are 0.0723 to 0.0783, close to the instruct arm's 0.0644 to 0.0718. The control finishes much higher, at 0.4122 to 0.5212.
 
-Each run took 22.3 to 22.4 minutes, loading included. Seed 1's real run, trained a second time in a separate process, matched at all 1,064 steps, with bitwise-identical adapters.
+Each run took 22.3 to 22.4 minutes, loading included. Seed 1's real run, repeated in a separate process, matched at all 1,064 steps, and its saved adapter, the four corrections included, was bitwise identical.
 
-These results show that the base model, with LoRA and its four rows training together, fits ToolACE's training rows nearly as closely as the instruct model. They don't show how much of that comes from the rows rather than from LoRA: separating the two would take a base-arm run without the rows, which I didn't do. The tied-score argument explains why the rows had to move, but it doesn't measure what moving them is worth. And as with the instruct arm, a low training loss doesn't show that the model can call tools on requests it hasn't seen. That's what [§5](#what-sft-gives-the-base-model) measures.
+**What does this tell us?** With LoRA and the four corrections trained together, the base model fits ToolACE's training rows nearly as well as the instruct model. There are two limits to that.
+
+First, I haven't isolated what the corrections contribute. The tied-score argument explains why LoRA alone can't separate the four tokens' scores, but it doesn't say how much the corrections improve training or accuracy. Measuring that would take a base-model run with LoRA alone, which I didn't do.
+
+Second, a low training loss says how well the model fits the rows it trained on, not whether it can call tools on requests it hasn't seen. The base model has learned to fit the demonstrations, but has it learned to call tools? That's the question for [§5](#what-sft-gives-the-base-model).
 
 #### Validation and reproducibility {#sft-validation}
 
@@ -1845,6 +1838,30 @@ The base report's training settings are the instruct arm's with the rows added; 
     Embeddings are tied: the input embedding and the output head
     both see E + delta.
   trainable parameters, all          18,470,912
+```
+
+**The base arm's runs.** The full log behind the loss table in [The base model](#the-base-model), with minutes per run and the determinism check, from [`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py):
+
+<!-- RECEIPT: r4d-base -->
+```text
+  arm         seed  steps  loss, first  loss, last  minutes
+  -----------------------------------------------------------
+  real           1   1064       1.2314      0.0723     22.4
+  control        1   1064       1.8764      0.4122     22.3
+  real           2   1064       1.0752      0.0765     22.4
+  control        2   1064       1.8968      0.5212     22.4
+  real           3   1064       1.1372      0.0783     22.4
+  control        3   1064       1.7750      0.4614     22.4
+  real again     1   1064       1.2314      0.0723     22.4
+  loss: the step's mean over its scored tokens. minutes: wall clock,
+  loading included (varies run to run).
+
+  Training determinism: real-seed1 trained twice (two processes)
+    same LoRA init (A)               yes
+    same first-step rows             yes
+    losses identical, step by step   1064 of 1064
+    largest loss difference          0.000e+00
+    adapters bitwise identical       yes
 ```
 
 **The four embedding rows.** The full check behind the cosine table in [The base model](#the-base-model), from [`_print_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py), which [`cmd_sft_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) runs with `--profile base` on the A100 before training. Each cosine is with the same model's `<|im_start|>` row, and `largest |difference|` is the largest gap between two of the four rows in any one of their 1,536 numbers:
