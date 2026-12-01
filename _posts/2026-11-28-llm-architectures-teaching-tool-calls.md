@@ -1449,11 +1449,13 @@ Second, a low training loss says how well the model fits the rows it trained on,
 
 #### Validation and reproducibility {#sft-validation}
 
-The checks and breakdowns behind the numbers above, for anyone rerunning the experiment.
+This section collects the checks behind the experiment: how I built the training data, whether the random-call control behaved as intended, which tokens the loss is computed on, how the training and test data overlap, and how to reproduce the SFT runs. Each part says what its check establishes and what it can't, then shows the program output behind it.
 
-**Where the blocks come from.** The data blocks come from [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) and [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the conversion in [`tinytools/src/tinytools/toolace.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/toolace.py) ([`convert_row`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/toolace.py)) and the sets built in [`tinytools/src/tinytools/sft.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py) ([`build_sets`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py)). The training blocks come from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py), with the training loop in [`tinytools/src/tinytools/train.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/train.py) ([`train`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/train.py)). The embedding check is [`cmd_sft_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in the same file.
+**Where the blocks come from.** The main entry points are [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), [`cmd_toolace_overlap`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), [`cmd_sft_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) and [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), all in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py). The conversion is in [`tinytools/src/tinytools/toolace.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/toolace.py) ([`convert_row`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/toolace.py)), and the training sets are built in [`tinytools/src/tinytools/sft.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py) ([`build_sets`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py)). Training runs in [`tinytools/src/tinytools/train.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/train.py) ([`train`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/train.py)), and the reports in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py): `cmd_sft_report` runs [`run_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py), and `cmd_sft_check` runs [`run_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py). Each part below names the function that prints its blocks.
 
-**Language and format.** Both from [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+**1. Preparing ToolACE.**
+
+**Language and tool formats.** I started with ToolACE's 11,300 rows. The language filter drops 18 rows classified as Chinese, leaving 11,282. The rule looks for a CJK ideograph in the first 200 characters of the system prompt. It's a simple filtering rule, not a complete language detector: for comparison, 25 rows contain a CJK ideograph somewhere in their text. Both blocks are from [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r4a-language -->
 ```text
@@ -1463,6 +1465,8 @@ The checks and breakdowns behind the numbers above, for anyone rerunning the exp
   English rows                       11282
   contrast: rows with any CJK        25
 ```
+
+Another 500 rows write their tool list in some format other than the JSON the conversion expects. The block breaks them down by how the list is written, from 151 in YAML-like lines down to 14 with no tool list at all. "JSON with other keys" uses `tool_name`, `definition` and `arguments` in place of `name`, `description` and `parameters`. That leaves 10,782 converted rows: 248 with an empty tool list, 797 with tool results, and 5,869 that keep a date/time line.
 
 <!-- RECEIPT: r4a-convert -->
 ```text
@@ -1491,9 +1495,7 @@ The checks and breakdowns behind the numbers above, for anyone rerunning the exp
     with a date/time line kept       5869
 ```
 
-Of the 500 rows whose tool list isn't JSON, 14 have no tool list at all.
-
-**Rows and turns.** The training rows by type, and the turns and calls in them, from [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+**Selecting the training rows.** From the converted rows, I keep every row that offers two or more tools and makes a call, and every row with no call. I leave out the rows that offer one tool and call it, because a random draw from a list of one always picks the right tool, so the control would be right by construction. Fourteen more rows are dropped from both arms: 5 with an empty assistant turn, which could teach the model to end its turn at once, and 9 with a bracket-style call, `[Name(...)]`, written in a text turn, which would train as text rather than as a call. That leaves 8,504 rows in each arm, 6,975 with a call and 1,529 without ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
 
 <!-- RECEIPT: r4a-rows -->
 ```text
@@ -1528,6 +1530,10 @@ Of the 500 rows whose tool list isn't JSON, 14 have no tool list at all.
   [Name(...)] call written in a text turn would train as plain text.
 ```
 
+**The one-tool imbalance.** Read the "no call, 1 tool" and "1 tool, with a call" lines together. All 2,264 rows that offer one tool and call it are left out, while 514 rows that offer one tool and don't call it stay in both arms. So the training set has 514 examples where one tool is offered and the model declines, and none where one tool is offered and the model calls it. [§5](#the-one-tool-rows) traces much of the drop on BFCL's one-function items back to this imbalance.
+
+**Checking the converted conversations.** Every row is cut right after its first assistant turn that makes a call, so no training row contains a tool result. An assistant turn that doesn't call and comes before that call, such as asking for a missing argument, stays in, and a row with no call is kept whole. That's why the 8,504 rows hold 8,571 assistant turns: 6,975 call turns, 3,257 of them with parallel calls, and 1,596 turns that don't call, such as asking for an argument, saying no function fits, or chatting. The report counts the two kinds of turn separately ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
+
 <!-- RECEIPT: r4a-turns -->
 ```text
                            converted  truncated  real arm  control
@@ -1547,9 +1553,13 @@ Of the 500 rows whose tool list isn't JSON, 14 have no tool list at all.
   no function fits, chatting.
 ```
 
-The real arm and every control set have the same 8,504 rows, 8,571 assistant turns and 13,550 calls.
+Read the last two columns: the real arm and every control set have the same 8,504 rows, 8,571 assistant turns and 13,550 calls, and no tool results.
 
-**The control's draws.** How often each control set drew the tool the replaced call used, against chance ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
+**2. Checking the random-call control.**
+
+The control keeps each row's structure but replaces every real call with a call to a tool drawn at random from the row's list, with arguments that don't come from the row. Two things need checking: that the tool really is drawn at random, and that the arguments never come from the row's own call.
+
+**Which tool it draws.** If a row offers $$k$$ tools, a uniform draw has a $$1/k$$ chance of picking the tool the real call used. Summed over the 13,550 calls, that gives an expected 3,744.4 matches, with a standard deviation (sd) of 49.9, which is how far chance alone would typically move the count ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
 
 <!-- RECEIPT: r4a-chance -->
 ```text
@@ -1563,9 +1573,9 @@ The real arm and every control set have the same 8,504 rows, 8,571 assistant tur
   seed 3               3711 of 13550 (27.4%)
 ```
 
-The expected count is the sum of $$1/k$$ over the 13,550 calls, and sd 49.9 is how far chance alone would typically move it. All three seeds land within one sd of 3,744.4.
+All three seeds land within one sd of 3,744.4, as a random draw should.
 
-**Where the control's arguments come from** ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
+**Where the arguments come from.** The control never copies arguments from the row being replaced. It copies them from another row that calls the drawn tool. When no other row calls it, it builds the call instead, filling the tool's required parameters one at a time from the schema or from other rows' arguments ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
 
 <!-- RECEIPT: r4a-args -->
 ```text
@@ -1594,9 +1604,15 @@ The expected count is the sum of $$1/k$$ over the 13,550 calls, and sd 49.9 is h
   one possible call, so drawing it reproduces the real call.
 ```
 
-Built calls are the largest group, 7,203 of 13,550 for seed 1, so in more than half the control's calls no other row calls the drawn tool. **Other schema** means another row calls a tool of the same name but lists its parameters differently, and its arguments are copied anyway.
+The `taken from the row itself` line is 0 for every seed. Built calls are the largest group, 7,203 of 13,550 for seed 1, so in more than half the control's calls no other row calls the drawn tool. **Other schema** means another row calls a tool of the same name but lists its parameters differently, and its arguments are copied anyway.
 
-**Scored tokens.** The control is scored on nearly as many tokens as the real arm ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
+A few control calls still equal the real call: 300, 277 and 267 across the three seeds. These are coincidences. The drawn tool is the right one and the copied arguments happen to match, or the tool takes no arguments, so there's only one call it can make.
+
+So the control isn't guaranteed to be wrong on every row. What matters is that it picks its calls without using the request's intended answer. It also isn't a perfectly isolated test of whether a call is right: besides breaking the link to the request, it changes the argument values, sometimes the argument schema, and the number of scored tokens (part 3).
+
+**3. Which tokens contribute to training.**
+
+Only the assistant's replies count toward the loss. The prompt and each assistant turn's `<|im_start|>assistant` header are masked, and the reply is scored through the `<|im_end|>` that ends it. The real and control sets have nearly the same number of tokens, but the replacement calls change some reply lengths ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
 
 <!-- RECEIPT: r4a-tokens -->
 ```text
@@ -1612,7 +1628,9 @@ Built calls are the largest group, 7,203 of 13,550 for seed 1, so in more than h
   in both arms, so only call turns can move the ratio.
 ```
 
-I built the training sets on the Mac with Qwen2.5-0.5B-Instruct's tokenizer, post 8's model and `sft-data`'s default, before Milestone 0 picked 1.5B. The sizes share one tokenizer and chat template, and the training report checks it: the 1.5B model's tokenizer and template render every row of the four training sets (the real one and three controls) exactly as the 0.5B rendering that built them, so the counts above hold for 1.5B (the training report's [`_r4c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+Read the two ratio lines: the control sets have 0.9957 to 0.9962 times the real arm's tokens, and 0.9553 to 0.9605 times its scored tokens.
+
+**Tokenizer compatibility.** I built the training sets on the Mac with Qwen2.5-0.5B-Instruct's tokenizer and chat template, post 8's model and `sft-data`'s default, before Milestone 0 picked 1.5B. To make sure that didn't change the training inputs, the check before training renders every row again with Qwen2.5-1.5B-Instruct's tokenizer and template and compares. All 34,016 renderings match exactly, 8,504 rows in each of the four sets (the real one and three controls), so the token counts and loss masks above hold for the 1.5B runs (the training report's [`_r4c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r4c-tokens -->
 ```text
@@ -1630,9 +1648,11 @@ I built the training sets on the Mac with Qwen2.5-0.5B-Instruct's tokenizer, pos
     <|im_end|> scored                8571 of 8571 assistant turns
 ```
 
-`<|im_end|>`, the token that ends a turn, is scored in every one of the 8,571 assistant turns, so the model learns where a call stops.
+The last line checks where each reply ends. `<|im_end|>`, the token that ends a turn, is scored in all 8,571 assistant turns, so the model learns where a call or reply stops as well as how it starts.
 
-**Train–test overlap.** The blocks behind [Checking train–test overlap](#train-test-overlap) come from [`cmd_toolace_overlap`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the counting in [`tinytools/src/tinytools/overlap.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py) ([`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py)). It runs no model. First, the requests:
+**4. Train–test overlap.**
+
+These are the full counts behind [Checking train–test overlap](#train-test-overlap). I checked whether the evaluation requests appear in the training rows. The rule lowercases each request, collapses runs of whitespace to one space, and looks for an exact match with a user turn of a training row. It's deliberately a text check, not a test of similar meaning. The blocks come from [`cmd_toolace_overlap`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the counting in [`tinytools/src/tinytools/overlap.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py) ([`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py)). It runs no model. First, the requests:
 
 <!-- RECEIPT: r4a-overlap-requests -->
 ```text
@@ -1656,9 +1676,11 @@ I built the training sets on the Mac with Qwen2.5-0.5B-Instruct's tokenizer, pos
     test in our train (n=5000)       0 found
 ```
 
-The rule does find repeats where they exist: 136 of ToolACE's rows repeat another row's first request, 68 different requests in all. And none of our test requests is among the 5,000 tasks of our train split, which the generator keeps apart.
+None of our 1,000 test requests and none of BFCL's eval items matches. The contrast lines show that the rule does find repeats where they exist: 136 of ToolACE's rows repeat another row's first request, 68 different requests in all. And none of our test requests is among the 5,000 tasks of our train split, which the generator keeps apart.
 
-Then our 11 tools, by name and by a keyword from the name ([`kind_count`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py) counts the keyword columns):
+So the evaluation doesn't reuse identical requests. The check doesn't rule out paraphrases, similar tasks, or overlapping tool definitions.
+
+**Tool names.** I also checked whether the test tools share names with tools offered in training. Names are normalized by lowercasing and removing everything but letters and digits. For our 11 task and distractor tools, the block counts the rows offering a tool with exactly that name, and the rows offering any tool whose name contains a keyword from it ([`kind_count`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py) counts the keyword columns):
 
 <!-- RECEIPT: r4a-overlap-tools -->
 ```text
@@ -1683,9 +1705,9 @@ Then our 11 tools, by name and by a keyword from the name ([`kind_count`](https:
   translate_text         distractor          2  translat    88     41
 ```
 
-`get_stock_price` is the tool named in 10 rows. The keyword column also catches tools of another kind that share the word, like Economic Events Calendar under "calendar".
+`get_stock_price` is the tool named in 10 rows. The keyword check is deliberately broad: it also catches tools of another kind that share the word, like Economic Events Calendar under "calendar".
 
-BFCL's tools are counted by name too. An eval item counts if any function it offers has a name some training row also offers ([`items_sharing`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py) and [`shared_names`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py)):
+For BFCL, only the last part of a dotted function name is compared, so `math.factorial` becomes `factorial`. An eval item counts if any function it offers has a name some training row also offers ([`items_sharing`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py) and [`shared_names`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py)):
 
 <!-- RECEIPT: r4a-overlap-bfcl -->
 ```text
@@ -1716,9 +1738,13 @@ BFCL's tools are counted by name too. An eval item counts if any function it off
   calculatedistance              6             4
 ```
 
-The names shared most often are generic: `convert`, `calculatebmi`, `search`, and `search` alone is offered in 103 training rows. ToolACE's paper doesn't report checking its data against BFCL ([Liu et al.](https://arxiv.org/abs/2409.00920)), and the BFCL categories used here (BFCL calls them its AST categories, because it checks their calls by parsing them, [§2](#checking-a-call)) are built from functions in "popular GitHub repositories (top 100 starred)" ([Patil et al., App. E.1](#references)).
+Of BFCL's 1,116 eval items, 186 offer at least one function whose name appears in the training rows, with 67 distinct shared names. The names shared most often are generic: `convert`, `calculatebmi`, `search`, and `search` alone is offered in 103 training rows. ToolACE's paper doesn't report checking its data against BFCL ([Liu et al.](https://arxiv.org/abs/2409.00920)), and the BFCL categories used here (BFCL calls them its AST categories, because it checks their calls by parsing them, [§2](#checking-a-call)) are built from functions in "popular GitHub repositories (top 100 starred)" ([Patil et al., App. E.1](#references)).
 
-**Training settings.** The configuration behind the [Training](#training) table, as the SFT report prints it ([`_r4c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+Sharing a function name isn't the same as sharing a request or its correct arguments. Still, zero exact matches doesn't make BFCL independent of ToolACE. BFCL is held out at the request level under this check, but its function vocabulary isn't entirely unfamiliar.
+
+**5. Training configuration and determinism.**
+
+Both models train with the same LoRA configuration and procedure, and the base model adds the four embedding corrections (part 6). This is the configuration behind the [Training](#training) table, as the SFT report prints it ([`_r4c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py) in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r4c -->
 ```text
@@ -1753,94 +1779,9 @@ The names shared most often are generic: `convert`, `calculatebmi`, `search`, an
   randomness; control set N was drawn by sft-data with seed N.
 ```
 
-**Determinism.** Seed 1's real run was trained a second time, in a second process, for each model, and matched the first exactly: all 1,064 losses and every bit of the adapter (the "real again" rows and the determinism lines in the two loss blocks above).
+In it, the micro-batch budget of 8,192 counts padded token slots, rows times the longest row's tokens. The loss is averaged over the scored tokens of each optimizer step. The frozen weights and the activations are bfloat16, while LoRA's matrices, their gradients and AdamW's state are float32. The longest row is 2,975 tokens, so no row is cut. Each seed sets LoRA's initialization and the row shuffle order. A real run and the control with the same seed share both, and the control's random calls were drawn with that seed too.
 
-**The base arm's code.** Here is the real code, trimmed, from [`tinytools/src/tinytools/lora.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/lora.py) at commit `44b5cb6`. LoRA's setup freezes every parameter of the model first, so nothing trains unless it's added afterwards:
-
-```python
-def inject_lora(model, targets, *, rank, alpha, generator=None, dtype=ADAPTER_DTYPE):
-    wanted = set(targets)
-    for p in model.parameters():
-        p.requires_grad_(False)
-    wrapped = {}
-    for parent_name, parent in list(model.named_modules()):
-        for child_name, child in list(parent.named_children()):
-            if child_name in wanted and isinstance(child, nn.Linear):
-                adapter = LoRALinear(child, rank, alpha, generator, dtype)
-                setattr(parent, child_name, adapter)
-                wrapped[f"{parent_name}.{child_name}" if parent_name else child_name] = adapter
-    return wrapped
-```
-
-The correction is one new parameter, `delta`, one row per token, starting at zero:
-
-```python
-class RowDelta(nn.Module):
-    def __init__(self, ids, hidden, vocab, device, dtype=ADAPTER_DTYPE):
-        super().__init__()
-        ids_t = torch.tensor(ids, dtype=torch.int64)
-        self.register_buffer("ids", ids_t.to(device), persistent=False)
-        select = torch.zeros(len(ids), vocab, dtype=torch.float32)
-        select[torch.arange(len(ids)), ids_t] = 1.0  # row j: one-hot at ids[j]
-        self.register_buffer("select", select.to(device), persistent=False)
-        self.delta = nn.Parameter(torch.zeros(len(ids), hidden, dtype=dtype).to(device))
-```
-
-At the input, wherever a token is one of the four, its delta is added to its embedding:
-
-```python
-class DeltaEmbedding(nn.Module):
-    def forward(self, input_ids):
-        out = self.base(input_ids)
-        dt = out.dtype
-        hit = (input_ids.unsqueeze(-1) == self.rows.ids).to(dt)  # (..., k) one-hot
-        return out + hit @ self.rows.delta.to(dt)
-```
-
-At the output, each of the four tokens' scores gets the hidden state's dot product with its delta added, which is the score the table would give if that row were the row plus its delta:
-
-```python
-class DeltaHead(nn.Module):
-    def forward(self, x):
-        out = self.base(x)
-        dt = x.dtype
-        extra = F.linear(x, self.rows.delta.to(dt))  # (..., k)
-        return out + extra @ self.rows.select.to(dt)
-```
-
-For scoring, the trained delta is written into the table itself, and because the table is tied, the input and the output both get it:
-
-```python
-@torch.no_grad()
-def merge_rows(model, ids, delta):
-    w = model.get_input_embeddings().weight
-    for j, i in enumerate(ids.tolist()):
-        new = w[i].float() + delta[j].to(torch.float32).to(w.device)
-        w[i].copy_(new.to(w.dtype))
-    return len(ids)
-```
-
-The base report's training settings are the instruct arm's with the rows added; the part that differs, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile base` ([`_r4c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
-
-<!-- RECEIPT: r4c-base -->
-```text
-  LoRA                               rank 16, alpha 32, dropout 0
-    on                               q,k,v,o,gate,up,down; all layers
-    trainable parameters             18,464,768
-  embedding rows (delta)             4 rows, zero at the start
-    <|im_start|>                     id 151644
-    <|im_end|>                       id 151645
-    <tool_call>                      id 151657
-    </tool_call>                     id 151658
-    trainable parameters             6,144
-    In LoRA's AdamW group: its lr, schedule and betas;
-    weight decay 0, as LoRA's.
-    Embeddings are tied: the input embedding and the output head
-    both see E + delta.
-  trainable parameters, all          18,470,912
-```
-
-**The base arm's runs.** The full log behind the loss table in [The base model](#the-base-model), with minutes per run and the determinism check, from [`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py):
+**Determinism.** I trained seed 1's real run a second time, in a separate process, for each model. For both, the repeat matched the original at all 1,064 optimizer steps, and the saved adapters, the four corrections included, were bitwise identical. The instruct model's check is at the bottom of its loss block in §4. The base model's is below, in the full log behind the loss table in [The base model](#the-base-model), with minutes per run ([`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r4d-base -->
 ```text
@@ -1864,7 +1805,104 @@ The base report's training settings are the instruct arm's with the rows added; 
     adapters bitwise identical       yes
 ```
 
-**The four embedding rows.** The full check behind the cosine table in [The base model](#the-base-model), from [`_print_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py), which [`cmd_sft_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) runs with `--profile base` on the A100 before training. Each cosine is with the same model's `<|im_start|>` row, and `largest |difference|` is the largest gap between two of the four rows in any one of their 1,536 numbers:
+This shows the runs reproduce in the environment I tested. It doesn't establish that other hardware or software versions would give bitwise-identical results.
+
+**6. Implementing the base model's four embedding corrections.**
+
+As [The base model](#the-base-model) explains, the base model's four chat and tool-call tokens have nearly identical embedding rows, and because Qwen ties its input embedding and output head, LoRA alone can't separate their scores. This part shows the implementation: that the corrections apply at both the input and the output during training, that they're merged into the table for evaluation, and that nothing else trains. Here is the real code, trimmed, from [`tinytools/src/tinytools/lora.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/lora.py) at commit `44b5cb6`.
+
+**Freeze the original model.** LoRA's setup sets every original parameter's `requires_grad` to False first, then wraps the chosen linear layers with trainable adapters, so nothing trains unless it's added afterwards:
+
+```python
+def inject_lora(model, targets, *, rank, alpha, generator=None, dtype=ADAPTER_DTYPE):
+    wanted = set(targets)
+    for p in model.parameters():
+        p.requires_grad_(False)
+    wrapped = {}
+    for parent_name, parent in list(model.named_modules()):
+        for child_name, child in list(parent.named_children()):
+            if child_name in wanted and isinstance(child, nn.Linear):
+                adapter = LoRALinear(child, rank, alpha, generator, dtype)
+                setattr(parent, child_name, adapter)
+                wrapped[f"{parent_name}.{child_name}" if parent_name else child_name] = adapter
+    return wrapped
+```
+
+**Four corrections, starting at zero.** `RowDelta` holds one new parameter, `delta`, one row per token. With four tokens and a hidden size of 1,536, that's 4 × 1,536 = 6,144 parameters:
+
+```python
+class RowDelta(nn.Module):
+    def __init__(self, ids, hidden, vocab, device, dtype=ADAPTER_DTYPE):
+        super().__init__()
+        ids_t = torch.tensor(ids, dtype=torch.int64)
+        self.register_buffer("ids", ids_t.to(device), persistent=False)
+        select = torch.zeros(len(ids), vocab, dtype=torch.float32)
+        select[torch.arange(len(ids)), ids_t] = 1.0  # row j: one-hot at ids[j]
+        self.register_buffer("select", select.to(device), persistent=False)
+        self.delta = nn.Parameter(torch.zeros(len(ids), hidden, dtype=dtype).to(device))
+```
+
+**At the input.** Wherever a token is one of the four, `DeltaEmbedding` adds its delta to its embedding:
+
+```python
+class DeltaEmbedding(nn.Module):
+    def forward(self, input_ids):
+        out = self.base(input_ids)
+        dt = out.dtype
+        hit = (input_ids.unsqueeze(-1) == self.rows.ids).to(dt)  # (..., k) one-hot
+        return out + hit @ self.rows.delta.to(dt)
+```
+
+**At the output.** `DeltaHead` adds the hidden state's dot product with each delta to that token's score, which is the score the table would give if that row were the row plus its delta:
+
+```python
+class DeltaHead(nn.Module):
+    def forward(self, x):
+        out = self.base(x)
+        dt = x.dtype
+        extra = F.linear(x, self.rows.delta.to(dt))  # (..., k)
+        return out + extra @ self.rows.select.to(dt)
+```
+
+Together the two give each of the four tokens the row $$e_t + \Delta_t$$ at both ends, as in [The base model](#the-base-model).
+
+**Merge for evaluation.** For scoring, `merge_rows` writes each trained delta into its row of the table, and because the table is tied, the input and the output both get it. Training itself updates only LoRA's matrices and these four deltas:
+
+```python
+@torch.no_grad()
+def merge_rows(model, ids, delta):
+    w = model.get_input_embeddings().weight
+    for j, i in enumerate(ids.tolist()):
+        new = w[i].float() + delta[j].to(torch.float32).to(w.device)
+        w[i].copy_(new.to(w.dtype))
+    return len(ids)
+```
+
+The base report's training settings are the instruct arm's with the rows added. The part that differs, from [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) with `--profile base` ([`_r4c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r4c-base -->
+```text
+  LoRA                               rank 16, alpha 32, dropout 0
+    on                               q,k,v,o,gate,up,down; all layers
+    trainable parameters             18,464,768
+  embedding rows (delta)             4 rows, zero at the start
+    <|im_start|>                     id 151644
+    <|im_end|>                       id 151645
+    <tool_call>                      id 151657
+    </tool_call>                     id 151658
+    trainable parameters             6,144
+    In LoRA's AdamW group: its lr, schedule and betas;
+    weight decay 0, as LoRA's.
+    Embeddings are tied: the input embedding and the output head
+    both see E + delta.
+  trainable parameters, all          18,470,912
+```
+
+Read the last line: 18,470,912 trainable parameters, LoRA's 18,464,768 plus the four rows' 6,144. The deltas sit in LoRA's AdamW group, with its learning rate, schedule and betas, and weight decay 0.
+
+**7. Verifying the original embedding problem.**
+
+Before training, I checked the four rows in both Qwen2.5-1.5B and Qwen2.5-1.5B-Instruct. This is the full check behind the cosine table in [The base model](#the-base-model), from [`_print_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py), which [`cmd_sft_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) runs with `--profile base` on the A100 before training. Each cosine is with the same model's `<|im_start|>` row, and `largest |difference|` is the largest gap between two of the four rows in any one of their 1,536 numbers:
 
 <!-- RECEIPT: r4e-rows -->
 ```text
@@ -1890,6 +1928,10 @@ The base report's training settings are the instruct arm's with the rows added; 
   them)
 ```
 
+In the base model all four rows have a norm of 0.414, and every pairwise cosine rounds to 1.0000. No two of them differ by more than 1.5e-05 in any number, so they're nearly identical, though the check doesn't show they're equal bit for bit. In the instruct model the pairwise cosines run from 0.9201 to 0.9482: related, but distinct.
+
+The problem reaches beyond these four. A scan of the whole embedding table finds 2,234 rows with a cosine of at least 0.9999 with `<|im_start|>`: 21 added tokens, 1,942 ordinary vocabulary tokens and 271 padding rows. The table has 151,936 rows and the tokenizer 151,665 tokens, so the 271 padding rows are ones no text produces.
+
 The count of added tokens, and the one that doesn't share `<|im_start|>`'s direction, come from a re-run of the embedding check on the Mac, which prints the same numbers (with the weights in float32 there) plus two lines ([`_print_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r4e-added -->
@@ -1900,6 +1942,10 @@ The count of added tokens, and the one that doesn't share `<|im_start|>`'s direc
     added tokens: 22 (ids 151643-151664); not sharing: <|endoftext|>
     (151643)
 ```
+
+Of Qwen's 22 added tokens, `<|endoftext|>` is the only one below the threshold.
+
+These checks establish the starting condition behind the four corrections. [The base model](#the-base-model) shows that training separated the four rows, and [§5](#what-sft-gives-the-base-model) tests whether the trained model can call tools on tasks it hasn't seen.
 
 ---
 
@@ -2550,7 +2596,9 @@ Here's an illustration, made up rather than measured: three tasks, eight sampled
 | Mixed | ✓ × × ✓ × ✓ × × | Push up the three right calls and push down the five wrong ones. |
 | All right | ✓ ✓ ✓ ✓ ✓ ✓ ✓ ✓ | Nothing. Every answer gets 1, the same as the average, and the model already solves the task. |
 
-The middle row is a **mixed group**, as defined in [§3](#choosing-the-model): some answers right and some wrong. It's the only kind of group that gives GRPO a push. It isn't enough on its own, though. A mixed group means a reward has answers to compare, not that the model will learn well from them. So the question here is whether SFT leaves post 10 more mixed groups, or solves so many tasks that fewer are left. Post 8's measure carries over unchanged.
+The middle row is a **mixed group**, as defined in [§3](#choosing-the-model): some answers are right, and others are wrong. Only mixed groups give GRPO a learning signal, because they contain both successful and unsuccessful answers to compare. But having a learning signal doesn't guarantee that the model will learn from it.
+
+This brings us to the question for post 10: **does SFT create more opportunities for reinforcement learning, or does it solve so many tasks that fewer opportunities remain?** To find out, I use the same mixed-group measure as post 8.
 
 **What's measured.** On the 500 tasks of train-sample, drawn with a fixed seed from post 10's training split (so post 10 trains on the same kind of task this measures), each model samples $$G = 8$$ answers per task at $$T = 1$$. The reward is post 10's: 1 for an execution match, and on no-tool-fits tasks 1 for declining. The report counts the tasks that are all wrong, mixed and all right for the untrained model, each SFT seed and each control seed. Its last column is **mixed groups per 1,000 answers**, post 8's unit: the mixed share times $$1000 / G$$, so that group sizes can be compared at equal sampling cost. The post quotes the 400 tasks that need a call, the same kind of denominator Milestone 0's condition (c) used (there, 160 dev tasks).
 
