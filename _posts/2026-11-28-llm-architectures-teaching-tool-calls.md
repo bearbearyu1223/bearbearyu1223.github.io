@@ -1160,7 +1160,7 @@ ToolACE is a public set of tool-calling conversations, made by language models r
 
 ToolACE writes its calls as Python-like text in square brackets, `[Name(arg=value)]`, and some tool names contain spaces or brackets, so the calls aren't valid Python. I convert every row to Qwen's own template, the JSON `<tool_call>` form from [§1](#what-a-tool-call-is), so the model is trained and tested in one format.
 
-Not every row converts. Of ToolACE's 11,300 rows, 18 are in Chinese, by a simple character rule, and are dropped. Another 500 write their tool list some other way than JSON, mostly as YAML-like lines, Markdown lists, LaTeX or HTML tables, JSON with other key names, or XML-like tags, and they're dropped too, which leaves 10,782. Both breakdowns are in [Validation and reproducibility](#sft-validation).
+Not every row converts: a few are in Chinese and some write their tool list in a format other than JSON. [Preparing the training sets](#preparing-the-training-sets) counts every cut.
 
 Some rows go on past a call: the tool's result comes back and the assistant answers from it. This post is about the first call, so every row is cut after its first call turn.
 
