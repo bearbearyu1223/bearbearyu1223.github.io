@@ -13,7 +13,7 @@ description: >-
   so the format can be told apart from the skill.
 math: true
 pin: false
-published: false
+published: true
 ---
 
 {% include hl-legend.html %}
