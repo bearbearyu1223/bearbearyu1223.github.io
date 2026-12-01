@@ -1317,56 +1317,94 @@ The first-step losses differ by seed because each seed's first step draws differ
 
 <mark class="hl hl-insight" id="hl-211d9d" markdown="span">A low training loss only says the model fits the rows it trained on. It doesn't say the model learned to call tools on requests it hasn't seen. That's what the held-out test sets are for, and [§5](#what-sft-changed) puts both arms on them.</mark>
 
-#### The base model: four untrained rows get their own fix {#the-base-model}
+#### The base model: fixing four indistinguishable tokens {#the-base-model}
 
-The instruct model already calls tools before any training here ([§3](#before-training)), so SFT on it is a second round. To see what SFT does for a model that can't call tools yet, I run the same experiment on [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B), the base model the instruct one was trained from: the same rows, the same seeds, real and control, scored the same way. I call its runs the **base arm** and the instruct model's the **instruct arm**, so from here "arm" can also mean one model's whole set of runs, each with its own real arm and control. Its prompts are rendered with the instruct model's chat template, so every prompt and every training row is byte for byte the instruct arm's.
+So far I've trained Qwen2.5-1.5B-Instruct, which already calls tools before any training here ([§3](#before-training)), so SFT improves a skill the model already has. What happens if I start from a model that can't call tools yet?
 
-It needs one more thing trained, and the reason is in its embedding table. The **embedding table** is the matrix that turns each token into the vector the model reads, one row per token, and a token's id is its row number. Qwen's chat and call format leans on four special tokens, with ids from Qwen's tokenizer:
+To find out, I repeat the experiment on [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B), the base model the instruct one was trained from, which never wrote a valid tagged call in Milestone 0 ([§3](#why-not-the-base-models)). It gets the same training rows, the same seeds and the same scoring, with both the real arm and the control. I call its runs the **base arm** and the instruct model's the **instruct arm**, so from here "arm" can also mean one model's whole set of runs, each with its own real arm and control.
 
-- `<|im_start|>`, id 151644, which opens a turn;
-- `<|im_end|>`, id 151645, which ends one;
-- `<tool_call>`, id 151657, which opens a call;
-- `</tool_call>`, id 151658, which closes it.
+For a fair comparison, I render the base model's prompts with the instruct model's chat template, so every prompt and every training row is identical across the two models.
 
-All four are in the base model's vocabulary, but its weights don't tell them apart. The check below compares each row with `<|im_start|>`'s by **cosine similarity**, which is 1 when two vectors point the same way, and gives each row's **norm**, its length. It's from [`_print_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py), in the pre-training check:
+But the base model needs one more change before training.
 
-<!-- RECEIPT: r4e-rows -->
-```text
-  embeddings tied (input = output)   yes
-  Each row's norm and its cosine with <|im_start|>, in the base
-  model (bfloat16, as loaded) and in Qwen2.5-1.5B-Instruct:
-  token             id   norm  cosine  Instruct norm  cosine
-  ------------------------------------------------------------
-  <|im_start|>  151644  0.414  1.0000          0.426  1.0000
-  <|im_end|>    151645  0.414  1.0000          0.422  0.9482
-  <tool_call>   151657  0.414  1.0000          0.431  0.9417
-  </tool_call>  151658  0.414  1.0000          0.429  0.9344
-  median row norm, base              1.032 (all 151,936 rows)
-  pairwise cosine, base              1.0000 to 1.0000
-    largest |difference|, base       1.5e-05
-  pairwise cosine, Instruct          0.9201 to 0.9482
-  identical in the base model        yes
-  (identical: every pairwise cosine at least 0.9999)
-  rows sharing <|im_start|>'s embedding: 2,234
-    (21 added tokens + 1,942 vocabulary tokens + 271 padding rows; ids
-    151644-151935 and 1,942 more from 124 to 151638)
-  (every row of the embedding, cosine at least 0.9999; the 4 above among
-  them)
-```
+**Four special tokens that look the same to the model.** Qwen's chat and tool-call format relies on four special tokens:
 
-In the base model the four rows are the same vector: every pairwise cosine is 1.0000, and each has a norm of 0.414, against a median row norm of 1.032. They're not alone. 2,234 rows of the table point the same way as `<|im_start|>`'s: 21 of the 22 special tokens Qwen added to the vocabulary (all but `<|endoftext|>`, checked in [Validation and reproducibility](#sft-validation)), 1,942 tokens of the ordinary vocabulary, and 271 padding rows that no text produces (the table has 151,936 rows and the tokenizer 151,665 tokens). In the instruct model the four are distinct, with pairwise cosines from 0.9201 to 0.9482.
+| Token | id | What it marks |
+|---|---|---|
+| `<|im_start|>` | 151644 | the start of a turn |
+| `<|im_end|>` | 151645 | the end of a turn |
+| `<tool_call>` | 151657 | the start of a call |
+| `</tool_call>` | 151658 | the end of a call |
 
-The weights can't say whether pre-training ever saw these tokens, but there's a simple way rows like these stay alike. A row whose token never appears in the input and is never the right next token gets one kind of gradient in pre-training: at every position the softmax pushes its score down, by an amount that depends on the row only through that score. Rows that start equal get equal pushes and stay equal.
+Each token has its own id in the tokenizer. The model turns each id into a vector using its **embedding table**, a matrix with one row per token, where a token's id is its row number.
 
-That would be harmless if the table were only read at the input, but Qwen2.5-1.5B **ties** its embeddings: the same table scores every token at the output, where a token's score is the dot product of the model's last hidden state with the token's row. Equal rows get equal scores from any hidden state, so "end the turn" and "start a call" are always tied, and so are the other two. LoRA can't break the tie. It adapts the attention and MLP projections, which change the hidden state, and a different hidden state still gives equal rows equal scores.
+You might expect four tokens that mean different things to have different rows. In the base model they're nearly identical. Before training, I compared each row with `<|im_start|>`'s row in the same model, using **cosine similarity**, which is 1 when two vectors point in exactly the same direction:
 
-So the base arm trains a correction to those four rows beside LoRA: one new parameter, `delta`, with a row of 1,536 numbers (the model's hidden size) for each of the four tokens, 4 × 1,536 = 6,144 in all. It starts at zero, so the model starts exactly as it was. Both ends of the tied table see it: at the input, each of the four tokens gets its delta added to its embedding, and at the output, each of their scores gets the hidden state's dot product with its delta added. For scoring, the trained delta is written into the table itself, so the merged model is an ordinary model with four changed rows. Nothing else changes: every other row of the table, including the rest of the rows that share the four's direction, stays as Qwen released it, and so does every original weight. The base arm trains these 6,144 parameters beside LoRA's 18,464,768; the instruct arm trains no rows, since its four are already distinct. The code and the base arm's settings are in [Validation and reproducibility](#sft-validation).
+| Token | Base model cosine | Instruct model cosine |
+|---|---|---|
+| `<|im_start|>` | 1.0000 | 1.0000 |
+| `<|im_end|>` | 1.0000 | 0.9482 |
+| `<tool_call>` | 1.0000 | 0.9417 |
+| `</tool_call>` | 1.0000 | 0.9344 |
+
+The four base-model rows also have the same **norm** (a vector's length), 0.414, against a median of 1.032 across all 151,936 rows of the table, and no two of them differ by more than 1.5e-05 in any of their 1,536 numbers. So they aren't equal bit for bit, but every pairwise cosine rounds to 1.0000. The instruct model has learned distinct rows for them: its pairwise cosines run from 0.9201 to 0.9482.
+
+These four aren't the only near-identical rows. In the base model, 2,234 rows have a cosine of at least 0.9999 with `<|im_start|>`: 21 of the 22 tokens Qwen added to the vocabulary, 1,942 ordinary vocabulary tokens, and 271 padding rows that no text produces (the table has 151,936 rows and the tokenizer 151,665 tokens). The full check and the token ids are in [Validation and reproducibility](#sft-validation).
+
+Why would so many rows be nearly identical? The weights alone can't say whether those tokens appeared in pre-training. A plausible explanation is that tokens that get little or no distinct learning signal keep nearly identical rows. Whatever the cause, what matters here is what these rows do to a tool call.
+
+**Why LoRA alone can't fix it.** Qwen2.5-1.5B **ties** its embeddings: one table does two jobs. At the input, it turns each token id into the vector the model reads. At the output, it scores every token as a candidate for the next one.
+
+Here's how the scoring works. Write $$h$$ for the model's final hidden state, the vector its last layer produces at the current position, and $$e_t$$ for token $$t$$'s row of the table. Both have 1,536 numbers. The score of $$t$$ is their dot product (multiply them number by number and add up):
+
+$$
+s_t = h^\top e_t
+$$
+
+If two tokens $$a$$ and $$b$$ had identical rows, $$e_a = e_b$$, then $$h^\top e_a = h^\top e_b$$ for every $$h$$, so their scores would always be equal. When the model has to choose between ending a turn and opening a call, the output layer would give `<|im_end|>` and `<tool_call>` the same score, and no context could make it prefer one. The base model's rows are nearly identical rather than equal, so their scores can differ, but only through those differences of at most 1.5e-05 per number. At the input, too, the model reads nearly the same vector for all four tokens.
+
+LoRA alone can't break this tie. It adapts the attention and MLP projections (q, k, v, o, gate, up and down in every layer, as in [Training](#training)), which changes the hidden state $$h$$. It doesn't touch the embedding table, and a different $$h$$ still gives identical rows identical scores. To tell the tokens apart, their rows have to change.
+
+**The fix: four small trainable corrections.** Rather than train the whole embedding table, I add a trainable correction, a **delta**, to each of the four rows. Each delta has 1,536 numbers, the model's hidden size, so the four hold 4 × 1,536 = 6,144 parameters. Writing $$\Delta_t$$ for token $$t$$'s delta, its row during training is in effect
+
+$$
+e_t' = e_t + \Delta_t
+$$
+
+All four deltas start at zero, so the model starts exactly as it was.
+
+Because the table is tied, the correction has to apply at both ends. At the input, each of the four tokens gets its delta added to its embedding. At the output, each gets the corrected score
+
+$$
+s_t = h^\top (e_t + \Delta_t) = h^\top e_t + h^\top \Delta_t
+$$
+
+so the code adds $$h^\top \Delta_t$$ to the four tokens' scores. Two tokens that started with the same row can now get different scores, because their deltas can learn different values.
+
+I train these 6,144 parameters beside LoRA's 18,464,768, in the same optimizer with the same learning rate and schedule. The original weights stay frozen, and so does every other row of the table, including the rest of the 2,234 rows that share the four's direction. For scoring, I merge each learned delta into its row, which gives an ordinary model with four changed rows. The instruct arm trains no rows, since its four are already distinct. The code and the base arm's settings are in [Validation and reproducibility](#sft-validation).
 
 ![Two panels. Left: the base model's embedding table with four special-token rows (<|im_start|>, <|im_end|>, <tool_call>, </tool_call>) drawn identical, pairwise cosine 1.0000, norm 0.414; the same table reads tokens at the input and scores them at the output, so a hidden state gives end the turn and start a call equal scores; LoRA changes the hidden state, not the rows. Right: after training, each of the four rows has its own delta added, drawn as blocks in one fill whose length shows the size (sizes 0.067, 0.175, 0.165 and 0.159 in seed 1), the pairwise cosines fall to 0.9139 to 0.9269, and the same hidden state gives the two tokens different scores (score bars illustrative); 6,144 trained numbers, 4 rows of 1,536.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/tied-rows-light.png){: .light width="1000" height="620" }
 ![Two panels. Left: the base model's embedding table with four special-token rows (<|im_start|>, <|im_end|>, <tool_call>, </tool_call>) drawn identical, pairwise cosine 1.0000, norm 0.414; the same table reads tokens at the input and scores them at the output, so a hidden state gives end the turn and start a call equal scores; LoRA changes the hidden state, not the rows. Right: after training, each of the four rows has its own delta added, drawn as blocks in one fill whose length shows the size (sizes 0.067, 0.175, 0.165 and 0.159 in seed 1), the pairwise cosines fall to 0.9139 to 0.9269, and the same hidden state gives the two tokens different scores (score bars illustrative); 6,144 trained numbers, 4 rows of 1,536.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/tied-rows-dark.png){: .dark width="1000" height="620" }
 _In the base model the four special tokens share one embedding row, and because the table also scores the output, ending a turn and opening a call always tie. A trained delta per row breaks the tie; LoRA alone can't, since it only changes the hidden state._
 
-The base arm's six runs and the repeat of seed 1 (same report, [`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+**Did training separate the tokens?** Yes. Each run's capture prints the size of each delta (its norm) and the four rows' pairwise cosines before and after training. Seed 1's real run, from [`cmd_sft_pair`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) (with [`_print_trained_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+
+<!-- RECEIPT: r4e-after -->
+```text
+  embedding rows (delta)             6,144 parameters
+  token             id  |delta|
+  -------------------------------
+  <|im_start|>  151644    0.067
+  <|im_end|>    151645    0.175
+  <tool_call>   151657    0.165
+  </tool_call>  151658    0.159
+  pairwise cosine, before            1.0000 to 1.0000
+  pairwise cosine, after             0.9139 to 0.9269
+```
+
+`<|im_start|>`, which opens every turn, moved least, and the other three more than twice as far. Before training every pairwise cosine was 1.0000, and after it they run from 0.9139 to 0.9269 in this run. Across all six base-arm runs they end between 0.9100 and 0.9301, close to the instruct model's 0.9201 to 0.9482. The output layer can now give ending a turn and opening a call different scores.
+
+**How did the base model train?** With the four rows training beside LoRA, I run the same SFT as for the instruct model: three seeds of the real arm and three of the control, 1,064 optimizer steps each, plus a repeat of seed 1's real run (the base report, [`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r4d-base -->
 ```text
@@ -1390,26 +1428,11 @@ The base arm's six runs and the repeat of seed 1 (same report, [`_r4d`](https://
     adapters bitwise identical       yes
 ```
 
-The base model starts further from ToolACE's replies than the instruct model did: its real runs' first-step losses are 1.2314, 1.0752 and 1.1372, against 0.4691, 0.3244 and 0.1649 for the instruct arm. They end close to the instruct arm's, at 0.0723, 0.0765 and 0.0783, and the control again ends far higher, at 0.4122, 0.5212 and 0.4614. Seed 1's real run, trained twice, matched bit for bit here too.
+The base model starts with a higher loss than the instruct model: its real runs' first-step losses are 1.2314, 1.0752 and 1.1372, against 0.4691, 0.3244 and 0.1649 for the instruct arm. That fits Milestone 0, where it never wrote a tagged call. By the end of real SFT its loss is 0.0723, 0.0765 and 0.0783, close to the instruct arm's 0.0644, 0.0714 and 0.0718. The control again ends much higher, at 0.4122, 0.5212 and 0.4614.
 
-Training separates the four rows. Each run's capture prints the size of each row's trained delta and the rows' pairwise cosines before and after; seed 1's real run, from [`cmd_sft_pair`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) (with [`_print_trained_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+Each run took 22.3 to 22.4 minutes, loading included. Seed 1's real run, trained a second time in a separate process, matched at all 1,064 steps, with bitwise-identical adapters.
 
-<!-- RECEIPT: r4e-after -->
-```text
-  embedding rows (delta)             6,144 parameters
-  token             id  |delta|
-  -------------------------------
-  <|im_start|>  151644    0.067
-  <|im_end|>    151645    0.175
-  <tool_call>   151657    0.165
-  </tool_call>  151658    0.159
-  pairwise cosine, before            1.0000 to 1.0000
-  pairwise cosine, after             0.9139 to 0.9269
-```
-
-The `|delta|` column is each delta's norm. In this run `<|im_start|>`, which opens every turn, moved least, and the other three more than twice as far. After training, the pairwise cosines across all six runs go from 0.9100 to 0.9301, close to the instruct model's 0.9201 to 0.9482, so ending a turn and opening a call can now score differently.
-
-So once those four rows can move apart, the base model's loss ends close to the instruct model's. As with the instruct arm, that's a fit to the training rows. Whether the base model can now call tools on requests it hasn't seen is a question for [§5](#what-sft-gives-the-base-model).
+These results show that the base model, with LoRA and its four rows training together, fits ToolACE's training rows nearly as closely as the instruct model. They don't show how much of that comes from the rows rather than from LoRA: separating the two would take a base-arm run without the rows, which I didn't do. The tied-score argument explains why the rows had to move, but it doesn't measure what moving them is worth. And as with the instruct arm, a low training loss doesn't show that the model can call tools on requests it hasn't seen. That's what [§5](#what-sft-gives-the-base-model) measures.
 
 #### Validation and reproducibility {#sft-validation}
 
@@ -1802,6 +1825,32 @@ The base report's training settings are the instruct arm's with the rows added; 
     Embeddings are tied: the input embedding and the output head
     both see E + delta.
   trainable parameters, all          18,470,912
+```
+
+**The four embedding rows.** The full check behind the cosine table in [The base model](#the-base-model), from [`_print_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py), which [`cmd_sft_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) runs with `--profile base` on the A100 before training. Each cosine is with the same model's `<|im_start|>` row, and `largest |difference|` is the largest gap between two of the four rows in any one of their 1,536 numbers:
+
+<!-- RECEIPT: r4e-rows -->
+```text
+  embeddings tied (input = output)   yes
+  Each row's norm and its cosine with <|im_start|>, in the base
+  model (bfloat16, as loaded) and in Qwen2.5-1.5B-Instruct:
+  token             id   norm  cosine  Instruct norm  cosine
+  ------------------------------------------------------------
+  <|im_start|>  151644  0.414  1.0000          0.426  1.0000
+  <|im_end|>    151645  0.414  1.0000          0.422  0.9482
+  <tool_call>   151657  0.414  1.0000          0.431  0.9417
+  </tool_call>  151658  0.414  1.0000          0.429  0.9344
+  median row norm, base              1.032 (all 151,936 rows)
+  pairwise cosine, base              1.0000 to 1.0000
+    largest |difference|, base       1.5e-05
+  pairwise cosine, Instruct          0.9201 to 0.9482
+  identical in the base model        yes
+  (identical: every pairwise cosine at least 0.9999)
+  rows sharing <|im_start|>'s embedding: 2,234
+    (21 added tokens + 1,942 vocabulary tokens + 271 padding rows; ids
+    151644-151935 and 1,942 more from 124 to 151638)
+  (every row of the embedding, cosine at least 0.9999; the 4 above among
+  them)
 ```
 
 The count of added tokens, and the one that doesn't share `<|im_start|>`'s direction, come from a re-run of the embedding check on the Mac, which prints the same numbers (with the weights in float32 there) plus two lines ([`_print_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
