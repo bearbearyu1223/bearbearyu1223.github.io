@@ -1,6 +1,6 @@
 ---
 title: "LLM Architecture Refresh [9]: Teaching a Small Model to Call Tools"
-date: 2026-11-28 09:00:00 -0800
+date: 2026-12-01 09:00:00 -0800
 categories: [LLM Architecture Refresh, Tool Use]
 tags: [tool-calling, function-calling, sft, bfcl, toolace, lora, qwen, pytorch]
 description: >-
@@ -1489,7 +1489,7 @@ This section collects the checks behind the experiment: how I built the training
     with a date/time line kept       5869
 ```
 
-**The training rows.** From [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py). Read the "no call, 1 tool" and "1 tool, with a call" lines together: 514 rows offer one tool and decline, and none offer one tool and call it, the imbalance [§5](#the-one-tool-rows) traces the drop on BFCL's one-function items back to.
+**The training rows.** The counts behind the rows table in [Preparing the training sets](#preparing-the-training-sets), from [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r4a-rows -->
 ```text
@@ -2724,9 +2724,9 @@ That leaves post 10 three starting points with signal for a reward: the untraine
 
 I started this experiment thinking SFT would be a straightforward preparation step before reinforcement learning. It turned out to be more interesting than I expected.
 
-For a base model, SFT can make an enormous difference, teaching it to write structured calls and pick the right tool. For an instruction-tuned model, the gains are more incremental and mostly come from filling in arguments more accurately.
+<mark class="hl hl-takeaway" id="hl-43559c" markdown="span">For a base model, SFT can make an enormous difference, teaching it to write structured calls and pick the right tool. For an instruction-tuned model, the gains are more incremental and mostly come from filling in arguments more accurately.</mark>
 
-But improving one behavior doesn't necessarily improve everything else. The model can become more willing to call tools while becoming less willing to decline. And a seemingly reasonable data-filtering decision can introduce a pattern that seriously hurts performance on a different benchmark: leaving out the one-tool rows that call, for the control's sake, left only one-tool rows that don't, and the model most likely learned exactly that. The problem was a pattern I'd put into the data myself.
+But improving one behavior doesn't necessarily improve everything else. <mark class="hl hl-concept" id="hl-d7db6d" markdown="span">The model can become more willing to call tools while becoming less willing to decline. And a seemingly reasonable data-filtering decision can introduce a pattern that seriously hurts performance on a different benchmark: leaving out the one-tool rows that call, for the control's sake, left only one-tool rows that don't, and the model most likely learned exactly that. The problem was a pattern I'd put into the data myself.</mark>
 
 The next question is whether reinforcement learning can take tool calling further than SFT, especially when a call is rewarded for what it does rather than for how closely it matches a reference.
 
