@@ -1218,123 +1218,50 @@ Each arm trains three times, from three random **seeds** (the number that sets a
 
 #### Preparing the training sets
 
-Both arms train on the same rows, so any difference between them comes from the calls alone. Three kinds of row needed a decision.
+Both arms train on the same ToolACE rows: the same requests, the same tool lists, the same replies that don't call, and the same number of calls in each call turn. Only the calls differ. The real arm learns ToolACE's own calls, and the control learns random calls in their place. That lets us test whether learning the link between a request and its call matters.
 
-**Rows that offer one tool and call it: left out (2,264).** The control replaces each call with a call to a tool drawn at random from the row's own tool list. When the list has only one tool, the draw always lands on the right one, so the control's row would be just as correct as the real one, and the comparison would show nothing. Both arms leave these rows out, which means this post's results are about requests where the model has a choice of tools.
+**Selecting the training rows.** ToolACE has 11,300 rows. Four cuts, made one after another, leave the rows each arm trains on:
 
-**Rows with no call: kept (1,529).** In these the assistant declines, so there's no call for the control to replace. They go into both arms unchanged, and both learn to decline from the same examples. They split by the tool list they decline from: 767 offer two or more tools, 514 offer one and 248 offer none.
+| Rows | Decision | Reason | Rows left |
+|---|---|---|---|
+| 18 in Chinese | Dropped | Keep the training rows in English | 11,282 |
+| 500 whose tool list isn't written as JSON | Dropped | The conversion to Qwen's format reads the tool list only as JSON | 10,782 |
+| 2,264 that offer one tool and call it | Left out | A random pick from one tool always lands on the right tool | 8,518 |
+| 14 with a broken assistant turn | Dropped | 5 are empty and would teach the model to end its turn at once; 9 write a call inside a text turn, so it would train as plain text | 8,504 |
 
-**Rows with a broken turn: dropped (14).** 5 have an empty assistant turn, which would teach the model to end its turn at once. 9 write a call in ToolACE's bracket syntax inside a text turn, so it would train as plain text rather than as a call.
+That leaves 8,504 rows in each arm: 6,975 with a call and 1,529 without. Every one of the 6,975 offers two or more tools. The call rows hold 13,550 calls, and 3,257 of their 6,975 call turns make several calls at once, in parallel.
 
-That leaves 8,504 rows in each arm: 6,975 with a call and the 1,529 without. Every one of the 6,975 offers two or more tools, since the one-tool rows with a call were the ones left out. The call rows hold 13,550 calls, and 3,257 of their call turns make several calls at once, in parallel. The two arms have the same rows, the same assistant turns and the same number of calls; the full counts are in [Validation and reproducibility](#sft-validation).
+The rows with no call go into both arms unchanged, because there's no call to replace. Of these, 767 offer two or more tools, 514 offer one and 248 offer none.
+
+The third cut has a side effect. Every training row left that offers exactly one tool teaches the model not to call it. [§5](#the-one-tool-rows) comes back to this bias on BFCL's one-function items.
 
 ![A funnel of horizontal bars, one scale, bar length the number of rows, titled From ToolACE's rows to the rows each arm trains on. ToolACE on Hugging Face: 11,300 rows. English: 11,282, with 18 Chinese rows dropped. Converted to Qwen's format: 10,782, with 500 tool lists not in JSON, dropped. Offer a choice, or make no call: 8,518, with 2,264 rows with one tool and a call left out, because the control would always draw the right tool. Without broken turns: 6,975 with a call and 1,529 with no call, the no-call block split into 767 offering two or more tools, 514 offering one tool (hatched) and 248 with an empty tool list, with 14 rows dropped, 5 with an empty reply turn and 9 with a call written in a text reply. Below a rule, two bars of equal length. Real arm, 8,504: 6,975 with ToolACE's call in blue, then the same 767, 514 hatched and 248 no-call rows; control, 8,504: 6,975 with a random call in green and the same three no-call blocks, bracketed as the same rows in both arms; the 514 hatched rows are the only one-tool rows left. A note under the funnel: every row is cut after its first call turn](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/toolace-funnel-light.png){: .light width="1000" height="644" }
 ![A funnel of horizontal bars, one scale, bar length the number of rows, titled From ToolACE's rows to the rows each arm trains on. ToolACE on Hugging Face: 11,300 rows. English: 11,282, with 18 Chinese rows dropped. Converted to Qwen's format: 10,782, with 500 tool lists not in JSON, dropped. Offer a choice, or make no call: 8,518, with 2,264 rows with one tool and a call left out, because the control would always draw the right tool. Without broken turns: 6,975 with a call and 1,529 with no call, the no-call block split into 767 offering two or more tools, 514 offering one tool (hatched) and 248 with an empty tool list, with 14 rows dropped, 5 with an empty reply turn and 9 with a call written in a text reply. Below a rule, two bars of equal length. Real arm, 8,504: 6,975 with ToolACE's call in blue, then the same 767, 514 hatched and 248 no-call rows; control, 8,504: 6,975 with a random call in green and the same three no-call blocks, bracketed as the same rows in both arms; the 514 hatched rows are the only one-tool rows left. A note under the funnel: every row is cut after its first call turn](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/toolace-funnel-dark.png){: .dark width="1000" height="644" }
-_How ToolACE's 11,300 rows become the 8,504 rows each arm trains on. Two cuts clean the data: 18 rows not in English, and 500 whose tool list isn't in JSON. One cut is for the control: the 2,264 rows that offer one tool and call it are left out, because a random pick from a list of one is always the right tool, so the control could never be wrong on them. The last cut is 14 rows with a broken turn. That control cut has a side effect, the hatched bar: the only one-tool rows left are 514 where the assistant declines. So in training, whenever a single tool is on offer, the right answer is never to call it. [§5](#the-one-tool-rows) shows this is the likely reason SFT got worse on BFCL's one-function items._
+_From ToolACE's 11,300 rows to the 8,504 each arm trains on. Leaving out the one-tool rows with a call makes the random-call control meaningful, but adds a bias: all the one-tool rows left (hatched) are rows where the assistant doesn't call._
 
-The control isn't wrong on every call. Drawing uniformly from a row's $$k$$ tools picks the tool the real call used with probability $$1/k$$, so across all calls the control should draw the right tool about as often as the sum of $$1/k$$ over them. It does ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
+**Checking the random-call control.** The control isn't guaranteed to be wrong. Each of its calls goes to a tool drawn at random from the row's list, with arguments copied from another row's call to that tool, or built when no other row calls it (see *The control: random calls* above). If a row offers $$k$$ tools, a random pick has a $$1/k$$ chance of choosing the tool the real call used.
 
-<!-- RECEIPT: r4a-chance -->
-```text
-  control calls (every seed)         13550
-  expected to draw it (sum of 1/k)   3744.4 (sd 49.9)
+Across the 13,550 calls, the expected number of matching tools, the sum of $$1/k$$ over the calls, is 3,744.4. The three seeds' control sets draw the matching tool 3,785, 3,719 and 3,711 times (27.4% to 27.9%), close to that. Picking the right tool isn't the same as making the right call, though. Whole calls, arguments included, match far less often: 267 to 300 of the 13,550, many of them because the drawn tool takes no arguments, so there's only one call it can make.
 
-  control set  drew the replaced call's tool
-  --------------------------------------------
-  seed 1               3785 of 13550 (27.9%)
-  seed 2               3719 of 13550 (27.4%)
-  seed 3               3711 of 13550 (27.4%)
-```
+<mark class="hl hl-takeaway" id="hl-384ba5" markdown="span">So the control substantially weakens the link between a request and its call, while keeping the rest of the training setup, even if a few calls stay right by chance.</mark>
 
-Now and then the arguments match as well: 300, 277 and 267 of the 13,550 calls equal the real call by coincidence, 164, 138 and 150 of them because the drawn tool takes no arguments, so there's only one call it can make (the breakdown is in [Validation and reproducibility](#sft-validation)). That's fine for a control. Across the set, the call no longer follows from the request, even if a few rows still happen to be right.
+There's a limitation. A random call can also have simpler or more complex arguments than the real one, and fit the conversation less naturally. The control is scored on 0.9553 to 0.9605 times as many tokens as the real arm, depending on the seed, but similar length doesn't rule out those differences. So a gap between the arms is evidence that learning to map requests to calls helps, not proof that the calls' correctness is the only cause. I looked for an earlier use of a random-call control in tool-calling SFT and found none.
 
-Correctness isn't the only thing the control changes, though. A random call can have simpler or more complex arguments than the real one, and fit the conversation less naturally. The control's scored tokens are 0.9553 to 0.9605 of the real arm's, depending on the seed, so it isn't simply a shorter run, but that doesn't rule out every other difference. So a gap between the arms is evidence that the model learned to map requests to calls, rather than proof. I looked for an earlier use of a random-call control in tool-calling SFT and found none.
+The full counts and per-seed checks are in [Validation and reproducibility](#sft-validation).
 
-[§2](#checking-a-call) says our tasks and BFCL test the model on requests it never trained on, and that some of their tools look like ToolACE's. Here's how much they overlap with the 8,504 training rows. The next three blocks come from [`cmd_toolace_overlap`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the counting in [`tinytools/src/tinytools/overlap.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py) ([`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py)). It runs no model. First, the requests:
+#### Checking train–test overlap {#train-test-overlap}
 
-<!-- RECEIPT: r4a-overlap-requests -->
-```text
-  Rule: a request is found if, with runs of whitespace collapsed to
-  one space and lowercased, it equals a user turn of a training row.
+Our test sets use requests the model shouldn't have seen in training ([§2](#checking-a-call)). But an unseen request can still involve a familiar tool, so I check both: the requests, and the tools by name, against the 8,504 training rows.
 
-  our test requests (n=1000)         0 found
+**Requests: no exact matches.** After lowercasing and collapsing runs of whitespace, none of our 1,000 test requests and none of BFCL's 1,116 eval items matches a request in the training rows. Our 5,000-task train split also shares no requests with our test set. This rules out exact copies under that rule, not paraphrases or requests with one word changed.
 
-  BFCL eval items, by category (found: any of its user turns):
-  category           items  found
-  ---------------------------------
-  simple               360      0
-  multiple             180      0
-  parallel             180      0
-  parallel_multiple    180      0
-  irrelevance          216      0
+**Our tools: familiar kinds, mostly unfamiliar names.** Five of our 11 tools, `calculator`, the three calendar tools and `set_reminder`, never appear by name in the training rows. The other six appear in at most 10 rows each. Related tools are common, though: 340 rows offer a tool whose name contains "calculat", and 365 one with "stock". These keyword matches are rough, since they also catch tools of another kind that share the word, but they show why a tool name the model has never seen doesn't make it an unfamiliar kind of tool.
 
-  Contrast: the same rule where repeats exist, and where our task
-  generator keeps them out:
-    ToolACE rows repeating a request 136 (first user turns; 68 texts)
-    test in our train (n=5000)       0 found
-```
+**BFCL's tools: some names overlap.** Of BFCL's 1,116 eval items, 186 offer at least one function whose name, lowercased with everything but letters and digits removed, also appears in the training rows. There are 67 distinct shared names, the most common of them generic, such as `convert` and `search`. A shared name doesn't mean the same tool, either: the two can take different arguments or do different things.
 
-None of our 1,000 test requests appears in a training row, and none of BFCL's eval items in any category. That's an exact match after lowercasing and collapsing spaces, so a request with one word changed wouldn't be found: the check rules out copies, not close rewordings. The rule does find repeats where they exist: 136 of ToolACE's rows repeat another row's first request, 68 different requests in all. And none of our test requests is among the 5,000 tasks of our train split, which the generator keeps apart.
+<mark class="hl hl-takeaway" id="hl-58a5a4" markdown="span">So the test requests are new by exact match, but some tool names and kinds of tool are familiar. The results measure how the model does on requests it hasn't seen, not necessarily on tools it hasn't seen.</mark>
 
-Then our 11 tools, by name and by a keyword from the name ([`kind_count`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py) counts the keyword columns):
-
-<!-- RECEIPT: r4a-overlap-tools -->
-```text
-  same name: rows offering a tool with exactly this normalized name
-  (lowercased, all but a-z and 0-9 removed: Get Stock Price is
-  get_stock_price). rows: rows offering any tool whose normalized
-  name contains the keyword (a row counts once); names: how many
-  distinct such names. Out of 8504 rows.
-
-  tool                         role  same name   keyword  rows  names
-  ---------------------------------------------------------------------
-  calculator              task tool          0  calculat   340    245
-  search_contacts         task tool          3   contact    75     33
-  get_calendar_event      task tool          0  calendar    97     36
-  create_calendar_event   task tool          0  calendar    97     36
-  search_documents        task tool          1  document   126     69
-  send_email             distractor          5     email   211    103
-  delete_calendar_event  distractor          0  calendar    97     36
-  get_weather            distractor          3   weather    68     69
-  set_reminder           distractor          0  reminder     1      1
-  get_stock_price        distractor         10     stock   365    186
-  translate_text         distractor          2  translat    88     41
-```
-
-Five of the eleven, `calculator`, the three calendar tools and `set_reminder`, never appear by name. The other six appear in at most 10 rows each; `get_stock_price` is the 10. Tools of the same kind are common, though. A tool with "calculat" in its name is offered in 340 rows, and one with "stock" in 365. A keyword match is rough, since it also catches tools of another kind that share the word, like Economic Events Calendar under "calendar". So a name the model has never seen can still belong to a kind of tool it has, as [§2](#checking-a-call) warned.
-
-BFCL's tools are counted by name too. An eval item counts if any function it offers has a name some training row also offers ([`items_sharing`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py) and [`shared_names`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py)):
-
-<!-- RECEIPT: r4a-overlap-bfcl -->
-```text
-  A BFCL function's name: its last dotted part (math.factorial is
-  factorial), normalized as above; found if a training row offers a
-  tool with that normalized name.
-
-  category           items sharing a name  items
-  ------------------------------------------------
-  simple                               48    360
-  multiple                             49    180
-  parallel                             28    180
-  parallel_multiple                    44    180
-  irrelevance                          17    216
-  all                                 186   1116
-
-  distinct shared names              67
-  The 8 in the most BFCL items (BFCL items / ToolACE rows):
-  name (normalized)     BFCL items  ToolACE rows
-  ------------------------------------------------
-  convert                       18            13
-  calculatebmi                  14             9
-  search                        10           103
-  getstockprice                  9            10
-  weatherforecast                9             5
-  calculatefuturevalue           7             1
-  sentimentanalysis              7             3
-  calculatedistance              6             4
-```
-
-186 of the 1,116 eval items offer a function whose name ToolACE also has. The names shared most often are generic: `convert`, `calculatebmi`, `search`, and `search` alone is offered in 103 training rows. ToolACE's paper doesn't report checking its data against BFCL ([Liu et al.](https://arxiv.org/abs/2409.00920)), and the BFCL categories used here (BFCL calls them its AST categories, because it checks their calls by parsing them, [§2](#checking-a-call)) are built from functions in "popular GitHub repositories (top 100 starred)" ([Patil et al., App. E.1](#references)).
+The checks compare text and names and run no model. The counting is in [`tinytools/src/tinytools/overlap.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py), and the full counts by tool and by BFCL category are in [Validation and reproducibility](#sft-validation).
 
 #### Training {#training}
 
@@ -1601,6 +1528,22 @@ Of the 500 rows whose tool list isn't JSON, 14 have no tool list at all.
 
 The real arm and every control set have the same 8,504 rows, 8,571 assistant turns and 13,550 calls.
 
+**The control's draws.** How often each control set drew the tool the replaced call used, against chance ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
+
+<!-- RECEIPT: r4a-chance -->
+```text
+  control calls (every seed)         13550
+  expected to draw it (sum of 1/k)   3744.4 (sd 49.9)
+
+  control set  drew the replaced call's tool
+  --------------------------------------------
+  seed 1               3785 of 13550 (27.9%)
+  seed 2               3719 of 13550 (27.4%)
+  seed 3               3711 of 13550 (27.4%)
+```
+
+The expected count is the sum of $$1/k$$ over the 13,550 calls, and sd 49.9 is how far chance alone would typically move it. All three seeds land within one sd of 3,744.4.
+
 **Where the control's arguments come from** ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
 
 <!-- RECEIPT: r4a-args -->
@@ -1667,6 +1610,92 @@ I built the training sets on the Mac with Qwen2.5-0.5B-Instruct's tokenizer, pos
 ```
 
 `<|im_end|>`, the token that ends a turn, is scored in every one of the 8,571 assistant turns, so the model learns where a call stops.
+
+**Train–test overlap.** The blocks behind [Checking train–test overlap](#train-test-overlap) come from [`cmd_toolace_overlap`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the counting in [`tinytools/src/tinytools/overlap.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py) ([`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py)). It runs no model. First, the requests:
+
+<!-- RECEIPT: r4a-overlap-requests -->
+```text
+  Rule: a request is found if, with runs of whitespace collapsed to
+  one space and lowercased, it equals a user turn of a training row.
+
+  our test requests (n=1000)         0 found
+
+  BFCL eval items, by category (found: any of its user turns):
+  category           items  found
+  ---------------------------------
+  simple               360      0
+  multiple             180      0
+  parallel             180      0
+  parallel_multiple    180      0
+  irrelevance          216      0
+
+  Contrast: the same rule where repeats exist, and where our task
+  generator keeps them out:
+    ToolACE rows repeating a request 136 (first user turns; 68 texts)
+    test in our train (n=5000)       0 found
+```
+
+The rule does find repeats where they exist: 136 of ToolACE's rows repeat another row's first request, 68 different requests in all. And none of our test requests is among the 5,000 tasks of our train split, which the generator keeps apart.
+
+Then our 11 tools, by name and by a keyword from the name ([`kind_count`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py) counts the keyword columns):
+
+<!-- RECEIPT: r4a-overlap-tools -->
+```text
+  same name: rows offering a tool with exactly this normalized name
+  (lowercased, all but a-z and 0-9 removed: Get Stock Price is
+  get_stock_price). rows: rows offering any tool whose normalized
+  name contains the keyword (a row counts once); names: how many
+  distinct such names. Out of 8504 rows.
+
+  tool                         role  same name   keyword  rows  names
+  ---------------------------------------------------------------------
+  calculator              task tool          0  calculat   340    245
+  search_contacts         task tool          3   contact    75     33
+  get_calendar_event      task tool          0  calendar    97     36
+  create_calendar_event   task tool          0  calendar    97     36
+  search_documents        task tool          1  document   126     69
+  send_email             distractor          5     email   211    103
+  delete_calendar_event  distractor          0  calendar    97     36
+  get_weather            distractor          3   weather    68     69
+  set_reminder           distractor          0  reminder     1      1
+  get_stock_price        distractor         10     stock   365    186
+  translate_text         distractor          2  translat    88     41
+```
+
+`get_stock_price` is the tool named in 10 rows. The keyword column also catches tools of another kind that share the word, like Economic Events Calendar under "calendar".
+
+BFCL's tools are counted by name too. An eval item counts if any function it offers has a name some training row also offers ([`items_sharing`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py) and [`shared_names`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py)):
+
+<!-- RECEIPT: r4a-overlap-bfcl -->
+```text
+  A BFCL function's name: its last dotted part (math.factorial is
+  factorial), normalized as above; found if a training row offers a
+  tool with that normalized name.
+
+  category           items sharing a name  items
+  ------------------------------------------------
+  simple                               48    360
+  multiple                             49    180
+  parallel                             28    180
+  parallel_multiple                    44    180
+  irrelevance                          17    216
+  all                                 186   1116
+
+  distinct shared names              67
+  The 8 in the most BFCL items (BFCL items / ToolACE rows):
+  name (normalized)     BFCL items  ToolACE rows
+  ------------------------------------------------
+  convert                       18            13
+  calculatebmi                  14             9
+  search                        10           103
+  getstockprice                  9            10
+  weatherforecast                9             5
+  calculatefuturevalue           7             1
+  sentimentanalysis              7             3
+  calculatedistance              6             4
+```
+
+The names shared most often are generic: `convert`, `calculatebmi`, `search`, and `search` alone is offered in 103 training rows. ToolACE's paper doesn't report checking its data against BFCL ([Liu et al.](https://arxiv.org/abs/2409.00920)), and the BFCL categories used here (BFCL calls them its AST categories, because it checks their calls by parsing them, [§2](#checking-a-call)) are built from functions in "popular GitHub repositories (top 100 starred)" ([Patil et al., App. E.1](#references)).
 
 **Determinism.** Seed 1's real run was trained a second time, in a second process, for each model, and matched the first exactly: all 1,064 losses and every bit of the adapter (the "real again" rows and the determinism lines in the two loss blocks above).
 
