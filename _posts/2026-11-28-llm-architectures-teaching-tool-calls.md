@@ -1315,7 +1315,7 @@ Each run's loss at the first step and the last (same report, [`_r4d`](https://gi
 
 The first-step losses differ by seed because each seed's first step draws different rows. Both arms bring their loss down, but the real arm much further. It ends at 0.0644, 0.0714 and 0.0718: ToolACE's calls follow from their requests, so the model can learn to predict them. The control ends at 0.4149, 0.5154 and 0.4659, because its tool is drawn at random and its arguments come from another row, and nothing in the prompt can predict those. The "real again" row is seed 1 trained a second time, which matched exactly ([Validation and reproducibility](#sft-validation)).
 
-A low training loss only says the model fits the rows it trained on. It doesn't say the model learned to call tools on requests it hasn't seen. That's what the held-out test sets are for, and [§5](#what-sft-changed) puts both arms on them.
+<mark class="hl hl-insight" id="hl-211d9d" markdown="span">A low training loss only says the model fits the rows it trained on. It doesn't say the model learned to call tools on requests it hasn't seen. That's what the held-out test sets are for, and [§5](#what-sft-changed) puts both arms on them.</mark>
 
 #### The base model: four untrained rows get their own fix {#the-base-model}
 
