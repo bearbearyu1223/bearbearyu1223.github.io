@@ -15,8 +15,6 @@ pin: false
 published: false
 ---
 
-<!-- FOR HAN. Decided: the decline sentence stays "None of the tools I have can do that." (no re-run). Also decided: "Rule A" renamed "verb only"; §2 split into "§2 the tasks" and "§3 where RL starts". Milestone 1 receipts trimmed so no plan IDs show. Title and date are yours too. -->
-
 ## From demonstrations to a reward
 
 In [post 8](/posts/llm-architectures-learning-from-rewards/) I trained a model with a reward instead of right answers, which is **reinforcement learning** (RL): for each multiplication problem it wrote eight answers, a program scored each one, and GRPO (Group Relative Policy Optimization) pushed it toward the answers that beat their group's average. In [post 9](/posts/llm-architectures-teaching-tool-calls/) I taught a small model to call tools the older way, by showing it examples of good calls, and that post ended where this one starts: with a model that calls tools and still gets enough of them wrong for a reward to have something to work with.
@@ -43,7 +41,7 @@ So the post asks:
 4. Offered one tool, does RL read it, or only change how often it calls? And does it undo post 9's habit of rarely calling with one function, which here shows only on BFCL? ([§3](#the-start), [§6](#what-rl-changed))
 5. Does the reward add anything over simply showing the model the right answers to the same prompts? ([§4](#the-reward-and-the-controls), [§6](#what-rl-changed))
 
-Other people's results don't settle what to expect. ToolRL ([Qian et al. §4.3](#references)) ran GRPO on tool calls from Qwen2.5 models with and without SFT first. With no SFT, a **cold start** in their term, it did better on BFCL overall than starting from SFT: "this setup still underperforms compared to cold start GRPO. We hypothesize that SFT initialization leads to memorization and overfitting."
+Other people's results don't settle what to expect. ToolRL ([Qian et al. §4.3](#references)) ran GRPO on tool calls from Qwen2.5 Instruct models with and without SFT first. With no SFT, a **cold start** in their term, it did better on BFCL overall than starting from SFT: "this setup still underperforms compared to cold start GRPO. We hypothesize that SFT initialization leads to memorization and overfitting."
 
 On BFCL's irrelevance items, though, their 1.5B model went the other way, 56.44 from a cold start against 58.63 after SFT. Their setup also differs from mine. Their SFT start was 400 rows carrying written-out reasoning from DeepSeek-R1, and RL drew 4 samples per prompt, ran once per setting and had no **KL term**, the penalty for drifting from the starting model that [§1](#the-loop-on-tool-calls) describes.
 
@@ -141,7 +139,7 @@ Post 8's loop has four steps. Take a prompt, sample several replies to it, score
                                      else 0
 ```
 
-The request is a contacts job and the only tool on offer looks up calendar events, so the right answer is to decline.
+The request is a contacts job and the only tool on offer looks up calendar events, so the right answer is to decline. In the reward line, `<|im_end|>` is the token that ends a turn, and the cap is the most tokens a reply may run to (512 here) before it's cut off.
 
 **The reply** is either a call, a `<tool_call>` tag with JSON inside naming a tool and its arguments, or something else: an answer in prose, a refusal, an empty turn.
 
