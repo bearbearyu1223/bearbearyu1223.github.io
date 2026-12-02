@@ -52,7 +52,7 @@ The training is **supervised fine-tuning** (SFT): showing the model conversation
 
 #### What did SFT teach the base model? {#short-base}
 
-I started with Qwen2.5-1.5B, the base model, which hadn't been instruction-tuned and never wrote a call in the format the prompt asks for. <mark class="hl hl-insight" id="hl-fcd179" markdown="span">One obstacle was in its weights: the four special tokens that mark conversation turns and tool calls have nearly the same **embedding**, the vector the model reads for a token, so it can't tell them apart. I trained those four embeddings along with the LoRA adapters (LoRA is low-rank adaptation: small trainable matrices added beside the model's frozen weights, [post 6](/posts/llm-architectures-lora/))</mark> ([§4](#the-base-model)).
+I started with Qwen2.5-1.5B, the base model, which hadn't been instruction-tuned and never wrote a call in the format the prompt asks for. <mark class="hl hl-insight" id="hl-fcd179" markdown="span">One obstacle was in its weights: the four special tokens that mark conversation turns and tool calls have nearly the same **embedding**, the vector the model reads for a token, so it can barely tell them apart. I trained those four embeddings along with the LoRA adapters (LoRA is low-rank adaptation: small trainable matrices added beside the model's frozen weights, [post 6](/posts/llm-architectures-lora/))</mark> ([§4](#the-base-model)).
 
 Untrained, it never put a call between the `<tool_call>` tags the prompt asks for, but it sometimes wrote a call's JSON, the plain-text form a call is written in ([§1](#what-a-tool-call-is)), without them. To give it credit for those, I scored the base model **tag-free**, without requiring the tags. Even read that way, it got only 12.3% of our tasks that need a call right. After SFT it got 86.6%, 74.3 points more, with an interval (the range the gain could plausibly move over, from resampling the tasks) of [+71.4, +77.3]. That passed the test I fixed before training, a gain whose interval excludes 0, so the base model is the clearest example of what SFT can teach ([§5](#what-sft-gives-the-base-model)).
 
@@ -1715,9 +1715,7 @@ For BFCL, only the last part of a dotted function name is compared, so `math.fac
   calculatedistance              6             4
 ```
 
-Of BFCL's 1,116 eval items, 186 offer at least one function whose name appears in the training rows, with 67 distinct shared names. The names shared most often include generic ones, `convert` and `search`, and `search` alone is offered in 103 training rows. ToolACE's paper doesn't report checking its data against BFCL ([Liu et al.](https://arxiv.org/abs/2409.00920)), and the BFCL categories used here (BFCL calls them its AST categories, because it checks their calls by parsing them, [§2](#checking-a-call)) are built from functions in "popular GitHub repositories (top 100 starred)" ([Patil et al., App. E.1](#references)).
-
-Sharing a function name isn't the same as sharing a request or its correct arguments. Still, zero exact matches doesn't make BFCL independent of ToolACE. BFCL is held out at the request level under this check, but its function vocabulary isn't entirely unfamiliar.
+The block breaks [Checking train–test overlap](#train-test-overlap)'s 186 items down by BFCL category. `search`, the most generic shared name, is offered in 103 training rows. ToolACE's paper doesn't report checking its data against BFCL ([Liu et al.](https://arxiv.org/abs/2409.00920)), and the BFCL categories used here (BFCL calls them its AST categories, because it checks their calls by parsing them, [§2](#checking-a-call)) are built from functions in "popular GitHub repositories (top 100 starred)" ([Patil et al., App. E.1](#references)).
 
 **5. Training configuration and determinism.**
 
