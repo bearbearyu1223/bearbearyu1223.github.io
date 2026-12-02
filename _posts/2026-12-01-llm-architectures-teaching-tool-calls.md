@@ -1218,7 +1218,7 @@ Each arm trains three times, from three random **seeds** (the number that sets a
 
 #### Preparing the training sets {#preparing-the-training-sets}
 
-Both arms train on the same ToolACE rows: the same requests, the same tool lists, the same replies that don't call, and the same number of calls in each call turn. Only the calls differ. The real arm learns ToolACE's own calls, and the control learns random calls in their place. That lets us test whether learning the link between a request and its call matters.
+Both arms train on the same ToolACE rows: the same requests, the same tool lists, the same replies that don't call, and the same number of calls in each call turn. Only the calls differ.
 
 **Selecting the training rows.** ToolACE has 11,300 rows. Four cuts, made one after another, leave the rows each arm trains on:
 
@@ -1239,7 +1239,7 @@ The third cut has a side effect. Every training row left that offers exactly one
 ![A funnel of horizontal bars, one scale, bar length the number of rows, titled From ToolACE's rows to the rows each arm trains on. ToolACE on Hugging Face: 11,300 rows. English: 11,282, with 18 Chinese rows dropped. Converted to Qwen's format: 10,782, with 500 tool lists not in JSON, dropped. Offer a choice, or make no call: 8,518, with 2,264 rows with one tool and a call left out, because the control would always draw the right tool. Without broken turns: 6,975 with a call and 1,529 with no call, the no-call block split into 767 offering two or more tools, 514 offering one tool (hatched) and 248 with an empty tool list, with 14 rows dropped, 5 with an empty reply turn and 9 with a call written in a text reply. Below a rule, two bars of equal length. Real arm, 8,504: 6,975 with ToolACE's call in blue, then the same 767, 514 hatched and 248 no-call rows; control, 8,504: 6,975 with a random call in green and the same three no-call blocks, bracketed as the same rows in both arms; the 514 hatched rows are the only one-tool rows left. A note under the funnel: every row is cut after its first call turn](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/toolace-funnel-dark.png){: .dark width="1000" height="644" }
 _From ToolACE's 11,300 rows to the 8,504 each arm trains on. Leaving out the one-tool rows with a call makes the random-call control meaningful, but adds a bias: all the one-tool rows left (hatched) are rows where the assistant doesn't call._
 
-**Checking the random-call control.** The control isn't guaranteed to be wrong. Each of its calls goes to a tool drawn at random from the row's list, with arguments copied from another row's call to that tool, or built when no other row calls it (see *The control: random calls* above). If a row offers $$k$$ tools, a random pick has a $$1/k$$ chance of choosing the tool the real call used.
+**Checking the random-call control.** The control isn't guaranteed to be wrong. If a row offers $$k$$ tools, a random pick has a $$1/k$$ chance of choosing the tool the real call used.
 
 Across the 13,550 calls, the expected number of matching tools, the sum of $$1/k$$ over the calls, is 3,744.4. The three seeds' control sets draw the matching tool 3,785, 3,719 and 3,711 times (27.4% to 27.9%), close to that. Picking the right tool isn't the same as making the right call, though. Whole calls, arguments included, match far less often: 267 to 300 of the 13,550, many of them because the drawn tool takes no arguments, so there's only one call it can make.
 
@@ -1265,7 +1265,7 @@ The checks compare text and names and run no model. The counting is in [`tinytoo
 
 #### Training {#training}
 
-Both arms start from Qwen2.5-1.5B-Instruct and use the same training settings, fixed before the experiment. As decided in Milestone 0 ([§3](#choosing-the-model)), I use LoRA with rank 16: the model's original weights stay frozen, and only the added adapter matrices are trained.
+Both arms start from Qwen2.5-1.5B-Instruct and use the same training settings, fixed before the experiment. As decided in Milestone 0 ([§3](#choosing-the-model)), I use LoRA at rank 16.
 
 An **epoch** is one pass through the training rows. Each optimizer step processes up to 16 rows, split into smaller **micro-batches** to fit GPU memory. Their gradients accumulate before the model updates once. The learning rate climbs from 0 during the first 32 steps (the **warmup**), then falls to 0 along a cosine curve.
 
@@ -1281,7 +1281,7 @@ An **epoch** is one pass through the training rows. Each optimizer step processe
 | Sequence length | at most 3,072 tokens; longest row 2,975; no truncation |
 | Loss | mean over scored tokens per optimizer step |
 
-**Paired runs.** For each seed, the real and control runs share the same LoRA initialization and row-shuffle order. The real dataset stays fixed, while the control's calls are randomized using that seed. So the two runs of a pair share the initialization, the data order and the training configuration, and differ in the calls they're trained to write. This controls for initialization and data order when I compare the two arms.
+**Paired runs.** For each seed, the real and control runs share the same LoRA initialization and row-shuffle order. The real dataset stays fixed, while the control's calls are randomized using that seed. So the two runs of a pair differ only in the calls they're trained to write, which controls for initialization and data order when I compare the arms.
 
 The adapters are kept in float32 (32-bit numbers), which helps preserve small updates, while the frozen model uses bfloat16, a 16-bit format that's more memory-efficient. No row is cut to fit the length limit, so the model sees every tool list in full. Each run took about 22 minutes on the A100, loading included.
 
@@ -1418,7 +1418,7 @@ It's 1 when two arrows point the same way and drops below 1 as they turn apart. 
   pairwise cosine, after             0.9139 to 0.9269
 ```
 
-`<|im_start|>`, which opens every turn, moved least, and the other three more than twice as far. Before training every pairwise cosine was 1.0000, and after it they run from 0.9139 to 0.9269 in this run. Across all six base-arm runs they end between 0.9100 and 0.9301, close to the instruct model's 0.9201 to 0.9482. The output layer can now give ending a turn and opening a call different scores.
+`<|im_start|>`, which opens every turn, moved least, and the other three more than twice as far. Across all six base-arm runs they end between 0.9100 and 0.9301, close to the instruct model's 0.9201 to 0.9482. The output layer can now give ending a turn and opening a call different scores.
 
 **How did the base model train?** With the four embedding corrections training alongside LoRA, I repeat the same SFT as for the instruct model: three seeds of the real arm, three of the control, and 1,064 optimizer steps per run. I also repeat seed 1's real run, to check it reproduces. The first- and final-step losses, from the base report ([`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py); the full log is in [Validation and reproducibility](#sft-validation)):
 
@@ -1435,8 +1435,6 @@ The base model starts with a much higher loss than the instruct model. Its real 
 
 But after 1,064 steps the gap has nearly closed. The base model's final losses are 0.0723 to 0.0783, close to the instruct arm's 0.0644 to 0.0718. The control finishes much higher, at 0.4122 to 0.5212.
 
-Each run took 22.3 to 22.4 minutes, loading included. Seed 1's real run, repeated in a separate process, matched at all 1,064 steps, and its saved adapter, the four corrections included, was bitwise identical.
-
 **What does this tell us?** With LoRA and the four corrections trained together, the base model fits ToolACE's training rows nearly as well as the instruct model. There are two limits to that.
 
 First, I haven't isolated what the corrections contribute. The tied-score argument explains why LoRA alone can't separate the four tokens' scores, but it doesn't say how much the corrections improve training or accuracy. Measuring that would take a base-model run with LoRA alone, which I didn't do.
@@ -1451,7 +1449,7 @@ This section collects the checks behind the experiment: how I built the training
 
 **1. Preparing ToolACE.** Both models, base and instruct, train on exactly the same rows: the real set and the three control sets built here once. The base model's prompts use the instruct model's chat template, so the rendered rows are identical too. The reasons for each cut are in [Preparing the training sets](#preparing-the-training-sets); these are the counts behind them.
 
-**Language and tool formats.** The language rule drops a row if a CJK ideograph appears in the first 200 characters of its system prompt: 18 rows. It's a simple rule, not a language detector; 25 rows have a CJK ideograph somewhere. The 500 format variants break down by how the tool list is written; "JSON with other keys" uses `tool_name`, `definition` and `arguments` in place of `name`, `description` and `parameters`. From [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+**Language and tool formats.** The language rule drops a row if a CJK (Chinese, Japanese or Korean) ideograph appears in the first 200 characters of its system prompt: 18 rows. It's a simple rule, not a language detector; 25 rows have a CJK ideograph somewhere. The 500 format variants break down by how the tool list is written; "JSON with other keys" uses `tool_name`, `definition` and `arguments` in place of `name`, `description` and `parameters`. From [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r4a-language -->
 ```text
@@ -1547,7 +1545,7 @@ This section collects the checks behind the experiment: how I built the training
 
 **2. Checking the random-call control.**
 
-The control keeps each row's structure but replaces every real call with a call to a tool drawn at random from the row's list, with arguments that don't come from the row. Two things need checking: that the tool really is drawn at random, and that the arguments never come from the row's own call.
+Two things need checking: that the tool really is drawn at random, and that the arguments never come from the row's own call.
 
 **Which tool it draws.** If a row offers $$k$$ tools, a uniform draw has a $$1/k$$ chance of picking the tool the real call used. Summed over the 13,550 calls, that gives an expected 3,744.4 matches, with a standard deviation (sd) of 49.9, which is how far chance alone would typically move the count ([`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py)):
 
@@ -1596,9 +1594,7 @@ All three seeds land within one sd of 3,744.4, as a random draw should.
 
 The `taken from the row itself` line is 0 for every seed. Built calls are the largest group, 7,203 of 13,550 for seed 1, so in more than half the control's calls no other row calls the drawn tool. **Other schema** means another row calls a tool of the same name but lists its parameters differently, and its arguments are copied anyway.
 
-A few control calls still equal the real call: 300, 277 and 267 across the three seeds. These are coincidences. The drawn tool is the right one and the copied arguments happen to match, or the tool takes no arguments, so there's only one call it can make.
-
-So the control isn't guaranteed to be wrong on every row. What matters is that it picks its calls without using the request's intended answer. It also isn't a perfectly isolated test of whether a call is right: besides breaking the link to the request, it changes the argument values, sometimes the argument schema, and the number of scored tokens (part 3).
+The 300, 277 and 267 calls that equal the real one are coincidences, as the footer says. What matters is that the control picks its calls without using the request's intended answer.
 
 **3. Which tokens contribute to training.**
 
