@@ -448,6 +448,7 @@ Every pile has the same **60/20/20 mix** of task kinds: 60% choose+fill, 20% tri
 The same counts by the tool each task needs. For a no-tool-fits task, the tool is the one the request would need, which is never offered:
 
 <!-- TABLE FROM: r2a-tools -->
+
 | Kind | Tool the task needs | test | dev | train | train-sample |
 |---|---|--:|--:|--:|--:|
 | choose+fill | `calculator` | 120 | 24 | 600 | 45 |
@@ -1246,6 +1247,7 @@ Both arms train on the same ToolACE rows: the same requests, the same tool lists
 **Selecting the training rows.** ToolACE has 11,300 rows. Four cuts, made one after another, leave the rows each arm trains on:
 
 <!-- TABLE CHECKED: r4a-language,r4a-convert,r4a-rows -->
+
 | Rows | Decision | Reason | Rows left |
 |---|---|---|---|
 | 18 in Chinese | Dropped | Keep the training rows in English | 11,282 |
@@ -1294,6 +1296,7 @@ Both arms start from Qwen2.5-1.5B-Instruct and use the same training settings, f
 An **epoch** is one pass through the training rows. Each optimizer step processes up to 16 rows, split into smaller **micro-batches** to fit GPU memory. Their gradients accumulate before the model updates once. The learning rate climbs from 0 during the first 32 steps (the **warmup**), then falls to 0 along a cosine curve.
 
 <!-- TABLE CHECKED: r4c -->
+
 | Setting | Value |
 |---|---|
 | Training | 8,504 rows per arm, 2 epochs, 1,064 optimizer steps |
@@ -1355,6 +1358,7 @@ But the base model needs one more change before training.
 **Four special tokens that look the same to the model.** Qwen's chat and tool-call format relies on four special tokens:
 
 <!-- TABLE CHECKED: r4e-rows -->
+
 | Token | id | What it marks |
 |---|---|---|
 | `<|im_start|>` | 151644 | the start of a turn |
@@ -1367,6 +1371,7 @@ Each token has its own id in the tokenizer. The model turns each id into a vecto
 You might expect four tokens that mean different things to have different rows. In the base model they're nearly identical. Before training, I compared each row with `<|im_start|>`'s row in the same model, using **cosine similarity**, which is 1 when two vectors point in exactly the same direction:
 
 <!-- TABLE FROM: r4e-rows -->
+
 | Token | Base model cosine | Instruct model cosine |
 |---|--:|--:|
 | `<|im_start|>` | 1.0000 | 1.0000 |
