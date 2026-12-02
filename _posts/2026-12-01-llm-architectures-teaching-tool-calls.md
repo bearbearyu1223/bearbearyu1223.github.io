@@ -12,7 +12,7 @@ description: >-
   instruct model that can, measured against a control trained on random calls
   so the format can be told apart from the skill.
 math: true
-pin: false
+pin: true
 published: true
 ---
 
