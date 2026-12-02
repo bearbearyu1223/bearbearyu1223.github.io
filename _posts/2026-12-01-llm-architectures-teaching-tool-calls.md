@@ -52,7 +52,7 @@ The training is **supervised fine-tuning** (SFT): showing the model conversation
 
 #### What did SFT teach the base model? {#short-base}
 
-I started with Qwen2.5-1.5B, the base model, which hadn't been instruction-tuned and never wrote a call in the format the prompt asks for. <mark class="hl hl-insight" id="hl-fcd179" markdown="span">One obstacle was in its weights: the four special tokens that mark conversation turns and tool calls all share the same **embedding**, the vector the model reads for a token, so it can't tell them apart. I trained those four embeddings along with the LoRA adapters (LoRA is low-rank adaptation: small trainable matrices added beside the model's frozen weights, [post 6](/posts/llm-architectures-lora/))</mark> ([§4](#the-base-model)).
+I started with Qwen2.5-1.5B, the base model, which hadn't been instruction-tuned and never wrote a call in the format the prompt asks for. <mark class="hl hl-insight" id="hl-fcd179" markdown="span">One obstacle was in its weights: the four special tokens that mark conversation turns and tool calls have nearly the same **embedding**, the vector the model reads for a token, so it can't tell them apart. I trained those four embeddings along with the LoRA adapters (LoRA is low-rank adaptation: small trainable matrices added beside the model's frozen weights, [post 6](/posts/llm-architectures-lora/))</mark> ([§4](#the-base-model)).
 
 Untrained, it never put a call between the `<tool_call>` tags the prompt asks for, but it sometimes wrote a call's JSON, the plain-text form a call is written in ([§1](#what-a-tool-call-is)), without them. To give it credit for those, I scored the base model **tag-free**, without requiring the tags. Even read that way, it got only 12.3% of our tasks that need a call right. After SFT it got 86.6%, 74.3 points more, with an interval (the range the gain could plausibly move over, from resampling the tasks) of [+71.4, +77.3]. That passed the test I fixed before training, a gain whose interval excludes 0, so the base model is the clearest example of what SFT can teach ([§5](#what-sft-gives-the-base-model)).
 
@@ -984,7 +984,7 @@ Why did the base models fail so completely? Neither has a single right call or m
   bfcl greedy    124    0.64              504            121
 ```
 
-That doesn't necessarily mean the base models can't write a call. In the base model, the token that ends a turn and the token that opens a call have the same embedding, the vector the model reads for a token. This model also scores each possible next token with that same vector, so at any point in a reply the two tokens get the same score, and nothing the model computes from the context can make it prefer one to the other ([§4](#the-base-model) comes back to this). It also sometimes writes a call's JSON with no tags around it, which the strict check counts as no call; [§5](#what-sft-gives-the-base-model) reads the base model both ways.
+That doesn't necessarily mean the base models can't write a call. In the base model, the token that ends a turn and the token that opens a call have nearly the same embedding, the vector the model reads for a token. This model also scores each possible next token with that same vector, so at any point in a reply the two tokens get almost the same score, whatever the context ([§4](#the-base-model) comes back to this). It also sometimes writes a call's JSON with no tags around it, which the strict check counts as no call; [§5](#what-sft-gives-the-base-model) reads the base model both ways.
 
 #### LoRA: less memory, and the starting model one switch away {#why-lora}
 
@@ -1267,6 +1267,8 @@ The checks compare text and names and run no model. The counting is in [`tinytoo
 
 Both arms start from Qwen2.5-1.5B-Instruct and use the same training settings, fixed before the experiment. As decided in Milestone 0 ([§3](#choosing-the-model)), I use LoRA with rank 16: the model's original weights stay frozen, and only the added adapter matrices are trained.
 
+An **epoch** is one pass through the training rows. Each optimizer step processes up to 16 rows, split into smaller **micro-batches** to fit GPU memory. Their gradients accumulate before the model updates once. The learning rate climbs from 0 during the first 32 steps (the **warmup**), then falls to 0 along a cosine curve.
+
 | Setting | Value |
 |---|---|
 | Training | 8,504 rows per arm, 2 epochs, 1,064 optimizer steps |
@@ -1278,8 +1280,6 @@ Both arms start from Qwen2.5-1.5B-Instruct and use the same training settings, f
 | Precision | bfloat16 base weights and compute; float32 adapters, their gradients and the optimizer state |
 | Sequence length | at most 3,072 tokens; longest row 2,975; no truncation |
 | Loss | mean over scored tokens per optimizer step |
-
-An **epoch** is one pass through the training rows. Each optimizer step processes up to 16 rows, split into smaller **micro-batches** to fit GPU memory. Their gradients accumulate before the model updates once. The learning rate climbs from 0 during the first 32 steps (the **warmup**), then falls to 0 along a cosine curve.
 
 **Paired runs.** For each seed, the real and control runs share the same LoRA initialization and row-shuffle order. The real dataset stays fixed, while the control's calls are randomized using that seed. So the two runs of a pair share the initialization, the data order and the training configuration, and differ in the calls they're trained to write. This controls for initialization and data order when I compare the two arms.
 
