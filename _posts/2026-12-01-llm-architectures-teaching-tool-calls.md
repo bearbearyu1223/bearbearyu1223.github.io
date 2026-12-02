@@ -1420,20 +1420,15 @@ It's 1 when two arrows point the same way and drops below 1 as they turn apart. 
 
 `<|im_start|>`, which opens every turn, moved least, and the other three more than twice as far. Across all six base-arm runs they end between 0.9100 and 0.9301, close to the instruct model's 0.9201 to 0.9482. The output layer can now give ending a turn and opening a call different scores.
 
-**How did the base model train?** With the four embedding corrections training alongside LoRA, I repeat the same SFT as for the instruct model: three seeds of the real arm, three of the control, and 1,064 optimizer steps per run. I also repeat seed 1's real run, to check it reproduces. The first- and final-step losses, from the base report ([`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py); the full log is in [Validation and reproducibility](#sft-validation)):
+**How did the base model train?** With the four embedding corrections training alongside LoRA, I repeat the same SFT as for the instruct model: three seeds of the real arm, three of the control, and 1,064 optimizer steps per run. I also repeat seed 1's real run, to check it reproduces. Every run's first- and last-step loss, both models side by side, from the instruct and base reports ([`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py); the full logs are in [Validation and reproducibility](#sft-validation)):
 
-| Run | Seed | First-step loss | Final loss |
-|---|---|---|---|
-| Real arm | 1 | 1.2314 | 0.0723 |
-| Real arm | 2 | 1.0752 | 0.0765 |
-| Real arm | 3 | 1.1372 | 0.0783 |
-| Control | 1 | 1.8764 | 0.4122 |
-| Control | 2 | 1.8968 | 0.5212 |
-| Control | 3 | 1.7750 | 0.4614 |
+![A dumbbell chart of training loss, first step to last, for 12 runs. Instruct real arm, seeds 1-3: 0.4691 to 0.0644, 0.3244 to 0.0714, 0.1649 to 0.0718. Instruct control: 1.2322 to 0.4149, 1.1669 to 0.5154, 1.0152 to 0.4659. Base real arm: 1.2314 to 0.0723, 1.0752 to 0.0765, 1.1372 to 0.0783. Base control: 1.8764 to 0.4122, 1.8968 to 0.5212, 1.7750 to 0.4614.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/loss-dumbbell-light.png){: .light width="1000" height="547" }
+![A dumbbell chart of training loss, first step to last, for 12 runs. Instruct real arm, seeds 1-3: 0.4691 to 0.0644, 0.3244 to 0.0714, 0.1649 to 0.0718. Instruct control: 1.2322 to 0.4149, 1.1669 to 0.5154, 1.0152 to 0.4659. Base real arm: 1.2314 to 0.0723, 1.0752 to 0.0765, 1.1372 to 0.0783. Base control: 1.8764 to 0.4122, 1.8968 to 0.5212, 1.7750 to 0.4614.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/loss-dumbbell-dark.png){: .dark width="1000" height="547" }
+_Training loss at the first and last of 1,064 steps, every run. The base model starts far higher than the instruct model and ends almost level with it; the random-call control can't fit its rows on either model._
 
-The base model starts with a much higher loss than the instruct model. Its real runs' first-step losses run from 1.0752 to 1.2314, against 0.1649 to 0.4691 for the instruct arm. That fits Milestone 0, where the base model never wrote a correctly tagged call.
+The base model starts with a much higher loss than the instruct model. That fits Milestone 0, where the base model never wrote a correctly tagged call.
 
-But after 1,064 steps the gap has nearly closed. The base model's final losses are 0.0723 to 0.0783, close to the instruct arm's 0.0644 to 0.0718. The control finishes much higher, at 0.4122 to 0.5212.
+But after 1,064 steps the gap has nearly closed: the two models' real arms end almost level, while the control finishes much higher on both.
 
 **What does this tell us?** With LoRA and the four corrections trained together, the base model fits ToolACE's training rows nearly as well as the instruct model. There are two limits to that.
 
@@ -1443,7 +1438,7 @@ Second, a low training loss says how well the model fits the rows it trained on,
 
 #### Validation and reproducibility {#sft-validation}
 
-This section collects the checks behind the experiment: how I built the training data, whether the random-call control behaved as intended, which tokens the loss is computed on, how the training and test data overlap, and how to reproduce the SFT runs. Each part says what its check establishes and what it can't, then shows the program output behind it.
+This section collects the checks behind the experiment: how I built the training data, whether the random-call control behaved as intended, which tokens the loss is computed on, how the training and test data overlap, and how to reproduce the SFT runs.
 
 **Where the blocks come from.** The main entry points are [`cmd_toolace_stats`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), [`cmd_sft_data`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), [`cmd_toolace_overlap`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), [`cmd_sft_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) and [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), all in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py). The conversion is in [`tinytools/src/tinytools/toolace.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/toolace.py) ([`convert_row`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/toolace.py)), and the training sets are built in [`tinytools/src/tinytools/sft.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py) ([`build_sets`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sft.py)). Training runs in [`tinytools/src/tinytools/train.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/train.py) ([`train`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/train.py)), and the reports in [`tinytools/src/tinytools/sftrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py): `cmd_sft_report` runs [`run_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py), and `cmd_sft_check` runs [`run_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py). Each part below names the function that prints its blocks.
 
