@@ -1614,8 +1614,6 @@ Only the assistant's replies count toward the loss. The prompt and each assistan
   in both arms, so only call turns can move the ratio.
 ```
 
-Read the two ratio lines: the control sets have 0.9957 to 0.9962 times the real arm's tokens, and 0.9553 to 0.9605 times its scored tokens.
-
 **Tokenizer compatibility.** I built the training sets on the Mac with Qwen2.5-0.5B-Instruct's tokenizer and chat template, post 8's model and `sft-data`'s default, before Milestone 0 picked 1.5B. To make sure that didn't change the training inputs, the check before training renders every row again with Qwen2.5-1.5B-Instruct's tokenizer and template and compares. All 34,016 renderings match exactly, 8,504 rows in each of the four sets (the real one and three controls), so the token counts and loss masks above hold for the 1.5B runs (the training report's [`_r4c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r4c-tokens -->
@@ -1662,9 +1660,7 @@ These are the full counts behind [Checking train–test overlap](#train-test-ove
     test in our train (n=5000)       0 found
 ```
 
-None of our 1,000 test requests and none of BFCL's eval items matches. The contrast lines show that the rule does find repeats where they exist: 136 of ToolACE's rows repeat another row's first request, 68 different requests in all. And none of our test requests is among the 5,000 tasks of our train split, which the generator keeps apart.
-
-So the evaluation doesn't reuse identical requests. The check doesn't rule out paraphrases, similar tasks, or overlapping tool definitions.
+The contrast lines show that the rule does find repeats where they exist: 136 of ToolACE's rows repeat another row's first request, 68 different requests in all.
 
 **Tool names.** I also checked whether the test tools share names with tools offered in training. Names are normalized by lowercasing and removing everything but letters and digits. For our 11 task and distractor tools, the block counts the rows offering a tool with exactly that name, and the rows offering any tool whose name contains a keyword from it ([`kind_count`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/overlap.py) counts the keyword columns):
 
@@ -1724,7 +1720,7 @@ For BFCL, only the last part of a dotted function name is compared, so `math.fac
   calculatedistance              6             4
 ```
 
-Of BFCL's 1,116 eval items, 186 offer at least one function whose name appears in the training rows, with 67 distinct shared names. The names shared most often are generic: `convert`, `calculatebmi`, `search`, and `search` alone is offered in 103 training rows. ToolACE's paper doesn't report checking its data against BFCL ([Liu et al.](https://arxiv.org/abs/2409.00920)), and the BFCL categories used here (BFCL calls them its AST categories, because it checks their calls by parsing them, [§2](#checking-a-call)) are built from functions in "popular GitHub repositories (top 100 starred)" ([Patil et al., App. E.1](#references)).
+Of BFCL's 1,116 eval items, 186 offer at least one function whose name appears in the training rows, with 67 distinct shared names. The names shared most often include generic ones, `convert` and `search`, and `search` alone is offered in 103 training rows. ToolACE's paper doesn't report checking its data against BFCL ([Liu et al.](https://arxiv.org/abs/2409.00920)), and the BFCL categories used here (BFCL calls them its AST categories, because it checks their calls by parsing them, [§2](#checking-a-call)) are built from functions in "popular GitHub repositories (top 100 starred)" ([Patil et al., App. E.1](#references)).
 
 Sharing a function name isn't the same as sharing a request or its correct arguments. Still, zero exact matches doesn't make BFCL independent of ToolACE. BFCL is held out at the request level under this check, but its function vocabulary isn't entirely unfamiliar.
 
@@ -1765,7 +1761,7 @@ Both models train with the same LoRA configuration and procedure, and the base m
   randomness; control set N was drawn by sft-data with seed N.
 ```
 
-**Determinism.** I trained seed 1's real run a second time, in a separate process, for each model. For both, the repeat matched the original at all 1,064 optimizer steps, and the saved adapters, the four corrections included, were bitwise identical. The instruct model's check is at the bottom of its loss block in §4. The base model's is below, in the full log behind the loss table in [The base model](#the-base-model), with minutes per run ([`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
+**Determinism.** I trained seed 1's real run a second time, in a separate process, for each model. For both, the repeat matched the original at all 1,064 optimizer steps, and the saved adapters (the base model's with its four corrections) were bitwise identical. The instruct model's check is at the bottom of its loss block in §4. The base model's is below, in the full log behind the loss table in [The base model](#the-base-model), with minutes per run ([`_r4d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py)):
 
 <!-- RECEIPT: r4d-base -->
 ```text
@@ -1882,8 +1878,6 @@ The base report's training settings are the instruct arm's with the rows added. 
   trainable parameters, all          18,470,912
 ```
 
-Read the last line: 18,470,912 trainable parameters, LoRA's 18,464,768 plus the four rows' 6,144. The deltas sit in LoRA's AdamW group, with its learning rate, schedule and betas, and weight decay 0.
-
 **7. Verifying the original embedding problem.**
 
 Before training, I checked the four rows in both Qwen2.5-1.5B and Qwen2.5-1.5B-Instruct. This is the full check behind the cosine table in [The base model](#the-base-model), from [`_print_rows`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/sftrun.py), which [`cmd_sft_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) runs with `--profile base` on the A100 before training. Each cosine is with the same model's `<|im_start|>` row, and `largest |difference|` is the largest gap between two of the four rows in any one of their 1,536 numbers:
@@ -1925,15 +1919,13 @@ The count of added tokens, and the one that doesn't share `<|im_start|>`'s direc
 
 Of Qwen's 22 added tokens, `<|endoftext|>` is the only one below the threshold.
 
-These checks establish the starting condition behind the four corrections. [The base model](#the-base-model) shows that training separated the four rows, and [§5](#what-sft-gives-the-base-model) tests whether the trained model can call tools on tasks it hasn't seen.
-
 ---
 
 ### 5. What SFT changed {#what-sft-changed}
 
 Each model trained in two arms ([§4](#sft-and-the-control)): on ToolACE's real calls, which the tables from here call **SFT**, and on the control's random calls. Each arm trains three times with different seeds, each control sharing its seed with one real run, as in post 8, and every run is scored greedily on all of our test tasks and on BFCL's eval items, beside its untrained model.
 
-So what did the models actually learn? The results were more complicated than I expected. On our 800 tasks that need a call, SFT made the instruct model right 30.0 points more often. On BFCL's 900 call items, the same training took it from 85.1% right to 51.3%. Most of this section is about how both can be true. I eventually traced much of the BFCL drop to a choice I'd made, for the control's sake, when preparing both arms' training data, and it turned out to be one of the most useful lessons of the experiment.
+So what did the models actually learn? The results were more complicated than I expected. On our 800 tasks that need a call, SFT made the instruct model right 30.0 points more often. On BFCL's 900 call items, the same training took it from 85.1% right to 51.3%. Most of this section is about how both can be true.
 
 #### How I measure SFT's effect
 
@@ -2098,8 +2090,6 @@ Wrong arguments fell from 25.5% of tasks to 8.4% under SFT, 17.1 points. The con
 ```
 
 SFT didn't change it: −0.5 points, with an interval that includes 0, from a start of 1.5%. On BFCL's call items it moved slightly the other way, toward fewer wrong choices: −1.3 points [−2.5, −0.1], from 3.11% to 1.85% (same report, its BFCL choosing rows; not a primary comparison). The control is where choosing breaks, at 65.0%, which is what training on random tools should do ([the control's check](#what-sft-changed-validation)).
-
-So far the story is encouraging: SFT made the instruct model call more consistently and fill arguments better, without hurting how it chooses a tool.
 
 #### Better at calling, worse at declining {#what-it-cost}
 
@@ -2602,7 +2592,7 @@ From [`cmd_sft_report`](https://github.com/bearbearyu1223/tinytools/blob/main/sr
   control 3    400        397      3          0   0.8%     0.9
 ```
 
-The untrained model gives mixed groups on 197 of the 400 tasks, 49.3%, and the SFT runs on 31.5%, 31.8% and 27.0%. That's fewer, and still far above the 10% that condition (c) asked for. In post 8's unit it's 61.6 mixed groups per 1,000 answers untrained against 39.4, 39.7 and 33.8. The control has almost none, because it's all wrong on nearly every task.
+SFT leaves fewer mixed groups than the untrained model's 49.3%, and still far above the 10% that condition (c) asked for. The control has almost none, because it's all wrong on nearly every task.
 
 Fewer mixed groups can mean two very different things. A mixed task that becomes all right is one SFT taught, so a reward has less left to do there. A mixed task that becomes all wrong is damage. And an all-wrong task can become mixed, which is new signal. So the report follows each task from its untrained group to its group after training.
 
@@ -2704,7 +2694,7 @@ An all-right group gives GRPO nothing to push on, just like an all-wrong one, so
 
 ![A chart in two stacked panels titled Where the 400 tasks that need a call move, from the untrained model's group to the trained model's. Groups of 8 answers at T = 1: all wrong, mixed, all right; the noise floor is the untrained model sampled again, no training. A note under the title says the rows are the four movements named before the run plus, for the base model, its largest, and that tasks staying mixed or all right aren't shown, so rows don't sum to 100%. For each movement, three horizontal bars as a share of the 400 tasks, on one axis for both panels: the noise floor in grey with its 95% interval, SFT in blue and the control in green, each the mean of 3 seeds, and on the right SFT minus floor and control minus floor in points with 95% intervals. Top panel, Qwen2.5-1.5B-Instruct: mixed to all right, in bold, SFT taught it, less left for a reward: floor 8.0%, SFT 29.5%, control 0.0%; SFT minus floor +21.5 [+17.2, +25.9], control minus floor -8.0 [-10.8, -5.5]. All wrong to mixed, new signal for a reward: floor 3.0%, SFT 9.4%, control 0.0%; +6.4 [+3.8, +9.2] and -3.0 [-4.8, -1.5]. Mixed to all wrong, damage: floor 6.3%, SFT 0.7%, control 48.8%; -5.6 [-8.1, -3.2] and +42.5 [+37.6, +47.3]. All wrong to all wrong, neither model gets it in 8 tries: floor 16.8%, SFT 3.6%, control 19.8%; -13.2 [-16.5, -9.9] and +3.0 [+1.5, +4.8]. Bottom panel, Qwen2.5-1.5B (base), read tag-free: mixed to all right: floor 0.0%, SFT 3.8%, control 0.0%; +3.8 [+2.1, +5.6] and 0.0 [0.0, 0.0], the control's in grey because its interval includes 0. All wrong to mixed, in bold: floor 4.0%, SFT 42.8%, control 0.3%; +38.8 [+34.0, +43.5] and -3.8 [-5.8, -1.9]. Mixed to all wrong: floor 4.5%, SFT 0.2%, control 6.0%; -4.3 [-6.5, -2.5] and +1.5 [+0.5, +2.8]. All wrong to all wrong: floor 90.0%, SFT 4.8%, control 93.8%; -85.3 [-88.6, -81.8] and +3.8 [+1.9, +5.8]. A fifth base-model row, all wrong to all right, not named before the run: SFT 46.4% of task-runs pooled over 3 seeds, no floor shown.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/group-movements-light.png){: .light width="1000" height="1031" }
 ![A chart in two stacked panels titled Where the 400 tasks that need a call move, from the untrained model's group to the trained model's. Groups of 8 answers at T = 1: all wrong, mixed, all right; the noise floor is the untrained model sampled again, no training. A note under the title says the rows are the four movements named before the run plus, for the base model, its largest, and that tasks staying mixed or all right aren't shown, so rows don't sum to 100%. For each movement, three horizontal bars as a share of the 400 tasks, on one axis for both panels: the noise floor in grey with its 95% interval, SFT in blue and the control in green, each the mean of 3 seeds, and on the right SFT minus floor and control minus floor in points with 95% intervals. Top panel, Qwen2.5-1.5B-Instruct: mixed to all right, in bold, SFT taught it, less left for a reward: floor 8.0%, SFT 29.5%, control 0.0%; SFT minus floor +21.5 [+17.2, +25.9], control minus floor -8.0 [-10.8, -5.5]. All wrong to mixed, new signal for a reward: floor 3.0%, SFT 9.4%, control 0.0%; +6.4 [+3.8, +9.2] and -3.0 [-4.8, -1.5]. Mixed to all wrong, damage: floor 6.3%, SFT 0.7%, control 48.8%; -5.6 [-8.1, -3.2] and +42.5 [+37.6, +47.3]. All wrong to all wrong, neither model gets it in 8 tries: floor 16.8%, SFT 3.6%, control 19.8%; -13.2 [-16.5, -9.9] and +3.0 [+1.5, +4.8]. Bottom panel, Qwen2.5-1.5B (base), read tag-free: mixed to all right: floor 0.0%, SFT 3.8%, control 0.0%; +3.8 [+2.1, +5.6] and 0.0 [0.0, 0.0], the control's in grey because its interval includes 0. All wrong to mixed, in bold: floor 4.0%, SFT 42.8%, control 0.3%; +38.8 [+34.0, +43.5] and -3.8 [-5.8, -1.9]. Mixed to all wrong: floor 4.5%, SFT 0.2%, control 6.0%; -4.3 [-6.5, -2.5] and +1.5 [+0.5, +2.8]. All wrong to all wrong: floor 90.0%, SFT 4.8%, control 93.8%; -85.3 [-88.6, -81.8] and +3.8 [+1.9, +5.8]. A fifth base-model row, all wrong to all right, not named before the run: SFT 46.4% of task-runs pooled over 3 seeds, no floor shown.](/assets/picture/2026-12-19-llm-architectures-teaching-tool-calls/group-movements-dark.png){: .dark width="1000" height="1031" }
-_Beyond what sampling again moves, the instruct model's mixed groups mostly become all right. On the base model, SFT sends 42.8% of the tasks from all wrong to mixed, new signal for a reward, and 46.4% straight to all right. The control sends 48.8% of the instruct model's tasks from mixed to all wrong, and leaves the base model's all wrong on 93.8%._
+_Beyond what sampling again moves, the instruct model's mixed groups mostly become all right. On the base model, SFT sends 42.8% of the tasks from all wrong to mixed, new signal for a reward, and 557 of its 1,200 task-runs (3 seeds pooled) straight to all right. The control sends 48.8% of the instruct model's tasks from mixed to all wrong, and leaves the base model's all wrong on 93.8%._
 
 That leaves post 10 three starting points with signal for a reward: the untrained instruct model and both models after SFT. The base model after SFT stands out. It now calls tools, it's nearly as accurate on our tasks as the instruct model after SFT, and it still makes enough mistakes for a reward to work with. But it almost never declines where no tool fits ([§5](#what-sft-gives-the-base-model)), and while post 10's reward scores declining, GRPO can only push up a decline the model actually samples. Which start post 10 uses is its first question ([what's next](#whats-next)).
 
