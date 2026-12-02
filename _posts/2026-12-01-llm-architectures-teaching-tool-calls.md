@@ -445,29 +445,28 @@ Every pile has the same **60/20/20 mix** of task kinds: 60% choose+fill, 20% tri
   same 60/20/20 mix.
 ```
 
-The same counts by the tool each task needs, from [`cmd_tasks`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+The same counts by the tool each task needs. For a no-tool-fits task, the tool is the one the request would need, which is never offered:
 
-<!-- RECEIPT: r2a-tools -->
-```text
-  tool needed                    kind  test  dev  train  train-sample
-  ---------------------------------------------------------------------
-  calculator              choose+fill   120   24    600            45
-  search_contacts         choose+fill   120   24    600            72
-  get_calendar_event      choose+fill   120   24    600            61
-  create_calendar_event   choose+fill   120   24    600            59
-  search_documents        choose+fill   120   24    600            63
-  calculator              tricky args    50   10    250            28
-  search_contacts         tricky args    50   10    250            21
-  get_calendar_event      tricky args    50   10    250            23
-  create_calendar_event   tricky args    50   10    250            28
-  send_email             no tool fits    34    7    167            16
-  delete_calendar_event  no tool fits    34    7    167            22
-  get_weather            no tool fits    33    7    167            23
-  set_reminder           no tool fits    33    7    167            10
-  get_stock_price        no tool fits    33    6    166            13
-  translate_text         no tool fits    33    6    166            16
-  no tool fits: the tool the request needs, which is never offered.
-```
+<!-- TABLE FROM: r2a-tools -->
+| Kind | Tool the task needs | test | dev | train | train-sample |
+|---|---|--:|--:|--:|--:|
+| choose+fill | `calculator` | 120 | 24 | 600 | 45 |
+|  | `search_contacts` | 120 | 24 | 600 | 72 |
+|  | `get_calendar_event` | 120 | 24 | 600 | 61 |
+|  | `create_calendar_event` | 120 | 24 | 600 | 59 |
+|  | `search_documents` | 120 | 24 | 600 | 63 |
+| tricky args | `calculator` | 50 | 10 | 250 | 28 |
+|  | `search_contacts` | 50 | 10 | 250 | 21 |
+|  | `get_calendar_event` | 50 | 10 | 250 | 23 |
+|  | `create_calendar_event` | 50 | 10 | 250 | 28 |
+| no tool fits | `send_email` | 34 | 7 | 167 | 16 |
+|  | `delete_calendar_event` | 34 | 7 | 167 | 22 |
+|  | `get_weather` | 33 | 7 | 167 | 23 |
+|  | `set_reminder` | 33 | 7 | 167 | 10 |
+|  | `get_stock_price` | 33 | 6 | 166 | 13 |
+|  | `translate_text` | 33 | 6 | 166 | 16 |
+
+The printed block is in [Validation and reproducibility](#validation-and-reproducibility).
 
 <mark class="hl hl-takeaway" id="hl-8cf5a7" markdown="span">Each task offers the model 3 to 5 tools, 4 on average. If a tool fits the request, it's always one of them; the rest are there so the model has to choose. Most tasks offer at least one distractor among the rest: 939 of the 1,000 in test.</mark><label class="hl-mark hl-takeaway" for="hl-8cf5a7-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-8cf5a7-n"><span class="hl-note hl-takeaway" markdown="span">The dataset curation strategy</span> In the table, min, max and mean count the tools offered per task, and the last column counts the tasks offered at least one distractor ([`cmd_tasks`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) again):
 
@@ -997,6 +996,30 @@ The speeds are close, so the rest settles it. LoRA leaves more memory to spare w
 #### Validation and reproducibility {#validation-and-reproducibility}
 
 These are the checks behind the numbers above, and what it takes to rerun them.
+
+**Our tasks by tool.** The block behind the table in [§2](#checking-a-call), from [`cmd_tasks`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+
+<!-- RECEIPT: r2a-tools -->
+```text
+  tool needed                    kind  test  dev  train  train-sample
+  ---------------------------------------------------------------------
+  calculator              choose+fill   120   24    600            45
+  search_contacts         choose+fill   120   24    600            72
+  get_calendar_event      choose+fill   120   24    600            61
+  create_calendar_event   choose+fill   120   24    600            59
+  search_documents        choose+fill   120   24    600            63
+  calculator              tricky args    50   10    250            28
+  search_contacts         tricky args    50   10    250            21
+  get_calendar_event      tricky args    50   10    250            23
+  create_calendar_event   tricky args    50   10    250            28
+  send_email             no tool fits    34    7    167            16
+  delete_calendar_event  no tool fits    34    7    167            22
+  get_weather            no tool fits    33    7    167            23
+  set_reminder           no tool fits    33    7    167            10
+  get_stock_price        no tool fits    33    6    166            13
+  translate_text         no tool fits    33    6    166            16
+  no tool fits: the tool the request needs, which is never offered.
+```
 
 **Two checks on the same replies.** Our tasks scored by execution match (run the model's call and the reference call, then compare what they return) and by exact match (compare the calls themselves), both defined in [§2](#checking-a-call), from [`_score_body`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which prints all three of our tasks' blocks for [`cmd_rescore`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
