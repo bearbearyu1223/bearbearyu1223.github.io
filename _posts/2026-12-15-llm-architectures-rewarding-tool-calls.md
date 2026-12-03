@@ -4,58 +4,82 @@ date: 2026-12-15 09:00:00 -0800
 categories: [LLM Architecture Refresh, Tool Use]
 tags: [tool-calling, function-calling, reinforcement-learning, grpo, sft, bfcl, lora, qwen, pytorch]
 description: >-
-  Post 9's supervised fine-tuning taught a small base model to call tools, and
-  some habits came with it. In this post I point post 8's GRPO loop at those
-  calls, with execution match as the reward and declining rewarded where no
-  tool fits, and test whether the reward teaches the model to read the one
-  tool it's offered, or only changes how often it calls, against a
-  shuffled-reward control and SFT on the same prompts.
+  Can a reward teach a small model better tool-calling decisions, and does it
+  add anything over showing it the right answers? I point post 8's GRPO loop
+  at post 9's tool-calling model and test it against a shuffled-reward
+  control and SFT on the same prompts. RL learned to read the one tool it's
+  offered, but SFT on the same prompts did better on our tasks and trained
+  far faster, and on BFCL neither comes out ahead.
 math: true
 pin: false
 published: false
 ---
 
+{% include hl-legend.html %}
+
+In [post 9](/posts/llm-architectures-teaching-tool-calls/) I used supervised fine-tuning (SFT), training on examples of the right answer, to teach a small language model to call tools. It worked, but the model also picked up some bad habits, especially around deciding when not to call a tool.
+
+This time I wanted to see whether **reinforcement learning** (RL), training with a reward instead of right answers, could fix those habits. More to the point, would learning from a reward work better than simply showing the model the right answers?
+
+I reused the GRPO training loop from [post 8](/posts/llm-architectures-learning-from-rewards/), rewarded correct tool calls and correct decisions not to call, and compared the result against two controls: the same training with the rewards shuffled at random, and SFT on the same prompts.
+
+<mark class="hl hl-takeaway" id="hl-b8338f" markdown="span">The result surprised me. RL worked, but SFT on the same prompts worked even better on our tasks, and trained much faster. On BFCL, an outside benchmark the model never trains on, neither came out clearly ahead.</mark><label class="hl-mark hl-takeaway" for="hl-b8338f-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-b8338f-n"><span class="hl-note hl-takeaway" markdown="span">Noticed that SFT can train much faster in my experiments; so in practice, when we need select RL vs SFT, needs some careful considerations, and that is the key learnings in this post.</span>
+
 ## From demonstrations to a reward
 
-In [post 8](/posts/llm-architectures-learning-from-rewards/) I trained a model with a reward instead of right answers, which is **reinforcement learning** (RL): for each multiplication problem it wrote eight answers, a program scored each one, and GRPO (Group Relative Policy Optimization) pushed it toward the answers that beat their group's average. In [post 9](/posts/llm-architectures-teaching-tool-calls/) I taught a small model to call tools the older way, by showing it examples of good calls, and that post ended where this one starts: with a model that calls tools and still gets enough of them wrong for a reward to have something to work with.
+In post 8 I used GRPO (Group Relative Policy Optimization) to teach a small model two-digit multiplication. For each problem the model wrote eight answers, a program scored each one, and GRPO pushed the model toward the answers that beat their group's average.
 
-That model is Qwen2.5-1.5B, the base model, after supervised fine-tuning (SFT) on ToolACE's conversations ([Liu et al.](#references)). Untrained, it never wrote a call between the `<tool_call>` tags the prompt asks for. After SFT it was right on 692.7 of our 800 test tasks that need a call, on average over three training runs ([post 9 §5](/posts/llm-architectures-teaching-tool-calls/#what-sft-gives-the-base-model)). It also copied some habits along with the skill:
+In post 9 I tried the older approach. Instead of scoring the model's attempts, I showed it examples of good tool calls, from ToolACE's conversations ([Liu et al.](#references)). That experiment used Qwen2.5-1.5B, the **base model**: pretrained on text, with no chat tuning. Untrained, it never wrote a call between the `<tool_call>` tags the prompt asks for. After SFT it was right on 692.7 of our 800 test tasks that need a call, 86.6%, on average over three training runs ([post 9 §5](/posts/llm-architectures-teaching-tool-calls/#what-sft-gives-the-base-model)). It also copied some habits along with the skill:
 
-- **It almost never declines on our tasks.** Where none of the offered tools fits, the right answer is to make no call, and the three SFT runs declined on 1, 0 and 1 of 200 such tasks.
-- **Offered one function, it rarely calls.** On BFCL, the Berkeley Function Calling Leaderboard, it was right on 69.3% of the `multiple` items and 65.9% of `parallel_multiple`, which offer several functions, but on only 8.0% of `simple` and 10.2% of `parallel`, which offer one.
-- **It declines every BFCL irrelevance item**, 216 of 216 on every run. An **irrelevance** item offers functions none of which should be called, so declining is the right answer. In this version of BFCL those items offer one function too, so this is the same habit landing where it happens to be right.
+- **It almost never declines on our tasks.** Where none of the offered tools fits, the right answer is to make no call, and the three SFT runs declined on only 1, 0 and 1 of 200 such tasks.
+- **Offered one function, it rarely calls.** On BFCL, the Berkeley Function Calling Leaderboard, it was right on just 8.0% of the `simple` items and 10.2% of `parallel`, which offer one function, against 69.3% of `multiple` and 65.9% of `parallel_multiple`, which offer several.
+- **It declines every BFCL irrelevance item**, 216 of 216 on every run. An **irrelevance** item offers functions none of which should be called, so declining is the right answer. In this version of BFCL those items offer one function too, so this looks like the same habit, declining whenever BFCL offers one option, landing where it happens to be right.
 
-For Qwen2.5-1.5B-Instruct, the chat-tuned version of the same model, post 9 traced the one-function weakness to the training set. Every training row that offered a single tool was a row where the assistant didn't call, and leaving those rows out raised right answers on BFCL's one-function call items by 43.6 points, with a 95% interval of +39.8 to +47.3 ([post 9 §5](/posts/llm-architectures-teaching-tool-calls/#the-one-tool-rerun)). The base model wasn't rerun without those rows, so for it the cause is inferred from where SFT helped it least: right answers on `simple` went from 6.7% to 8.0%, and on `parallel` from 0.0% to 10.2% ([post 9 §5](/posts/llm-architectures-teaching-tool-calls/#what-sft-gives-the-base-model)).
+For Qwen2.5-1.5B-Instruct, the chat-tuned version of the same model, post 9 traced the one-function habit to the training set. Every training row that offered a single tool was a row where the assistant didn't call, and leaving those rows out raised right answers on BFCL's one-function call items by 43.6 points ([post 9 §5](/posts/llm-architectures-teaching-tool-calls/#the-one-tool-rerun)). I didn't repeat that experiment with the base model, so I can't say whether the same training data explains its habit.
 
-I start from the base model after SFT, rather than the instruct model after SFT, because it leaves a reward more to work with. A reward teaches only on a task where some of the model's tries are right and some wrong. Sampled eight times on each of 400 training tasks that need a call, the base model after SFT got that mix on 42.5%, 49.3% and 43.0% of them across its three runs. The instruct model after SFT got it on 31.5%, 31.8% and 27.0% ([post 9 §6](/posts/llm-architectures-teaching-tool-calls/#ready-for-rl)). For the base model, as in post 9, those figures count a call whose JSON was written without the `<tool_call>` tags as a call.
+Still, the results raised a question: could RL teach the model to judge whether a tool actually fits the request, instead of following a shortcut based on how many tools are offered? A reward can raise the score on BFCL's `simple` items in two ways. The model can learn to **read the tool**: call it when the request is that tool's job, and decline when it isn't. Or it can **flip the rule**, swapping "with one tool, don't call" for "with one tool, call", which also gets `simple` right and gets every item that should be declined wrong. Both look like progress on the items that need a call. Telling them apart needs prompts that offer one tool where the right answer is sometimes a call and sometimes not, and a way to be sure the model couldn't have found the answer without reading the tool ([§2](#the-task-set)).
 
-This post points post 8's loop at those calls. The reward is post 9's checker: a reply earns 1 if its call does what the reference call does, and on a task where no tool fits, 1 if it declines. Everything else about the loop carries over from post 8 almost unchanged ([§1](#the-loop-on-tool-calls)).
+### Why start from the base model after SFT? {#why-this-start}
 
-The question I care most about is what happens when the model is offered one tool. A reward can raise the score on BFCL's `simple` items in two ways. The model can learn to **read the tool**: call it when the request is that tool's job, and decline when it isn't. Or it can **flip the rule**, swapping "with one tool, don't call" for "with one tool, call", which also gets `simple` right and gets every item that should be declined wrong. Both look like progress on the items that need a call. Telling them apart needs prompts that offer one tool where the right answer is sometimes a call and sometimes not, and a way to be sure the model couldn't have found the answer without reading the tool ([§2](#the-task-set)). That's the risk I planned for; as [§3](#the-start) shows, on our own one-tool tasks the start errs the other way, and the test works either way.
+RL needs something to learn from. With GRPO, each prompt gets a **group** of sampled replies, and the reward teaches only on a **mixed group**, one where some replies are right and some wrong. When all eight are right, or all eight wrong, there's no difference between them to learn from.
 
-So the post asks:
+Sampled eight times on each of 400 training tasks that need a call, the base model after SFT gave a mixed group on 42.5%, 49.3% and 43.0% of them across its three runs. The instruct model after SFT gave one on 31.5%, 31.8% and 27.0% ([post 9 §6](/posts/llm-architectures-teaching-tool-calls/#ready-for-rl)). For the base model, as in post 9, those figures count a call whose JSON was written without the `<tool_call>` tags as a call.
 
-1. What changes when post 8's loop is pointed at tool calls? ([§1](#the-loop-on-tool-calls))
-2. Where does RL start, and is there anything for a reward to work with there? ([§3](#where-rl-starts))
-3. Does the reward matter, or would the loop alone do it? ([§4](#the-reward-and-the-controls), [§6](#what-rl-changed))
-4. Offered one tool, does RL read it, or only change how often it calls? And does it undo post 9's habit of rarely calling with one function, which here shows only on BFCL? ([§3](#the-start), [§6](#what-rl-changed))
-5. Does the reward add anything over simply showing the model the right answers to the same prompts? ([§4](#the-reward-and-the-controls), [§6](#what-rl-changed))
+So RL starts from the base model after SFT, which the rest of the post calls **the start**. More mixed groups weren't proof that it would end up better after RL, but they made it the more promising place to begin. A short check run before any training confirmed there was enough to work with: on the one-tool tasks that need a call, described next, 56 of the seed 1 start's 100 groups were mixed, enough to expect 228 such groups over a run against the 200 I'd required ([§3](#the-gate)).
 
-### The short version {#the-short-version}
+### The experiment {#the-experiment}
 
-Post 8's loop carries over to tool calls almost unchanged. The prompt lists the tools on offer, the reward is post 9's execution match, and on a task where no tool fits a reply earns 1 for declining, as long as it's a real reply that ends its turn. RL starts from post 9's base model after SFT and trains for 170 steps of 16 prompts, sampling 8 replies to each, three times with different seeds ([§1](#the-loop-on-tool-calls)).
+I kept post 8's GRPO loop and replaced its multiplication checker with post 9's tool-call checker. For each prompt the model samples eight replies. A reply earns 1 if its call does what the reference call does when both are run (post 9's **execution match**), or, on a task where no tool fits, if it declines, as long as it's a real reply that ends its turn. Everything else earns 0. Each run trains for 170 steps of 16 prompts, and every run is repeated three times with different random seeds ([§1](#the-loop-on-tool-calls)).
 
-The start gave the reward plenty to work with. A reward only learns from a **mixed group**, a prompt's replies that are partly right and partly wrong. On one-tool tasks that need a call, 56 of the seed 1 start's 100 groups were mixed, enough to expect 228 such groups over a run against the 200 I'd required ([§3](#the-gate)). It also turned out not to have post 9's one-tool habit on our tasks. On our one-tool test it calls on 458 to 492 of the 500 items where the tool fits, and on 322 to 441 of the 500 where it doesn't. Post 9's habit, rarely calling when one function is offered, shows only on BFCL, where the start calls on 10.1% of the one-function items that need a call ([§3](#the-start)).
+The central test is deliberately simple: offer the model one tool, and see whether it decides correctly to call it. Some requests need that tool and others don't. The trickiest are **near misses**, where the tool belongs to the right app but does a different operation. Asked to move "Coffee with Ben Carter" to March 21st and offered only `cancel_calendar_event`, the model should decline: it's a calendar tool, but it cancels events, and the request is to move one. To get that right, the model has to read what the function does, not just recognize the word calendar.
 
-The reward did the work. Trained the same way with each group's rewards shuffled among its replies, the model improved on nothing. Against that control, RL's differences are clear, with every seed agreeing, on every measure I fixed before the runs except the call rate where the one tool fits, where seed 2 went slightly the other way. RL was right on 10.1 points more of our tasks that need a call, for example, and declined on 95.3 points more where no tool fits. The one clear difference in the wrong direction is small: on BFCL it calls on 3.5 points more of the items it should decline ([§6](#does-the-reward-matter)).
+I compare three ways of training from the same start:
 
-Offered one tool, RL reads it. **Discrimination** is the call rate where a call is needed minus the call rate where it isn't, measured on items that can't be told apart without reading the tool. RL's is +93.1 points [+90.8, +95.2], up from the start's +9.7. The brackets hold a 95% interval, the range the difference would plausibly fall in. That's against +41.5 for a rule that only checks whether the tool belongs to the request's app. On near misses, where the app is the same and only the operation differs, RL's is +92.2 [+89.7, +94.6].
+1. **RL with the real reward**: learn from whether each reply is right.
+2. **The shuffle control**: the same loop, with each group's rewards shuffled among its replies. If this improves as much, the reward isn't what's doing the work.
+3. **SFT on the same prompts**: show the model the right answer to each prompt RL drew, instead of a reward.
 
-It got there by learning to decline: on the one-tool test, its call rate where the tool doesn't fit fell from 79.7% to 3.8%, while where the tool fits it went from 95.8% to 98.9%. Where no tool fits on our tasks it now declines on 195, 196 and 183 of 200, against 1, 0 and 1. On BFCL, which it never trained on, it calls on 77.0% of the one-function items that need a call, up from 10.1%, and on 3.5% of the irrelevance items, up from 0.0% ([§6](#the-verdict), [§6](#bfcl-transfer)).
+The two controls answer different questions. RL against the shuffle control asks whether RL learned anything from the reward. RL against SFT on the same prompts asks whether a reward is the better way to learn from these prompts.
 
-The reward added nothing over SFT on the same prompts with the right answers. SFT on the same prompts is ahead of RL on every row of our tasks, with a discrimination of +99.3 against RL's +93.1, and seed 1's run of it trained in 2.2 minutes against RL's 57.8. On BFCL the two can't be told apart on discrimination, because SFT on the same prompts calls more where it should, on 98.3% of the call items, and also on 23.8% of the irrelevance items ([§6](#rl-against-sft-same)).
+Every model is scored on two separate tests, and they don't measure the same thing. **Our one-tool test** is 1,000 held-out items from my own task generator, half where the offered tool fits and half where it doesn't. **BFCL** is never trained on, and its one-function items are 540 that need a call and 216 irrelevance items. The start errs in opposite directions on the two. On our one-tool test it calls too often: on 458 to 492 of the 500 items where the tool fits, and also on 322 to 441 of the 500 where it doesn't. On BFCL it calls too rarely, on 10.1% of the one-function items that need a call. So post 9's one-function habit shows only on BFCL, and whether RL reads the tool is answered on our test, where the start's problem is calling too much ([§3](#the-start)).
 
-Before the result I wrote down a rule for picking one change to the recipe, to try in a second round of runs, **stage 2**. It picked 16 replies per prompt against 8, its default when nothing else fires, with half as many prompts so that a step still samples 128 replies. It didn't help. The model called a little more where the tool doesn't fit, and its discrimination fell 5.1 points, to +87.9, still "read the tool". On BFCL it looked better on average, but the seeds disagree, so that's not a finding ([§7](#one-change)). Everything in this post, stage 2 included, cost \\$26.22 in rented GPU time.
+### What I found {#the-short-version}
+
+**1. RL learned to tell a tool that fits from one that doesn't.** The biggest change was in **discrimination**: the call rate where a call is needed minus the call rate where it isn't, in percentage points, measured on the items that can't be told apart without reading the tool. On our one-tool test it rose from the start's +9.7 to +93.1, with a 95% interval of +90.8 to +95.2, the range the true value would plausibly fall in.
+
+The model didn't simply call more. It learned to decline: on the one-tool test, its call rate where the tool fits went from 95.8% to 98.9%, and where the tool doesn't fit it fell from 79.7% to 3.8%. On near misses, where the app is right and only the operation differs, its discrimination is +92.2. A model that always calls or never calls scores 0, and a rule that calls whenever the tool belongs to the request's app scores +41.5, so getting to +93.1 took reading what the tool does ([§6](#the-verdict)). On our tasks where no tool fits, it now declines on 195, 196 and 183 of 200, against the start's 1, 0 and 1.
+
+**2. The reward mattered.** Trained the same way with each group's rewards shuffled, the model improved on nothing. Against that control, RL was right on 10.1 points more of our tasks that need a call, and declined on 95.3 points more where no tool fits. Every seed agreed on every measure I fixed before the runs, except the call rate where the one tool fits, where seed 2 went slightly the other way ([§6](#does-the-reward-matter)). The control kept everything about the loop, including how many right replies each group had, and lost only which reply earned the reward, so what RL gained came from the reward.
+
+**3. It carried over to BFCL, with a small cost.** Before RL, the model called on 10.1% of BFCL's one-function items that need a call. After RL it calls on 77.0%, on a benchmark it never trained on. On BFCL's irrelevance items, where it should decline, its call rate rose from 0.0% to 3.5%, the one clear difference in the wrong direction against the shuffle control ([§6](#bfcl-transfer)). So RL undid most of the one-function habit, at the price of a few calls it shouldn't make.
+
+**4. SFT on the same prompts did better on our tasks, and trained far faster.** This was the surprise. SFT on the same prompts trains from the same start on exactly the prompts RL drew, with the right answer to each instead of a reward. RL learned to tell relevant tools from irrelevant ones, but SFT learned that distinction even better: on our tasks it's ahead of RL on every row, with a discrimination of +99.3 against RL's +93.1, and it declines on 4.3 points more of our tasks where no tool fits. Seed 1's run of it trained in 2.2 minutes, against 57.8 for RL. On BFCL neither comes out ahead on discrimination: SFT on the same prompts calls on more of the items that need a call, 98.3% against RL's 77.0%, and also on more of the irrelevance items, 23.8% against 3.5% ([§6](#rl-against-sft-same)).
+
+Why SFT did better here, I can only partly say. SFT needs the right answer written down, where RL needs only a way to check one, and my task generator writes the right answer along with every task, so SFT had everything RL had, and more. Each SFT row trains on its right answer directly, while RL learns only from mixed groups, and by the end of training only 9% to 19% of a step's groups were mixed ([§5](#what-training-looked-like)). SFT on the same prompts also differs from RL in ways I didn't separate: it trains on the reference answers rather than the model's own replies, with post 9's SFT settings, and with nothing holding it near the start ([§4](#sft-on-the-same-prompts)). Nothing in this post tests which of these mattered most.
+
+**5. More samples per prompt didn't help.** Before the result I wrote down a rule for picking one change to the recipe, to try in a second round of runs, **stage 2**. It picked 16 replies per prompt against 8, its default when nothing else fires, with half as many prompts so that a step still samples 128 replies. It didn't help. The model called a little more where the tool doesn't fit, and its discrimination fell 5.1 points, to +87.9, still "read the tool". On BFCL it looked better on average, but the seeds disagree, so that's not a finding ([§7](#one-change)). Everything in this post, stage 2 included, cost \\$26.22 in rented GPU time.
+
+What I take from all this, for choosing between SFT and RL, is near the end, in [When should we use SFT, RL, or both?](#sft-rl-or-both).
 
 ### What others found {#what-others-found}
 
@@ -108,7 +132,7 @@ uv run tinytools grpo-report
 
 ### Table of Contents
 
-[The short version](#the-short-version) above has the findings without the derivations.
+[What I found](#the-short-version) above has the findings without the derivations.
 
 1. [The loop, pointed at tool calls](#the-loop-on-tool-calls)
 2. [One tool on offer: the tasks, and the shortcuts they rule out](#the-task-set)
@@ -118,7 +142,7 @@ uv run tinytools grpo-report
 6. [What RL changed on held-out tasks](#what-rl-changed)
 7. [One change to the recipe](#one-change)
 
-Then [recipes](#recipes), [what's next](#whats-next) and [all notation](#appendix-all-notation) at the end.
+Then [when to use SFT, RL or both](#sft-rl-or-both), [recipes](#recipes), [what's next](#whats-next) and [all notation](#appendix-all-notation) at the end.
 
 ---
 
@@ -1486,6 +1510,63 @@ With 16 replies per prompt, $$D_R$$ is +87.9 [+85.1, +90.4], with seeds at +86, 
 Other rows look like findings in the means and aren't. $$D_{\text{near}}$$ fell 6.2 points with an interval off 0, but its seed pairs are −15, −4 and +0: seed 1 dropped 15 points and seed 3's pair rounds to 0, so the seeds don't agree. On BFCL, 16 replies per prompt looks better: it calls on 13.6 points more of the one-function items that need a call, and its $$D$$ is 10.7 points higher. In both rows seed 2's pair goes the other way, −3 and −2, against +19 and +25 on $$c_+$$ and +14 and +20 on $$D$$ for the other two seeds. It also calls on 2.9 points more of BFCL's irrelevance items, where no call is needed, and there seed 2's pair rounds to −0. With the seeds split like that, the BFCL differences aren't a finding.
 
 So for this recipe, spending the same 128 replies a step on half as many prompts, with twice as many replies each, gained nothing on what the verdict reads, and cost a few points of discrimination on our one-tool test.
+
+---
+
+### When should we use SFT, RL, or both? {#sft-rl-or-both}
+
+This experiment changed how I think about choosing between SFT and RL. What follows is my reading of it, and the tables below are my rule of thumb and my expectations, not things this post tested.
+
+The results answer three separate questions:
+
+- **Did RL learn?** Yes. It learned to read the one tool it's offered and to decline when that tool doesn't fit, and the shuffle control, trained the same way without knowing which reply was right, improved on nothing ([§6](#does-the-reward-matter)).
+- **Did RL beat SFT on the same prompts?** Not on our tasks. SFT on the same prompts was ahead on every row, and seed 1's run of it trained in 2.2 minutes against RL's 57.8 ([§6](#rl-against-sft-same)).
+- **Does SFT always beat RL?** This experiment doesn't show that. On BFCL the two trade off, and their discrimination can't be told apart.
+
+The second answer comes with caveats. SFT on the same prompts had the right answer to every prompt, because my generator writes it along with the task. That's a fair comparison when such answers exist, and it says nothing about tasks where writing them down is expensive or hard. The times are training time only, for one seed, and leave out the cost of preparing the answers or the reward. And on BFCL there's no clear winner.
+
+The distinction I keep coming back to is this: **SFT needs examples of what to do; RL needs a way to judge what worked.** When both are easy to get, as they were here, SFT may be the simpler and more efficient choice. When demonstrations are hard to produce but outcomes are easy to check, RL has a stronger reason to be useful. In this experiment RL learned the behavior, but SFT learned it more efficiently when given the right answers to the same prompts. That doesn't make RL unnecessary, but it does mean we should have a specific reason to use it, rather than treating it as an automatic upgrade over SFT.
+
+How I'd choose:
+
+| Situation | What I'd try | Why |
+| --- | --- | --- |
+| The model can't reliably produce the required format or behavior | SFT | Demonstrations teach the behavior directly |
+| Correct examples are available and cover the task well | SFT first | Usually the simpler, cheaper place to start |
+| Correct answers are hard to write, but outcomes can be reliably scored | RL | The model can try replies and learn from the scores |
+| The model has the basic skill but needs to get complex outcomes right | SFT, then RL | SFT teaches the skill; RL can refine it |
+| The model already succeeds sometimes, the reward is reliable, and its tries vary | Consider RL directly | SFT first may not be needed |
+| The model gets nearly every sampled answer wrong | SFT, or another way to get it started, first | The reward gives no push to a group where every reply fails ([§1](#the-loop-on-tool-calls)) |
+
+Combining them makes sense when SFT can teach the basic skill and RL has something meaningful left to improve: SFT to teach the format and the skill, RL to improve the decisions on outcomes that can be checked, and then a comparison against SFT alone, on accuracy, transfer to other tests, what got worse, and cost. This post is a case for that last step. SFT followed by RL isn't guaranteed to beat SFT alone, and here it didn't. Other people's results point the same way, in different settings: ToolRL's GRPO did better on BFCL overall with no SFT first, and Tool-N1 found SFT followed by RL and RL alone 0.07 points apart ([What others found](#what-others-found)).
+
+#### Where RL might do better: tasks with several steps
+
+Multi-step tool use is where I'd expect RL to have more to offer, because it's often easier to check whether the final outcome is right than to write down the best sequence of actions. Multi-step tasks don't favor RL by themselves, though. What matters is how hard good demonstrations are to produce compared with how easy outcomes are to check.
+
+Imagine a user asks an agent to schedule a 30-minute meeting with Alice and Bob next week, at a time when everyone is free, and send an invitation, with three tools to do it: `get_calendar`, `find_available_slots` and `create_event`. For SFT, you'd write out successful runs: check both calendars, find a common free slot, create the event. Real runs vary, though. A calendar can be unavailable, a tool can fail, the time can be taken, and the demonstrations have to cover those cases or the model has to generalize past them. For RL, the agent tries different sequences in a simulated environment, and each attempt is scored on how it ended. One that books a free slot earns 1, and so does one that hits an error, retries and then books correctly; one that books a time when Bob is busy, or sends duplicate invitations, earns 0. Nobody has to write the ideal sequence for every situation.
+
+That example suggests three ways RL might help, none of which this post tests:
+
+- **There may be many valid paths.** SFT learns the particular runs in its data. RL can reward any run that succeeds, including ones the demonstrations don't contain, such as checking each calendar separately or using a combined availability tool.
+- **The environment checks the outcome.** Running a tool shows whether an action worked, so if the reward can be computed automatically, RL learns from attempts without a reference run for each one.
+- **Success depends on a sequence.** Each call can be well formed and the result still wrong. RL can score the final result of several actions, where SFT matches calls one at a time.
+
+There's a catch. When the reward only arrives at the end, it's harder to tell which actions earned it, RL may need many attempts, and a badly designed reward can teach shortcuts. So these are potential advantages, not guarantees.
+
+How this post's tasks compare with that kind of task, as I see it:
+
+| | This post | A multi-step task |
+| --- | --- | --- |
+| Task | Choose and call a tool, or decline | Complete a workflow of several calls |
+| What SFT needs | The right call, or a decline | A full successful run |
+| What RL's reward checks | Execution match, or a correct decline | Whether the task succeeded |
+| How hard demonstrations are to produce | Easy: the generator writes them | Potentially much harder |
+| RL's potential advantage | Little, when the right answers are available | Exploring different successful paths |
+
+Here the right reply is easy to specify, which helps explain why SFT was such a strong baseline. With several steps, writing a complete demonstration for every combination of tool results, failures and recoveries can get expensive, and if the environment can reliably judge success, RL becomes more attractive.
+
+So that's where I'm going next. In [post 11](#whats-next) I'd like to explore multi-step tool use, where an agent makes several decisions and adapts to the results of earlier calls. There may be many valid ways to succeed, which makes the ideal sequence harder to provide as a training example, and if we can reliably evaluate the final outcome, RL might offer an advantage by letting the model find successful strategies through trial and error. I'd like to test whether that advantage actually shows up when compared with SFT.
 
 ---
 
