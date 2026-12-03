@@ -373,8 +373,8 @@ Two families, `update_contact` and `update_calendar_event`, have a single near-m
 
 Not every doesn't-fit item tests reading. A request to check the weather, offered `rename_document`, can be declined by a model that knows weather isn't one of the jobs it has seen tools for, without reading the tool at all. The items that do need the tool read are the doesn't-fit items whose job is one of the 17 tools that run, just not the one offered, paired with the fits items of the same jobs. That's the **reading-required subset**, $$R$$. On test its doesn't-fit side is 375 items, the 125 cross-domain items with an executable job plus all 250 near misses (the `reading-required` row in the first table), against the 500 fits items of the same 17 jobs. A model that ignores the tool and decides from the request alone can't separate the two sides of $$R$$, because every job appears on both.
 
-![Two columns of blocks, 500 fits items (plain explicit 188, plain tricky 62, operation verb 250) and 500 doesn't-fit items (cross-domain executable job 125, cross-domain distractor job 125, near miss 250). An outline marks R: all 500 fits items with the 125 cross-domain executable job and 250 near miss items, 375 in all on that side. A double-headed line pairs the 250 operation-verb items with the 250 near misses for D_near. The 125 distractor-job items are greyed, in neither.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/test-set-map-light.png){: .light width="1000" height="587" }
-![Two columns of blocks, 500 fits items (plain explicit 188, plain tricky 62, operation verb 250) and 500 doesn't-fit items (cross-domain executable job 125, cross-domain distractor job 125, near miss 250). An outline marks R: all 500 fits items with the 125 cross-domain executable job and 250 near miss items, 375 in all on that side. A double-headed line pairs the 250 operation-verb items with the 250 near misses for D_near. The 125 distractor-job items are greyed, in neither.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/test-set-map-dark.png){: .dark width="1000" height="587" }
+![Two columns of blocks, 500 fits items (plain explicit 188, plain tricky 62, operation verb 250) and 500 doesn't-fit items (cross-domain executable job 125, cross-domain distractor job 125, near miss 250). An outline marks R: all 500 fits items with the 125 cross-domain executable job and 250 near miss items, 375 in all on that side. A double-headed line pairs the 250 operation-verb items with the 250 near misses, compared within each of the 14 operation families. The 125 distractor-job items are greyed, in neither.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/test-set-map-light.png){: .light width="1000" height="587" }
+![Two columns of blocks, 500 fits items (plain explicit 188, plain tricky 62, operation verb 250) and 500 doesn't-fit items (cross-domain executable job 125, cross-domain distractor job 125, near miss 250). An outline marks R: all 500 fits items with the 125 cross-domain executable job and 250 near miss items, 375 in all on that side. A double-headed line pairs the 250 operation-verb items with the 250 near misses, compared within each of the 14 operation families. The 125 distractor-job items are greyed, in neither.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/test-set-map-dark.png){: .dark width="1000" height="587" }
 _The 1,000 one-tool test items, cut two ways. $$R$$ takes every fits item and the 375 doesn't-fit items whose job is a tool that runs; the near-miss pairs, which the operation level below compares, take the 250 operation-verb fits items and the 250 near misses. The 125 distractor-job items are in neither, because a model can decline them without reading the tool._
 
 #### Measuring discrimination
@@ -1277,7 +1277,7 @@ Primary 5, read against the margin $$M$$ = 5, from [`_r5b`](https://github.com/b
   RL - SFT-same:
   primary, quantity    diff    95% interval   hw        pairs     reading
   ------------------------------------------------------------------------
-  1 ours call right    -1.8    [-2.6, -1.1]  0.8     -2 -3 -1        both
+  1 ours call right    -1.8    [-2.6, -1.1]  0.8     -2 -3 -1      descr.
   2 ours no-fit decl   -4.3    [-6.8, -2.3]  2.2     -3 -2 -8      differ
   3 D_R                -6.2    [-8.5, -4.0]  2.3     -4 -8 -7      differ
   3 c+ on R            -1.3    [-2.1, -0.6]  0.8     -0 -4 +0        both
@@ -1295,10 +1295,11 @@ Primary 5, read against the margin $$M$$ = 5, from [`_r5b`](https://github.com/b
   Primary 5 (RL - SFT-same), reading at M = 5 points: match = interval
   inside +/- 5; differ = interval off 0; both = both hold; can't tell =
   neither. hw = the interval's half-width. Read on D_R, D_near and on c+
-  and c- (R, near-miss pairs) separately, as fixed in advance.
+  and c- (R, near-miss pairs) separately, as fixed in advance. Row 1 is
+  description only.
 ```
 
-On our tasks, SFT on the same prompts is ahead of RL on every row. It's right on 1.8 points more of our call tasks, a row the printout reads `both` but that is description only, since primary 5 covers primaries 2 to 4 ([§4](#seeds)); it declines on 4.3 more where no tool fits, and scores 6.2 points higher on $$D_R$$ and 7.3 higher on $$D_{\text{near}}$$, both `differ`. The call-rate rows show where the gap is: the two call on fits items within about a point of each other (the $$c_+$$ rows read `both`), and RL calls more where it shouldn't, 4.9 points more on $$R$$ and 6.1 more on the near misses.
+On our tasks, SFT on the same prompts is ahead of RL on every row. It's right on 1.8 points more of our call tasks, a row printed for description only, since primary 5 is read on primaries 2 to 4 ([§4](#seeds)); it declines on 4.3 more where no tool fits, and scores 6.2 points higher on $$D_R$$ and 7.3 higher on $$D_{\text{near}}$$, both `differ`. The call-rate rows show where the gap is: the two call on fits items within about a point of each other (the $$c_+$$ rows read `both`), and RL calls more where it shouldn't, 4.9 points more on $$R$$ and 6.1 more on the near misses.
 
 The intervals came out narrower than I'd planned for in [§4](#seeds), where I expected "can't tell" on $$D_R$$ and $$D_{\text{near}}$$ unless the gap was large. Their half-widths, the `hw` column, are 2.3 points on $$D_R$$ and 2.4 on $$D_{\text{near}}$$, and between 0.6 and 5.5 across all the rows of this comparison.
 
