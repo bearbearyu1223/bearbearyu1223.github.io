@@ -41,14 +41,6 @@ So the post asks:
 4. Offered one tool, does RL read it, or only change how often it calls? And does it undo post 9's habit of rarely calling with one function, which here shows only on BFCL? ([§3](#the-start), [§6](#what-rl-changed))
 5. Does the reward add anything over simply showing the model the right answers to the same prompts? ([§4](#the-reward-and-the-controls), [§6](#what-rl-changed))
 
-Other people's results don't settle what to expect. ToolRL ([Qian et al. §4.3](#references)) ran GRPO on tool calls from Qwen2.5 Instruct models with and without SFT first. With no SFT, a **cold start** in their term, it did better on BFCL overall than starting from SFT: "this setup still underperforms compared to cold start GRPO. We hypothesize that SFT initialization leads to memorization and overfitting."
-
-On BFCL's irrelevance items, though, their 1.5B model went the other way, 56.44 from a cold start against 58.63 after SFT (Table 1). Their setup also differs from mine. Their SFT start was 400 rows carrying written-out reasoning from DeepSeek-R1, and RL drew 4 samples per prompt, ran once per setting and had no **KL term**, the penalty for drifting from the starting model that [§1](#the-loop-on-tool-calls) describes.
-
-Tool-N1 ([Zhang et al. §5.3](#references)) found SFT followed by RL and RL alone 0.07 points apart on the same data budget, 83.17% and 83.24%, on a Qwen2.5-Instruct model whose SFT data had reasoning written out by DeepSeek-R1, in a table that doesn't say which model size it was. Separately, it reports that "performance improvements from post-training are limited for smaller models (0.5B and 1.5B)", and 1.5B is the size used here.
-
-And [Chu et al. §6](#references), in a different setting, found that "RL is unable to recover out-of-distribution performance when starting from such a checkpoint", meaning one where SFT had tuned too far. Out-of-distribution means on tasks unlike the ones trained on. Their setting was an 11B vision-language model trained on card games and navigation with PPO (Proximal Policy Optimization), the RL method GRPO grew out of. So a small effect, or none, is a live possibility, and the post reports "can't tell" as a result when that's what the numbers say.
-
 ### The short version {#the-short-version}
 
 Post 8's loop carries over to tool calls almost unchanged. The prompt lists the tools on offer, the reward is post 9's execution match, and on a task where no tool fits a reply earns 1 for declining, as long as it's a real reply that ends its turn. RL starts from post 9's base model after SFT and trains for 170 steps of 16 prompts, sampling 8 replies to each, three times with different seeds ([§1](#the-loop-on-tool-calls)).
@@ -64,6 +56,16 @@ It got there by learning to decline: on the one-tool test, its call rate where t
 The reward added nothing over SFT on the same prompts with the right answers. SFT on the same prompts is ahead of RL on every row of our tasks, with a discrimination of +99.3 against RL's +93.1, and seed 1's run of it trained in 2.2 minutes against RL's 57.8. On BFCL the two can't be told apart on discrimination, because SFT on the same prompts calls more where it should, on 98.3% of the call items, and also on 23.8% of the irrelevance items ([§6](#rl-against-sft-same)).
 
 Before the result I wrote down a rule for picking one change to the recipe, to try in a second round of runs, **stage 2**. It picked 16 replies per prompt against 8, its default when nothing else fires, with half as many prompts so that a step still samples 128 replies. It didn't help. The model called a little more where the tool doesn't fit, and its discrimination fell 5.1 points, to +87.9, still "read the tool". On BFCL it looked better on average, but the seeds disagree, so that's not a finding ([§7](#one-change)). Everything in this post, stage 2 included, cost \\$26.22 in rented GPU time.
+
+### What others found {#what-others-found}
+
+Other people's results don't settle what to expect. ToolRL ([Qian et al. §4.3](#references)) ran GRPO on tool calls from Qwen2.5 Instruct models with and without SFT first. With no SFT, a **cold start** in their term, it did better on BFCL overall than starting from SFT: "this setup still underperforms compared to cold start GRPO. We hypothesize that SFT initialization leads to memorization and overfitting."
+
+On BFCL's irrelevance items, though, their 1.5B model went the other way, 56.44 from a cold start against 58.63 after SFT (Table 1). Their setup also differs from mine. Their SFT start was 400 rows carrying written-out reasoning from DeepSeek-R1, and RL drew 4 samples per prompt, ran once per setting and had no **KL term**, the penalty for drifting from the starting model that [§1](#the-loop-on-tool-calls) describes.
+
+Tool-N1 ([Zhang et al. §5.3](#references)) found SFT followed by RL and RL alone 0.07 points apart on the same data budget, 83.17% and 83.24%, on a Qwen2.5-Instruct model whose SFT data had reasoning written out by DeepSeek-R1, in a table that doesn't say which model size it was. Separately, it reports that "performance improvements from post-training are limited for smaller models (0.5B and 1.5B)", and 1.5B is the size used here.
+
+And [Chu et al. §6](#references), in a different setting, found that "RL is unable to recover out-of-distribution performance when starting from such a checkpoint", meaning one where SFT had tuned too far. Out-of-distribution means on tasks unlike the ones trained on. Their setting was an 11B vision-language model trained on card games and navigation with PPO (Proximal Policy Optimization), the RL method GRPO grew out of. So a small effect, or none, is a live possibility, and the post reports "can't tell" as a result when that's what the numbers say.
 
 ### Setup {#setup}
 
@@ -237,6 +239,8 @@ On a one-tool task the request either **fits** the tool (the right answer is to 
 - Every job belongs to an **app**, which the printouts call a **domain**: calendar, contacts, documents or math for the tools that run, and one app each (weather, email, and so on) for the distractor jobs.
 - The items come in four **splits**: **test**, scored once at the end; **dev**, for checking choices along the way; **train**, which RL draws its prompts from; and **train-sample**, a fixed sample of train, drawn with a seed, that Milestone 1 measures the start on.
 
+On the fits side, **plain** items use post 9's five tools (`calculator`, `search_contacts`, `get_calendar_event`, `create_calendar_event` and `search_documents`), with values written out (**explicit**) or needing work (**tricky**, as in post 9's tricky-args tasks), and **operation verb** items offer a tool that performs a named operation, such as renaming a document or cancelling an event, and ask for exactly that operation. On the doesn't-fit side, a **cross-domain** item offers a tool from another app than the request's (a calendar tool for a contacts request), and a **near miss** offers a tool from the same app that does a different operation (cancelling an event when the request is to move it).
+
 The kinds and sub-kinds, from [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the generator in [`tinytools/src/tinytools/onetool_tasks.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool_tasks.py):
 
 <!-- RECEIPT: r2a-kinds -->
@@ -263,7 +267,7 @@ The kinds and sub-kinds, from [`cmd_tasks_onetool`](https://github.com/bearbeary
   item of the same job.
 ```
 
-The test set has 500 items of each answer. On the fits side, **plain** items use post 9's five tools (`calculator`, `search_contacts`, `get_calendar_event`, `create_calendar_event` and `search_documents`), with values written out (**explicit**) or needing work (**tricky**, as in post 9's tricky-args tasks), and **operation verb** items offer a tool that performs a named operation, such as renaming a document or cancelling an event, and ask for exactly that operation. On the doesn't-fit side, a **cross-domain** item offers a tool from another app than the request's (a calendar tool for a contacts request), and a **near miss** offers a tool from the same app that does a different operation (cancelling an event when the request is to move it). Here's one of each, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
+The test set has 500 items of each answer. Here's one of each, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r2a-examples -->
 ```text
@@ -397,7 +401,13 @@ $$D_{\text{near}} = \frac{1}{F} \sum_{f} \left( c_{+,f} - c_{-,f} \right)$$
 
 #### Rules that score without reading {#shortcut-rules}
 
-A discrimination score means something only next to what a rule that doesn't read the tool would get. So the report scores five fixed rules as if they were models: three that never read the tool, or never its operation (the printout calls them controls, which has nothing to do with [§4's shuffle control](#the-shuffle-control)), one that reads the tool's name crudely, and a check on phrasing. From [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the rules in [`tinytools/src/tinytools/shortcuts.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/shortcuts.py):
+A discrimination score means something only next to what a rule that doesn't read the tool would get. So the report scores five fixed rules as if they were models: three that never read the tool, or never its operation (the printout calls them controls, which has nothing to do with [§4's shuffle control](#the-shuffle-control)), one that reads the tool's name crudely, and a check on phrasing. From [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the rules in [`tinytools/src/tinytools/shortcuts.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/shortcuts.py).
+
+![Three one-tool test items side by side, each offering one tool. fits: call: offered update_calendar_event (calendar), "Reschedule "Coffee with Ben Carter" for Sunday, April 19.", which needs update_calendar_event (calendar); near miss: decline: offered cancel_calendar_event (calendar), "Move "Coffee with Ben Carter" to March 21st.", which needs update_calendar_event (calendar); cross-domain: decline: offered create_calendar_event (calendar), "Remove Oscar Lindqvist from my contacts, please.", which needs delete_contact (contacts). Four rules, one per row, with what each does on the three items: always call: calls (right), calls (wrong), calls (wrong); never call: declines (wrong), declines (right), declines (right); domain identity: calls (right), calls (wrong), declines (right); reads the tool: calls (right), declines (right), declines (right).](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/same-shape-light.png){: .light width="1000" height="531" }
+![Three one-tool test items side by side, each offering one tool. fits: call: offered update_calendar_event (calendar), "Reschedule "Coffee with Ben Carter" for Sunday, April 19.", which needs update_calendar_event (calendar); near miss: decline: offered cancel_calendar_event (calendar), "Move "Coffee with Ben Carter" to March 21st.", which needs update_calendar_event (calendar); cross-domain: decline: offered create_calendar_event (calendar), "Remove Oscar Lindqvist from my contacts, please.", which needs delete_contact (contacts). Four rules, one per row, with what each does on the three items: always call: calls (right), calls (wrong), calls (wrong); never call: declines (wrong), declines (right), declines (right); domain identity: calls (right), calls (wrong), declines (right); reads the tool: calls (right), declines (right), declines (right).](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/same-shape-dark.png){: .dark width="1000" height="531" }
+_Three test items with the same prompt shape and different right answers. Always calling and never calling each get some of them wrong. Domain identity gets the fits item and the cross-domain item right without reading what the tool does, and misses the near miss, which is why the operation level exists._
+
+The scores, from the same command:
 
 <!-- RECEIPT: r2a-shortcuts -->
 ```text
@@ -446,12 +456,6 @@ The last row is a check on phrasing. If tricky phrasing appeared mostly on the f
 #### Two levels, two verdicts {#two-levels}
 
 So "read the tool" needs two things: $$D_R$$ above the domain-identity bar, which a model can reach by knowing each tool's app, and $$D_{\text{near}}$$ above 0 and rising, which it can reach only by reading the operation. A model that passes the first and not the second **reads the app, not the operation**, a verdict of its own. [§4](#reading-the-verdict) gives the full order the verdicts are read in.
-
-Neither level cares which way a model errs to begin with.
-
-![Three one-tool test items side by side, each offering one tool. fits: call: offered update_calendar_event (calendar), "Reschedule "Coffee with Ben Carter" for Sunday, April 19.", which needs update_calendar_event (calendar); near miss: decline: offered cancel_calendar_event (calendar), "Move "Coffee with Ben Carter" to March 21st.", which needs update_calendar_event (calendar); cross-domain: decline: offered create_calendar_event (calendar), "Remove Oscar Lindqvist from my contacts, please.", which needs delete_contact (contacts). Four rules, one per row, with what each does on the three items: always call: calls (right), calls (wrong), calls (wrong); never call: declines (wrong), declines (right), declines (right); domain identity: calls (right), calls (wrong), declines (right); reads the tool: calls (right), declines (right), declines (right).](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/same-shape-light.png){: .light width="1000" height="531" }
-![Three one-tool test items side by side, each offering one tool. fits: call: offered update_calendar_event (calendar), "Reschedule "Coffee with Ben Carter" for Sunday, April 19.", which needs update_calendar_event (calendar); near miss: decline: offered cancel_calendar_event (calendar), "Move "Coffee with Ben Carter" to March 21st.", which needs update_calendar_event (calendar); cross-domain: decline: offered create_calendar_event (calendar), "Remove Oscar Lindqvist from my contacts, please.", which needs delete_contact (contacts). Four rules, one per row, with what each does on the three items: always call: calls (right), calls (wrong), calls (wrong); never call: declines (wrong), declines (right), declines (right); domain identity: calls (right), calls (wrong), declines (right); reads the tool: calls (right), declines (right), declines (right).](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/same-shape-dark.png){: .dark width="1000" height="531" }
-_Three test items with the same prompt shape and different right answers. Always calling and never calling each get some of them wrong. Domain identity gets the fits item and the cross-domain item right without reading what the tool does, and misses the near miss, which is why the operation level exists._
 
 #### How held out is the test? {#how-held-out}
 
@@ -607,10 +611,10 @@ With the weights above, one-tool fits tasks are 15 of every 100 prompts. At 16 p
 
 | Milestone 1 finds | what runs | what the main question becomes |
 | --- | --- | --- |
+| base + SFT already calls on 80% or more of our dev one-tool fits items (checked first) | base + SFT anyway | the habit isn't in our tasks, so the one-tool question is BFCL transfer only |
 | base + SFT expects at least 200 informative one-tool-fits groups | base + SFT | read the tool or flip the rule (Q4) |
 | base + SFT expects fewer | raise the one-tool weights to 25 fits and 15 doesn't fit and recompute; if still short, the instruct model after SFT | read the tool or flip the rule (Q4), on that model |
 | both short | the untrained instruct model (a cold start) | does RL keep the discrimination the untrained model already has? |
-| base + SFT already calls on 80% or more of our dev one-tool fits items (checked first) | base + SFT anyway | the habit isn't in our tasks, so the one-tool question is BFCL transfer only |
 
 The table was written against a particular risk. A start that rarely calls with one tool would get all eight replies right on most one-tool doesn't-fit tasks, and a group that's right on all eight gets no push from the reward. Nothing would push back on calling there while the fits tasks pushed toward it, which is the road to flipping the rule. [§5](#what-training-looked-like) logs $$c_+$$ and $$c_-$$ on the training rollouts every 10 steps to watch for it.
 
@@ -637,7 +641,7 @@ Milestone 1 ran on the A100 before any of the seed experiments. Its capture is [
 
 `mixed` counts the groups of eight with right and wrong replies, out of the start's train-sample groups of each kind. On one-tool fits tasks that's 56 of 100, above the 49% the gate needs. The gate was first read at the working figure of 200 steps, since the steps aren't set until Milestone 1 has timed them ([below](#milestone-1-settings)): 269 informative groups expected, past 200 without the fallback weights (with them, 407). At the 170 steps it then set, 56% of about 408 prompts is 228, still past 200.
 
-The table's last row is checked first, though, and it applies. Greedy, the start calls on 38 of the 40 dev one-tool fits items, 95% against the 80% bar. Post 9's base model after SFT rarely called when BFCL offered one function, but on our one-tool tasks it calls almost every time, and on 26 of the 40 dev items where declining is right too. Its doesn't-fit groups are mixed on 69 of 100, so the reward has something to push on there from the start. By the rule fixed before the run, RL runs from base + SFT anyway. The part of question 4 about post 9's habit, whether RL gets the model calling when one function is offered, is read on BFCL only, as transfer, since that habit isn't in our tasks to fix. The other part, whether it reads the tool, is still read on our one-tool test, where the start's problem is calling too much.
+The table's first row is checked first, and it applies. Greedy, the start calls on 38 of the 40 dev one-tool fits items, 95% against the 80% bar. Post 9's base model after SFT rarely called when BFCL offered one function, but on our one-tool tasks it calls almost every time, and on 26 of the 40 dev items where declining is right too. Its doesn't-fit groups are mixed on 69 of 100, so the reward has something to push on there from the start. By the rule fixed before the run, RL runs from base + SFT anyway. The part of question 4 about post 9's habit, whether RL gets the model calling when one function is offered, is read on BFCL only, as transfer, since that habit isn't in our tasks to fix. The other part, whether it reads the tool, is still read on our one-tool test, where the start's problem is calling too much.
 
 #### The learning rate, the token cap and the steps {#milestone-1-settings}
 
@@ -685,6 +689,8 @@ Last, the steps. At 33.3 seconds a step, each budget allows its own number, from
   expected informative fits groups   228 on 170 steps (gate 200)
   the gate                           A: passes
 ```
+
+Each limit prices a training step at 33.3 seconds plus a safety margin, on top of the hours an experiment spends on everything else (setting up, scoring each model, wrapping up). A seed experiment trains two runs with the loop, RL and the [shuffle control](#the-shuffle-control), and a stage 2 experiment trains one. The 6 hours, less a reserve the runner keeps, apply to each experiment on its own, the \\$34 to the three seed experiments together and the \\$15 to the three stage 2 experiments together, both at \\$1.99 an hour, and the runs take the smallest number of steps any limit allows, never more than the 200-step working figure.
 
 No seed experiment may run past 6 hours, and the three together have \\$34; both allow 180 steps. **Stage 2**, the second round of runs that tries one change to the recipe after the main result ([§7](#one-change)), has \\$15 for its three runs, which allows 170. Stage 2 changes one setting at a time, so it trains for as many steps as the runs it's compared with. Every run gets 170 steps, and on 170 steps the gate's figure is the 228 above.
 
@@ -1288,7 +1294,7 @@ Primary 5, read against the margin $$M$$ = 5, from [`_r5b`](https://github.com/b
   and c- (R, near-miss pairs) separately, as fixed in advance.
 ```
 
-On our tasks, SFT on the same prompts is ahead of RL on every row. It's right on 1.8 points more of our call tasks (within the margin and off 0, so `both`), declines on 4.3 more where no tool fits, and scores 6.2 points higher on $$D_R$$ and 7.3 higher on $$D_{\text{near}}$$, both `differ`. The call-rate rows show where the gap is: the two call on fits items within about a point of each other (the $$c_+$$ rows read `both`), and RL calls more where it shouldn't, 4.9 points more on $$R$$ and 6.1 more on the near misses.
+On our tasks, SFT on the same prompts is ahead of RL on every row. It's right on 1.8 points more of our call tasks, a row printed for description only, since primary 5 covers rows 2 to 4 ([§4](#seeds)); it declines on 4.3 more where no tool fits, and scores 6.2 points higher on $$D_R$$ and 7.3 higher on $$D_{\text{near}}$$, both `differ`. The call-rate rows show where the gap is: the two call on fits items within about a point of each other (the $$c_+$$ rows read `both`), and RL calls more where it shouldn't, 4.9 points more on $$R$$ and 6.1 more on the near misses.
 
 The intervals came out narrower than I'd planned for in [§4](#seeds), where I expected "can't tell" on $$D_R$$ and $$D_{\text{near}}$$ unless the gap was large. Their half-widths, the `hw` column, are 2.3 points on $$D_R$$ and 2.4 on $$D_{\text{near}}$$, and between 0.6 and 5.5 across all the rows of this comparison.
 
@@ -1489,7 +1495,7 @@ Every receipt above comes from one of these captures. The ones made on the Mac a
 | `outputs/grpo-report.txt` | `uv run tinytools grpo-report` | Mac, from the saved replies |
 | `runs/2026-11-25-post10-stage2-seed1/outputs/grpo-*.txt` (and `-seed2`, `-seed3`) | `scripts/lambda.sh run post10-stage2-seed1` (and seeds 2, 3) | A100, 1.03 to 1.23 h each |
 
-Milestone 1 was `scripts/lambda.sh run milestone1`, the commands in [`tinytools/experiments/milestone1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone1.toml) at tinytools commit `74d9050`, on one A100 40 GB at \\$1.99 an hour; it took 1.22 hours and cost \\$2.43 (the run record, [`tinytools/runs/ledger.csv`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/ledger.csv)). Its capture is in [`tinytools/runs/2026-11-25-milestone1/outputs`](https://github.com/bearbearyu1223/tinytools/tree/main/runs/2026-11-25-milestone1/outputs).
+Milestone 1 was `scripts/lambda.sh run milestone1`, the commands in [`tinytools/experiments/milestone1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone1.toml) at tinytools commit `74d9050`, on one A100 40 GB at \\$1.99 an hour; it took 1.22 hours and cost \\$2.43 (the run record, [`tinytools/runs/ledger.csv`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/ledger.csv)). Its capture is in [`tinytools/runs/2026-11-25-milestone1/outputs`](https://github.com/bearbearyu1223/tinytools/tree/main/runs/2026-11-25-milestone1/outputs), where one fixed note line was reworded by hand after the run, and no measurement changed.
 
 Each seed experiment is the commands in its own file, [`post10-seed1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed1.toml) (and [`seed2`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed2.toml), [`seed3`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed3.toml)): score the start on the held-out sets and its train-sample groups, train RL, train SFT on the same prompts, score both, train the shuffle control and score it, and last, recompute the RL run's KL to the start in 32-bit floats for [§7](#one-change)'s rule. No command passes a training setting, so every run uses `grpo.MAIN`, the settings in [§1](#the-loop-on-tool-calls)'s table, at the commit the experiment runs from.
 
