@@ -1525,7 +1525,15 @@ The results answer three separate questions:
 
 The second answer comes with caveats. SFT on the same prompts had the right answer to every prompt, because my generator writes it along with the task. That's a fair comparison when such answers exist, and it says nothing about tasks where writing them down is expensive or hard. The times are training time only, for one seed, and leave out the cost of preparing the answers or the reward. And on BFCL there's no clear winner.
 
-The distinction I keep coming back to is this: **SFT needs examples of what to do; RL needs a way to judge what worked.** When both are easy to get, as they were here, SFT may be the simpler and more efficient choice. When demonstrations are hard to produce but outcomes are easy to check, RL has a stronger reason to be useful. In this experiment RL learned the behavior, but SFT learned it more efficiently when given the right answers to the same prompts. That doesn't make RL unnecessary, but it does mean we should have a specific reason to use it, rather than treating it as an automatic upgrade over SFT.
+My takeaway is that SFT and RL solve related but different problems.
+
+SFT is a good starting point when we know what the correct response should look like and can provide examples. RL becomes more interesting when we can reliably judge whether an outcome is good, but can't easily demonstrate the best way to achieve it.
+
+Combining them makes sense when SFT can teach the basic skill and RL has something meaningful left to improve.
+
+In this experiment, RL successfully learned to distinguish useful tools from irrelevant ones. But on our tasks, SFT learned the same behavior more efficiently when given correct answers to the same prompts.
+
+That doesn't mean RL is unnecessary. It means **we should have a specific reason to use RL, rather than treating it as an automatic upgrade over SFT.**
 
 How I'd choose:
 
@@ -1538,11 +1546,11 @@ How I'd choose:
 | The model already succeeds sometimes, the reward is reliable, and its tries vary | Consider RL directly | SFT first may not be needed |
 | The model gets nearly every sampled answer wrong | SFT, or another way to get it started, first | The reward gives no push to a group where every reply fails ([§1](#the-loop-on-tool-calls)) |
 
-Combining them makes sense when SFT can teach the basic skill and RL has something meaningful left to improve: SFT to teach the format and the skill, RL to improve the decisions on outcomes that can be checked, and then a comparison against SFT alone, on accuracy, transfer to other tests, what got worse, and cost. This post is a case for that last step. SFT followed by RL isn't guaranteed to beat SFT alone, and here it didn't. Other people's results point the same way, in different settings: ToolRL's GRPO did better on BFCL overall with no SFT first, and Tool-N1 found SFT followed by RL and RL alone 0.07 points apart ([What others found](#what-others-found)).
+When I combine them, the order I'd follow is SFT to teach the format and the skill, RL to improve the decisions on outcomes that can be checked, and then a comparison against SFT alone, on accuracy, transfer to other tests, what got worse, and cost. This post is a case for that last step. SFT followed by RL isn't guaranteed to beat SFT alone, and here it didn't. Other people's results point the same way, in different settings: ToolRL's GRPO did better on BFCL overall with no SFT first, and Tool-N1 found SFT followed by RL and RL alone 0.07 points apart ([What others found](#what-others-found)).
 
 #### Where RL might do better: tasks with several steps
 
-Multi-step tool use is where I'd expect RL to have more to offer, because it's often easier to check whether the final outcome is right than to write down the best sequence of actions. Multi-step tasks don't favor RL by themselves, though. What matters is how hard good demonstrations are to produce compared with how easy outcomes are to check.
+In multi-step tool use, it's often easier to check whether the final outcome is right than to write down the best sequence of actions. Multi-step tasks don't favor RL by themselves, though. What matters is how hard good demonstrations are to produce compared with how easy outcomes are to check.
 
 Imagine a user asks an agent to schedule a 30-minute meeting with Alice and Bob next week, at a time when everyone is free, and send an invitation, with three tools to do it: `get_calendar`, `find_available_slots` and `create_event`. For SFT, you'd write out successful runs: check both calendars, find a common free slot, create the event. Real runs vary, though. A calendar can be unavailable, a tool can fail, the time can be taken, and the demonstrations have to cover those cases or the model has to generalize past them. For RL, the agent tries different sequences in a simulated environment, and each attempt is scored on how it ended. One that books a free slot earns 1, and so does one that hits an error, retries and then books correctly; one that books a time when Bob is busy, or sends duplicate invitations, earns 0. Nobody has to write the ideal sequence for every situation.
 
@@ -1564,9 +1572,9 @@ How this post's tasks compare with that kind of task, as I see it:
 | How hard demonstrations are to produce | Easy: the generator writes them | Potentially much harder |
 | RL's potential advantage | Little, when the right answers are available | Exploring different successful paths |
 
-Here the right reply is easy to specify, which helps explain why SFT was such a strong baseline. With several steps, writing a complete demonstration for every combination of tool results, failures and recoveries can get expensive, and if the environment can reliably judge success, RL becomes more attractive.
+Here the right reply is easy to specify, which helps explain why SFT was such a strong baseline. With several steps, writing a complete demonstration for every combination of tool results, failures and recoveries can get expensive.
 
-So that's where I'm going next. In [post 11](#whats-next) I'd like to explore multi-step tool use, where an agent makes several decisions and adapts to the results of earlier calls. There may be many valid ways to succeed, which makes the ideal sequence harder to provide as a training example, and if we can reliably evaluate the final outcome, RL might offer an advantage by letting the model find successful strategies through trial and error. I'd like to test whether that advantage actually shows up when compared with SFT.
+For my next experiments, I'd be interested in tasks where the correct answer isn't so easy to demonstrate, such as multi-step tool use with execution feedback, where the result of each call comes back to the model. That's where RL might have a stronger advantage. In [post 11](#whats-next) I'd like to explore that: an agent makes several decisions and adapts to the results of earlier calls, and I'd like to test whether RL's advantage actually shows up when compared with SFT.
 
 ---
 
