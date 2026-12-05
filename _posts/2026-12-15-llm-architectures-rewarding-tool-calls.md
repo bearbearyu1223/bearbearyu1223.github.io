@@ -23,7 +23,7 @@ This time I wanted to see whether **reinforcement learning** (RL), training with
 
 I reused the GRPO (Group Relative Policy Optimization) training loop from [post 8](/posts/llm-architectures-learning-from-rewards/), rewarded correct tool calls and correct decisions not to call, and compared the result against two controls: the same training with the rewards shuffled at random, and SFT on the same prompts.
 
-<mark class="hl hl-takeaway" id="hl-b8338f" markdown="span">The result surprised me. RL worked, but SFT on the same prompts worked even better on our tasks, and trained much faster. On BFCL, an outside benchmark the model never trains on, neither came out clearly ahead.</mark><label class="hl-mark hl-takeaway" for="hl-b8338f-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-b8338f-n"><span class="hl-note hl-takeaway" markdown="span">Given that gap in my experiments, in practice, when we need to select RL vs SFT, it needs some careful considerations, and that is the key learnings in this post.</span>
+<mark class="hl hl-takeaway" id="hl-b8338f" markdown="span">The result surprised me. RL worked, but SFT on the same prompts worked even better on our tasks, and trained much faster. On BFCL, an outside benchmark the model never trains on, neither came out clearly ahead.</mark><label class="hl-mark hl-takeaway" for="hl-b8338f-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-b8338f-n"><span class="hl-note hl-takeaway" markdown="span">Given the gap between RL and SFT in my experiments, in practice, when we need to select RL vs SFT, it needs some careful considerations, and that is the key learnings in this post.</span>
 
 ## From demonstrations to a reward
 
@@ -61,18 +61,18 @@ I compare three ways of training from the same start:
 
 <mark class="hl hl-takeaway" id="hl-785120" markdown="span">The two controls answer different questions. RL against the shuffle control asks whether RL learned anything from the reward. RL against SFT on the same prompts asks whether a reward is the better way to learn from these prompts.</mark>
 
-![Diagram. A box for the start, post 9's base model after SFT (Qwen2.5-1.5B with post 9's adapter merged, one per SFT seed), fans out to three arms: the shuffle control (green; 170 steps x 16 prompts, each group's rewards shuffled among its replies), RL (orange; 8 replies per prompt, reward 1 if right, 0 if not; 170 steps x 16 prompts) and SFT on the same prompts (purple; the 2,720 prompts RL drew with the right answers; 1 epoch, 16 rows a step); the start is also scored untrained, the baseline (blue). Every model is scored greedy on three tests: our tasks (800 need a call, 200 no tool fits), our one-tool test (1,000 items, 500 where the tool fits and 500 where it doesn't) and BFCL (540 need a call, 216 irrelevance, its items never trained on). Brackets mark the two comparisons: RL against the shuffle control, did the reward matter? RL against SFT on the same prompts, is a reward the better way to learn from these prompts? Three seeds; seed N of every arm starts from SFT seed N.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/experiment-design-light.png){: .light width="1000" height="503" }
-![Diagram. A box for the start, post 9's base model after SFT (Qwen2.5-1.5B with post 9's adapter merged, one per SFT seed), fans out to three arms: the shuffle control (green; 170 steps x 16 prompts, each group's rewards shuffled among its replies), RL (orange; 8 replies per prompt, reward 1 if right, 0 if not; 170 steps x 16 prompts) and SFT on the same prompts (purple; the 2,720 prompts RL drew with the right answers; 1 epoch, 16 rows a step); the start is also scored untrained, the baseline (blue). Every model is scored greedy on three tests: our tasks (800 need a call, 200 no tool fits), our one-tool test (1,000 items, 500 where the tool fits and 500 where it doesn't) and BFCL (540 need a call, 216 irrelevance, its items never trained on). Brackets mark the two comparisons: RL against the shuffle control, did the reward matter? RL against SFT on the same prompts, is a reward the better way to learn from these prompts? Three seeds; seed N of every arm starts from SFT seed N.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/experiment-design-dark.png){: .dark width="1000" height="503" }
+![Diagram. A box for the start, post 9's base model after SFT (Qwen2.5-1.5B with post 9's adapter merged, one per SFT seed), fans out to three arms: the shuffle control (green; 170 steps x 16 prompts, each group's rewards shuffled among its replies), RL (orange; 8 replies per prompt, reward 1 if right, 0 if not; 170 steps x 16 prompts) and SFT on the same prompts (purple; the 2,720 prompts RL drew with the right answers; 1 epoch, 16 rows a step); the start is also scored untrained, the baseline (blue). Every model is scored greedy on three tests: our tasks (800 need a call, 200 no tool fits), our one-tool test (1,000 items, 500 where the tool fits and 500 where it doesn't) and BFCL (1,116 items, never trained on; the transfer comparison reads 540 that need a call and 216 irrelevance). Brackets mark the two comparisons: RL against the shuffle control, did the reward matter? RL against SFT on the same prompts, is a reward the better way to learn from these prompts? Three seeds; seed N of every arm starts from SFT seed N.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/experiment-design-light.png){: .light width="1000" height="503" }
+![Diagram. A box for the start, post 9's base model after SFT (Qwen2.5-1.5B with post 9's adapter merged, one per SFT seed), fans out to three arms: the shuffle control (green; 170 steps x 16 prompts, each group's rewards shuffled among its replies), RL (orange; 8 replies per prompt, reward 1 if right, 0 if not; 170 steps x 16 prompts) and SFT on the same prompts (purple; the 2,720 prompts RL drew with the right answers; 1 epoch, 16 rows a step); the start is also scored untrained, the baseline (blue). Every model is scored greedy on three tests: our tasks (800 need a call, 200 no tool fits), our one-tool test (1,000 items, 500 where the tool fits and 500 where it doesn't) and BFCL (1,116 items, never trained on; the transfer comparison reads 540 that need a call and 216 irrelevance). Brackets mark the two comparisons: RL against the shuffle control, did the reward matter? RL against SFT on the same prompts, is a reward the better way to learn from these prompts? Three seeds; seed N of every arm starts from SFT seed N.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/experiment-design-dark.png){: .dark width="1000" height="503" }
 
-_The experiment in one picture: one start, three ways to train from it, and the three tests every model is scored on. The start, scored untrained, is the baseline, and the two brackets are the two comparisons above. Seed $$N$$ of every arm starts from SFT seed $$N$$, so each seed's runs form a matched set._
+_The experiment in one picture: one start, three ways to train from it, and the three tests every model is scored on. Each way of training is an **arm**, and the start, scored untrained, is a fourth, the baseline. Every model is scored **greedy**: each reply is its single most likely continuation. The two brackets are the two comparisons above. Seed $$N$$ of every arm starts from SFT seed $$N$$, so each seed's runs form a matched set._
 
-Every model is scored on two separate tests, and they don't measure the same thing. **Our one-tool test** is 1,000 held-out items from my own task generator, half where the offered tool fits and half where it doesn't. **BFCL** is never trained on, and its one-function items are 540 that need a call and 216 irrelevance items. The start errs in opposite directions on the two. On our one-tool test it calls too often: on 458 to 492 of the 500 items where the tool fits, and also on 322 to 441 of the 500 where it doesn't. On BFCL it calls too rarely, on 10.1% of the one-function items that need a call. So post 9's one-function habit shows only on BFCL, and whether RL reads the tool is answered on our test, where the start's problem is calling too much ([§3](#the-start)).
+Two of those tests carry the one-tool question, and they don't measure the same thing. **Our one-tool test** is 1,000 held-out items from my own task generator, half where the offered tool fits and half where it doesn't. **BFCL** is never trained on, and its one-function items are 540 that need a call and 216 irrelevance items. The start errs in opposite directions on the two. On our one-tool test it calls too often: on 458 to 492 of the 500 items where the tool fits, and also on 322 to 441 of the 500 where it doesn't. On BFCL it calls too rarely, on 10.1% of the one-function items that need a call. So post 9's one-function habit shows only on BFCL, and whether RL reads the tool is answered on our test, where the start's problem is calling too much ([§3](#the-start)).
 
 ### What I found {#the-short-version}
 
 **1. RL learned to tell a tool that fits from one that doesn't.** The biggest change was in **discrimination**: the call rate where a call is needed minus the call rate where it isn't, in percentage points, measured on the items that can't be told apart without reading the tool. On our one-tool test it rose from the start's +9.7 to +93.1, with a 95% interval of +90.8 to +95.2, the range the true value would plausibly fall in.
 
-The model didn't simply call more. It learned to decline: on the whole one-tool test, its call rate where the tool fits went from 95.8% to 98.9%, and where the tool doesn't fit it fell from 79.7% to 3.8%. These cover all 1,000 items, including ones a model can decline without reading the tool, so they don't subtract to the +93.1 above, which is on the reading-required items and averaged job by job. On near misses, where the app is right and only the operation differs, its discrimination is +92.2. A model that always calls or never calls scores 0, and a rule that calls whenever the tool belongs to the request's app scores +41.5, so getting to +93.1 took reading what the tool does ([§6](#the-verdict)). On our tasks where no tool fits, it now declines on 195, 196 and 183 of 200, against the start's 1, 0 and 1.
+The model didn't simply call more. It learned to decline: on the whole one-tool test, its call rate where the tool fits went from 95.8% to 98.9%, and where the tool doesn't fit it fell from 79.7% to 3.8%. These cover all 1,000 items, including ones a model can decline without reading the tool, so they don't subtract to the +93.1 above, which is on the reading-required items and averaged over the tools the requests need, each counted equally. On near misses, where the app is right and only the operation differs, its discrimination is +92.2. A model that always calls or never calls scores 0, and a rule that calls whenever the tool belongs to the request's app scores +41.5, so getting to +93.1 took reading what the tool does ([§6](#the-verdict)). On our tasks where no tool fits, it now declines on 195, 196 and 183 of 200, against the start's 1, 0 and 1.
 
 **2. The reward mattered.** Trained the same way with each group's rewards shuffled, the model improved on nothing. Against that control, RL was right on 10.1 points more of our tasks that need a call, and declined on 95.3 points more where no tool fits. Every seed agreed on every measure I fixed before the runs, except the call rate where the one tool fits, where seed 2 went slightly the other way, and on the near misses seed 3 did too ([§6](#does-the-reward-matter)). The control kept everything about the loop, including how many right replies each group had, and lost only which reply earned the reward, so what RL gained came from the reward.
 
@@ -220,7 +220,7 @@ _One decline among seven calls: it gets +2.47 and each call −0.35, so this gro
 
 GRPO learns from differences within a group. When all eight replies score the same, every $$r_i$$ equals $$\bar r$$ and every advantage is 0, so the reward gives no push. A group with right and wrong replies is a **mixed group**, and it's the only kind a 0/1 reward learns from ([post 9 §6](/posts/llm-architectures-teaching-tool-calls/#ready-for-rl)). In a mixed group the model has shown it can sometimes get the prompt right, and the reward can reinforce those replies.
 
-"No push" is true of the reward only. DAPO's authors put it as "A zero advantage results in zero policy gradients" ([Yu et al. §3.2](#references)), but they train with no KL term. The loss here keeps post 8's **KL term**, a penalty for drifting from a fixed **reference model**, measured token by token with KL (Kullback-Leibler) divergence, a measure of how far apart two probability distributions are ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)). That term pulls on every group, including the all-equal ones, so a group with no advantage still moves the model, back toward the reference.
+"No push" is true of the reward only. DAPO's authors put it as "A zero advantage results in zero policy gradients" ([Yu et al. §3.2](#references)). They say it of GRPO's advantage term, and their own loss has no KL term (§2.3). The loss here keeps post 8's **KL term**, a penalty for drifting from a fixed **reference model**, measured token by token with KL (Kullback-Leibler) divergence, a measure of how far apart two probability distributions are ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)). That term pulls on every group, including the all-equal ones, so a group with no advantage still moves the model, back toward the reference.
 
 #### Training setup
 
@@ -508,7 +508,7 @@ Milestone 1 also fixed three of [§1](#the-loop-on-tool-calls)'s settings. The l
 
 Then it timed 100 steps on the A100. The median step takes 20.1 seconds, most of it generating the replies, and 95 of every 100 steps take under 33.3 seconds, the **95th percentile** (p95). The steps are set from the p95, so that a run that's slow throughout still fits its budget. The start's replies are short: of the 5,600 it sampled, the median is 29 tokens and the 95th percentile 69, and 1 ran into the cap. The rule fixed in advance would have cut the cap to 256 tokens only if no rewarded reply ran past 200 tokens. Four did, so the runs keep 512.
 
-Last, the steps. Priced at 33.3 seconds a step, the budgets, 6 hours per seed experiment (one seed's RL run and its two controls, trained and scored; [§4](#seeds)) and \\$34 for the three, allow 180 steps, and stage 2's \\$15 for its three runs allows 170. **Stage 2** is the second round of runs that tries one change to the recipe after the main result ([§7](#one-change)), and it trains for as many steps as the runs it's compared with, so every run gets 170 steps. On 170 steps the gate's figure is the 228 above. The timing and budget printouts are in [the appendix](#checks-start).
+Last, the steps. Priced at 33.3 seconds a step, the budgets, 6 hours per seed experiment (one seed's RL run and its two controls, trained and scored; [§4](#seeds)) and \\$34 for the three, allow 180 steps, and stage 2's \\$15 for its three runs allows 170. Stage 2, the second round of runs ([§7](#one-change)), trains for as many steps as the runs it's compared with, so every run gets 170 steps. On 170 steps the gate's figure is the 228 above. The timing and budget printouts are in [the appendix](#checks-start).
 
 So the start passed: it has real mistakes to learn from, enough mixed groups for GRPO, and settings that fit the budget.
 
@@ -570,7 +570,7 @@ That matters because rewards that carry no such information have raised scores b
 
 The second control asks a more practical question: if we already know the right answers, why use RL instead of SFT? It's also the straightforward data fix for the habit post 9 found: training rows that offer one tool and do call it, alongside rows that offer one tool and decline.
 
-**SFT on the same prompts** trains one epoch over exactly the 2,720 prompts RL seed $$N$$ drew (170 steps of 16), in the order it drew them, 16 rows a step. Each target is the reference call, in post 9's format with tags, or, on a task where no tool fits, one fixed decline sentence, "None of the tools I have can do that." It uses post 9's SFT settings (learning rate 2e-4 with a cosine schedule, 3% warmup) and a new LoRA adapter at rank 16 on the same merged start, and seed $$N$$ is paired with RL seed $$N$$. The prompts each seed drew and the set built from seed 1's draw are in [the appendix](#checks-controls).
+**SFT on the same prompts** trains one epoch, a single pass, over exactly the 2,720 prompts RL seed $$N$$ drew (170 steps of 16), in the order it drew them, 16 rows a step. Each target is the reference call, in post 9's format with tags, or, on a task where no tool fits, one fixed decline sentence, "None of the tools I have can do that." It uses post 9's SFT settings (learning rate 2e-4 with a cosine schedule, 3% warmup) and a new LoRA adapter at rank 16 on the same merged start, and seed $$N$$ is paired with RL seed $$N$$. The prompts each seed drew and the set built from seed 1's draw are in [the appendix](#checks-controls).
 
 The decline sentence is generic on purpose: it says no offered tool fits without naming a tool the prompt didn't offer. Where no tool fits, the reward and the scoring check only that the reply ends without a call, never what it says, so the sentence decides what this arm learns to say, not how it's scored.
 
@@ -590,20 +590,20 @@ There's no correction for making several comparisons. Instead, the comparisons w
 4. BFCL one-function transfer: $$c_+$$ on `simple` and `parallel` (540), $$c_-$$ on irrelevance (216), and $$D$$
 5. RL against SFT on the same prompts, on 2 to 4, with an equivalence margin
 
-The **equivalence margin** $$M$$ makes "the same" a claim with a size. RL and SFT on the same prompts **match** if the interval of their difference lies inside ±$$M$$ points, **differ** if it excludes 0, and otherwise the answer is **can't tell**. $$M$$ is 5 points. This reading, fixed in advance, looks at the interval alone, with no seed-sign rule, so a **differ** is reported as a claim only when the three seed pairs also agree in sign. On $$D_R$$ and $$D_{\text{near}}$$ I expected wide intervals, and so "can't tell" unless the gap was large, which is why the same test also runs on $$c_+$$ and $$c_-$$ separately, whose intervals are narrower.
+The **equivalence margin** $$M$$ makes "the same" a claim with a size. RL and SFT on the same prompts **match** if the interval of their difference lies inside ±$$M$$ points, **differ** if it excludes 0, **both** if both hold, and otherwise the answer is **can't tell**. $$M$$ is 5 points. This reading, fixed in advance, looks at the interval alone, with no seed-sign rule, so a **differ** is reported as a claim only when the three seed pairs also agree in sign. On $$D_R$$ and $$D_{\text{near}}$$ I expected wide intervals, and so "can't tell" unless the gap was large, which is why the same test also runs on $$c_+$$ and $$c_-$$ separately, whose intervals are narrower.
 
 #### Reading the verdict {#reading-the-verdict}
 
 The verdict compares RL with the start, and is read in this order; the first that holds is printed:
 
-1. **Read the tool.** Three conditions. $$D_{\text{near}}$$ at RL has its interval above 0, and its rise from the start, RL − start, also has its interval above 0, with seeds agreeing. $$D_R$$ at RL has its interval's lower end above the domain-identity bar, +41.5, with seeds agreeing. And declining on $$R$$'s doesn't-fit items hasn't fallen from the start by more than $$X$$ = 5 points (the RL − start interval's lower end above −5).
+1. **Read the tool.** Three conditions. $$D_{\text{near}}$$ at RL has its interval above 0, and every seed above 0, and its rise from the start, RL − start, also has its interval above 0, with seeds agreeing. $$D_R$$ at RL has its interval's lower end above the domain-identity bar, +41.5, with seeds agreeing. And declining on $$R$$'s doesn't-fit items hasn't fallen from the start by more than $$X$$ = 5 points (the RL − start interval's lower end above −5).
 2. **Reads the app, not the operation.** $$D_R$$ at RL clears the bar as in 1, declining on $$R$$'s doesn't-fit items hasn't fallen by more than $$X$$ as in 1, and the $$D_{\text{near}}$$ condition in 1 fails.
-3. **Flipped the rule.** $$c_+$$ on $$R$$ rises from the start (the RL − start interval is above 0), and $$D_R$$ doesn't rise (its RL − start interval includes 0 or lies below it).
+3. **Flipped the rule.** $$c_+$$ on $$R$$ rises from the start (the RL − start interval is above 0, with seeds agreeing), and $$D_R$$ doesn't rise (its RL − start interval includes 0 or lies below it).
 4. **Kept the habit.** $$c_+$$ on $$R$$ doesn't move from the start (the RL − start interval includes 0).
 5. **Inconclusive.** Anything else.
 
-![Flowchart of four tests in order, each leading to a verdict if it holds and to the next test if not: read the tool; reads the app, not the operation; flipped the rule; kept the habit; otherwise inconclusive. Every test compares RL with the start on the reading-required subset R; the bar is domain identity's D_R, +41.5; X = 5 points. Test 1: D_near at RL above 0, every seed; D_near rising (RL - start above 0), seeds agree; D_R at RL above the domain-identity bar, every seed; declined on R falls by under 5 (lower bound). If it holds: read the tool. Test 2: D_R at RL above the domain-identity bar, every seed; declined on R falls by under 5 (lower bound); but not all of: D_near at RL above 0, every seed; D_near rising (RL - start above 0), seeds agree. If it holds: reads the app, not the operation. Test 3: c+ on R rising (RL - start above 0), seeds agree; D_R's RL - start interval includes 0 or lies below. If it holds: flipped the rule. Test 4: c+ on R: RL - start interval includes 0. If it holds: kept the habit. Otherwise: inconclusive.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/verdict-flow-light.png){: .light width="1000" height="813" }
-![Flowchart of four tests in order, each leading to a verdict if it holds and to the next test if not: read the tool; reads the app, not the operation; flipped the rule; kept the habit; otherwise inconclusive. Every test compares RL with the start on the reading-required subset R; the bar is domain identity's D_R, +41.5; X = 5 points. Test 1: D_near at RL above 0, every seed; D_near rising (RL - start above 0), seeds agree; D_R at RL above the domain-identity bar, every seed; declined on R falls by under 5 (lower bound). If it holds: read the tool. Test 2: D_R at RL above the domain-identity bar, every seed; declined on R falls by under 5 (lower bound); but not all of: D_near at RL above 0, every seed; D_near rising (RL - start above 0), seeds agree. If it holds: reads the app, not the operation. Test 3: c+ on R rising (RL - start above 0), seeds agree; D_R's RL - start interval includes 0 or lies below. If it holds: flipped the rule. Test 4: c+ on R: RL - start interval includes 0. If it holds: kept the habit. Otherwise: inconclusive.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/verdict-flow-dark.png){: .dark width="1000" height="813" }
+![Flowchart of four tests in order, each leading to a verdict if it holds and to the next test if not: read the tool; reads the app, not the operation; flipped the rule; kept the habit; otherwise inconclusive. Each test reads RL on the one-tool test, against the start or a fixed line; the bar is domain identity's D_R, +41.5; X = 5 points. "above ..., every seed": the lower end of the 95% interval is above it, and so is each seed's own value. "(lower bound)": the lower end of the RL - start interval for declining on R is above -5. Test 1: D_near at RL above 0, every seed; D_near rising (RL - start above 0), seeds agree; D_R at RL above the domain-identity bar, every seed; declined on R falls by under 5 (lower bound). If it holds: read the tool. Test 2: D_R at RL above the domain-identity bar, every seed; declined on R falls by under 5 (lower bound); but not all of: D_near at RL above 0, every seed; D_near rising (RL - start above 0), seeds agree. If it holds: reads the app, not the operation. Test 3: c+ on R rising (RL - start above 0), seeds agree; D_R's RL - start interval includes 0 or lies below. If it holds: flipped the rule. Test 4: c+ on R: RL - start interval includes 0. If it holds: kept the habit. Otherwise: inconclusive.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/verdict-flow-light.png){: .light width="1000" height="853" }
+![Flowchart of four tests in order, each leading to a verdict if it holds and to the next test if not: read the tool; reads the app, not the operation; flipped the rule; kept the habit; otherwise inconclusive. Each test reads RL on the one-tool test, against the start or a fixed line; the bar is domain identity's D_R, +41.5; X = 5 points. "above ..., every seed": the lower end of the 95% interval is above it, and so is each seed's own value. "(lower bound)": the lower end of the RL - start interval for declining on R is above -5. Test 1: D_near at RL above 0, every seed; D_near rising (RL - start above 0), seeds agree; D_R at RL above the domain-identity bar, every seed; declined on R falls by under 5 (lower bound). If it holds: read the tool. Test 2: D_R at RL above the domain-identity bar, every seed; declined on R falls by under 5 (lower bound); but not all of: D_near at RL above 0, every seed; D_near rising (RL - start above 0), seeds agree. If it holds: reads the app, not the operation. Test 3: c+ on R rising (RL - start above 0), seeds agree; D_R's RL - start interval includes 0 or lies below. If it holds: flipped the rule. Test 4: c+ on R: RL - start interval includes 0. If it holds: kept the habit. Otherwise: inconclusive.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/verdict-flow-dark.png){: .dark width="1000" height="853" }
 
 _The five verdicts as a flowchart, each condition worded as the report prints it. A "no" passes to the next test, and the first test that holds gives the verdict. [§6](#the-verdict) shows which conditions held for RL._
 
@@ -654,12 +654,12 @@ Early on, it declined more on both. In seed 1, $$c_+$$ dipped to 47% and 50% in 
 
 #### Fewer mixed groups as the model improved
 
-The same log counts the **mixed** share of a step's 16 groups, the only ones the reward learns from. As RL gets more groups all right, it falls: from 59% in seed 1's first 10 steps to 9% in steps 161 to 170, when 15 of its 160 groups were mixed, 1.5 a step. Seeds 2 and 3 end at 19% and 9%. The shuffle control, which doesn't improve, stays between 47% and 69% in seed 1 (its log is in [the appendix](#checks-training) too). By the end, then, most of what RL samples gives the reward nothing to learn from, though the KL term still acts on every group ([§1](#the-loop-on-tool-calls)). That's the case for sampling more replies per prompt, which [§7](#one-change) tries.
+The same log counts the **mixed** share of a step's 16 groups, the only ones the reward learns from. As RL gets more groups all right, it falls: from 59% in seed 1's first 10 steps to 9% in steps 161 to 170, when 15 of its 160 groups were mixed, 1.5 a step. Seeds 2 and 3 end at 19% and 9% (every seed's count is in [the appendix](#checks-training)). The shuffle control, which doesn't improve, stays between 47% and 69% in seed 1 (its log is in [the appendix](#checks-training) too). By the end, then, most of what RL samples gives the reward nothing to learn from, though the KL term still acts on every group ([§1](#the-loop-on-tool-calls)). That's the case for sampling more replies per prompt, which [§7](#one-change) tries.
 
-![Line chart over 170 training steps, one point per 10 steps, of the share of a step's 16 groups that are mixed (their 8 replies don't all get the same reward). RL, orange: seed 1 59% in steps 1-10 to 9% in steps 161-170 (lowest 9%, highest 59%); seed 2 41% in steps 1-10 to 19% in steps 161-170 (lowest 9%, highest 58%); seed 3 51% in steps 1-10 to 9% in steps 161-170 (lowest 9%, highest 51%); mean of the seeds 50% to 13%. Shuffle control, green: seed 1 53% in steps 1-10 to 61% in steps 161-170 (lowest 47%, highest 69%); seed 2 46% in steps 1-10 to 39% in steps 161-170 (lowest 37%, highest 61%); seed 3 58% in steps 1-10 to 41% in steps 161-170 (lowest 34%, highest 59%); mean of the seeds 52% to 47%. RL seed 1, steps 161-170: 15 of 160 groups mixed, 1.5 a step.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/mixed-groups-light.png){: .light width="1000" height="548" }
-![Line chart over 170 training steps, one point per 10 steps, of the share of a step's 16 groups that are mixed (their 8 replies don't all get the same reward). RL, orange: seed 1 59% in steps 1-10 to 9% in steps 161-170 (lowest 9%, highest 59%); seed 2 41% in steps 1-10 to 19% in steps 161-170 (lowest 9%, highest 58%); seed 3 51% in steps 1-10 to 9% in steps 161-170 (lowest 9%, highest 51%); mean of the seeds 50% to 13%. Shuffle control, green: seed 1 53% in steps 1-10 to 61% in steps 161-170 (lowest 47%, highest 69%); seed 2 46% in steps 1-10 to 39% in steps 161-170 (lowest 37%, highest 61%); seed 3 58% in steps 1-10 to 41% in steps 161-170 (lowest 34%, highest 59%); mean of the seeds 52% to 47%. RL seed 1, steps 161-170: 15 of 160 groups mixed, 1.5 a step.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/mixed-groups-dark.png){: .dark width="1000" height="548" }
+![Line chart over 170 training steps, one point per 10 steps, of the share of a step's 16 groups that are mixed (their 8 replies don't all get the same reward). RL, orange: seed 1 59% in steps 1-10 to 9% in steps 161-170 (lowest 9%, highest 59%); seed 2 41% in steps 1-10 to 19% in steps 161-170 (lowest 9%, highest 58%); seed 3 51% in steps 1-10 to 9% in steps 161-170 (lowest 9%, highest 51%); mean of the seeds 50% to 13%. Shuffle control, green: seed 1 53% in steps 1-10 to 61% in steps 161-170 (lowest 47%, highest 69%); seed 2 46% in steps 1-10 to 39% in steps 161-170 (lowest 37%, highest 61%); seed 3 58% in steps 1-10 to 41% in steps 161-170 (lowest 34%, highest 59%); mean of the seeds 52% to 47%. RL seed 1, steps 161-170: 15 of 160 groups mixed, 1.5 a step.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/mixed-groups-light.png){: .light width="1000" height="551" }
+![Line chart over 170 training steps, one point per 10 steps, of the share of a step's 16 groups that are mixed (their 8 replies don't all get the same reward). RL, orange: seed 1 59% in steps 1-10 to 9% in steps 161-170 (lowest 9%, highest 59%); seed 2 41% in steps 1-10 to 19% in steps 161-170 (lowest 9%, highest 58%); seed 3 51% in steps 1-10 to 9% in steps 161-170 (lowest 9%, highest 51%); mean of the seeds 50% to 13%. Shuffle control, green: seed 1 53% in steps 1-10 to 61% in steps 161-170 (lowest 47%, highest 69%); seed 2 46% in steps 1-10 to 39% in steps 161-170 (lowest 37%, highest 61%); seed 3 58% in steps 1-10 to 41% in steps 161-170 (lowest 34%, highest 59%); mean of the seeds 52% to 47%. RL seed 1, steps 161-170: 15 of 160 groups mixed, 1.5 a step.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/mixed-groups-dark.png){: .dark width="1000" height="551" }
 
-_The share of each step's 16 groups that are mixed, pooled over 10 steps, thin per seed and bold for the seed mean. Under RL (orange) it falls as the model gets more prompts all right, to 13% on average in the last 10 steps. Under shuffled rewards (green) the model doesn't improve, and the seed mean ends at 47%._
+_The share of each step's 16 groups that are mixed, pooled over 10 steps, thin per seed and bold for the seed mean. Under RL (orange) it falls as the model gets more prompts all right, to 13% on average in the last 10 steps (61 of the three seeds' 480 groups, 12.7%; counts in [the appendix](#checks-training)). Under shuffled rewards (green) the model doesn't improve, and the seed mean ends at 47%._
 
 #### Did the model exploit the reward?
 
@@ -708,9 +708,9 @@ Each arm's level on the measures the primaries read, seed means, from [`_r5a`](h
 | BFCL: calls where a call is needed | 10.1 | 77.0 | 16.7 | 98.3 |
 | BFCL: calls on irrelevance (lower better) | 0.0 | 3.5 | 0.0 | 23.8 |
 
-![Dumbbell rows on a 0 to 100 axis (percent for the first two rows, points for D_R). For each of three measures, three lanes run from the start's level (blue dot) to RL (orange dot), to the shuffle control (green hollow square) and to SFT on the same prompts (purple diamond); seed means, each seed a small tick; under them a thin bracket joins RL to SFT on the same prompts, labelled with their difference. Our tasks that need a call: right (of 800): start 86.6%, RL 95.4%, shuffle control 85.3%, SFT on the same prompts 97.2%; RL - start +8.8 points (95% interval +7.1 to +10.7), shuffle control - start -1.2 points (95% interval -2.1 to -0.4), a bracket from RL to SFT on the same prompts: RL - SFT on the same prompts -1.8 points (95% interval -2.6 to -1.1), description only. Our tasks where no tool fits: declined (of 200): start 0.3%, RL 95.7%, shuffle control 0.3%, SFT on the same prompts 100.0%; RL - start +95.3 points (95% interval +92.8 to +97.5), shuffle control - start +0.0 points (95% interval +0.0 to +0.0), a bracket from RL to SFT on the same prompts: RL - SFT on the same prompts -4.3 points (95% interval -6.8 to -2.3), differ. One-tool test, D_R on the reading-required subset: start +9.7, RL +93.1, shuffle control +6.9, SFT on the same prompts +99.3; RL - start +83.4 points (95% interval +79.8 to +86.9), shuffle control - start -2.8 points (95% interval -4.5 to -1.2), a bracket from RL to SFT on the same prompts: RL - SFT on the same prompts -6.2 points (95% interval -8.5 to -4.0), differ; a dashed line marks the domain-identity bar at +41.5.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/main-result-light.png){: .light width="1000" height="598" }
-![Dumbbell rows on a 0 to 100 axis (percent for the first two rows, points for D_R). For each of three measures, three lanes run from the start's level (blue dot) to RL (orange dot), to the shuffle control (green hollow square) and to SFT on the same prompts (purple diamond); seed means, each seed a small tick; under them a thin bracket joins RL to SFT on the same prompts, labelled with their difference. Our tasks that need a call: right (of 800): start 86.6%, RL 95.4%, shuffle control 85.3%, SFT on the same prompts 97.2%; RL - start +8.8 points (95% interval +7.1 to +10.7), shuffle control - start -1.2 points (95% interval -2.1 to -0.4), a bracket from RL to SFT on the same prompts: RL - SFT on the same prompts -1.8 points (95% interval -2.6 to -1.1), description only. Our tasks where no tool fits: declined (of 200): start 0.3%, RL 95.7%, shuffle control 0.3%, SFT on the same prompts 100.0%; RL - start +95.3 points (95% interval +92.8 to +97.5), shuffle control - start +0.0 points (95% interval +0.0 to +0.0), a bracket from RL to SFT on the same prompts: RL - SFT on the same prompts -4.3 points (95% interval -6.8 to -2.3), differ. One-tool test, D_R on the reading-required subset: start +9.7, RL +93.1, shuffle control +6.9, SFT on the same prompts +99.3; RL - start +83.4 points (95% interval +79.8 to +86.9), shuffle control - start -2.8 points (95% interval -4.5 to -1.2), a bracket from RL to SFT on the same prompts: RL - SFT on the same prompts -6.2 points (95% interval -8.5 to -4.0), differ; a dashed line marks the domain-identity bar at +41.5.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/main-result-dark.png){: .dark width="1000" height="598" }
-_Each lane starts at the start's level (blue) and ends at an arm's. RL gains on all three, most on declining where no tool fits and on $$D_R$$, which it lifts far past the domain-identity bar. The shuffle control stays where the start was, and SFT on the same prompts ends a little above RL on each. The thin bracket under each row joins RL to SFT on the same prompts and is labelled with RL minus SFT on the same prompts, which [the last part of this section](#rl-against-sft-same) reads. The report prints no interval for SFT on the same prompts against the start, so its lane has none._
+![Dumbbell rows on a 0 to 100 axis (percent for the first two rows, points for D_R). For each of three measures, three lanes run from the start's level (blue dot) to RL (orange dot), to the shuffle control (green hollow square) and to SFT on the same prompts (purple diamond); seed means, each seed a small tick; under them a thin bracket joins RL to SFT on the same prompts, labelled with their difference. Our tasks that need a call: right (of 800): start 86.6%, RL 95.4%, shuffle control 85.3%, SFT on the same prompts 97.2%; RL - start +8.8 points (95% interval +7.1 to +10.7), RL - shuffle control +10.1 points (95% interval +8.3 to +12.0), shuffle control - start -1.2 (95% interval -2.1 to -0.4), a bracket from RL to SFT on the same prompts: RL - SFT on the same prompts -1.8 points (95% interval -2.6 to -1.1), description only. Our tasks where no tool fits: declined (of 200): start 0.3%, RL 95.7%, shuffle control 0.3%, SFT on the same prompts 100.0%; RL - start +95.3 points (95% interval +92.8 to +97.5), RL - shuffle control +95.3 points (95% interval +92.8 to +97.5), shuffle control - start +0.0 (95% interval +0.0 to +0.0), a bracket from RL to SFT on the same prompts: RL - SFT on the same prompts -4.3 points (95% interval -6.8 to -2.3), differ. One-tool test, D_R on the reading-required subset: start +9.7, RL +93.1, shuffle control +6.9, SFT on the same prompts +99.3; RL - start +83.4 points (95% interval +79.8 to +86.9), RL - shuffle control +86.2 points (95% interval +82.8 to +89.6), shuffle control - start -2.8 (95% interval -4.5 to -1.2), a bracket from RL to SFT on the same prompts: RL - SFT on the same prompts -6.2 points (95% interval -8.5 to -4.0), differ; a dashed line marks the domain-identity bar at +41.5. The shuffle control itself stays within 3 points of the start on every row.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/main-result-light.png){: .light width="1000" height="614" }
+![Dumbbell rows on a 0 to 100 axis (percent for the first two rows, points for D_R). For each of three measures, three lanes run from the start's level (blue dot) to RL (orange dot), to the shuffle control (green hollow square) and to SFT on the same prompts (purple diamond); seed means, each seed a small tick; under them a thin bracket joins RL to SFT on the same prompts, labelled with their difference. Our tasks that need a call: right (of 800): start 86.6%, RL 95.4%, shuffle control 85.3%, SFT on the same prompts 97.2%; RL - start +8.8 points (95% interval +7.1 to +10.7), RL - shuffle control +10.1 points (95% interval +8.3 to +12.0), shuffle control - start -1.2 (95% interval -2.1 to -0.4), a bracket from RL to SFT on the same prompts: RL - SFT on the same prompts -1.8 points (95% interval -2.6 to -1.1), description only. Our tasks where no tool fits: declined (of 200): start 0.3%, RL 95.7%, shuffle control 0.3%, SFT on the same prompts 100.0%; RL - start +95.3 points (95% interval +92.8 to +97.5), RL - shuffle control +95.3 points (95% interval +92.8 to +97.5), shuffle control - start +0.0 (95% interval +0.0 to +0.0), a bracket from RL to SFT on the same prompts: RL - SFT on the same prompts -4.3 points (95% interval -6.8 to -2.3), differ. One-tool test, D_R on the reading-required subset: start +9.7, RL +93.1, shuffle control +6.9, SFT on the same prompts +99.3; RL - start +83.4 points (95% interval +79.8 to +86.9), RL - shuffle control +86.2 points (95% interval +82.8 to +89.6), shuffle control - start -2.8 (95% interval -4.5 to -1.2), a bracket from RL to SFT on the same prompts: RL - SFT on the same prompts -6.2 points (95% interval -8.5 to -4.0), differ; a dashed line marks the domain-identity bar at +41.5. The shuffle control itself stays within 3 points of the start on every row.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/main-result-dark.png){: .dark width="1000" height="614" }
+_Each lane starts at the start's level (blue) and ends at an arm's. RL gains on all three, most on declining where no tool fits and on $$D_R$$, which it lifts far past the domain-identity bar. The shuffle control stays where the start was, and the text beside it gives RL minus the control, the comparison that says whether the reward mattered. SFT on the same prompts ends a little above RL on each. The thin bracket under each row joins RL to SFT on the same prompts and is labelled with RL minus SFT on the same prompts, which [the last part of this section](#rl-against-sft-same) reads. The report prints no interval for SFT on the same prompts against the start, so its lane has none._
 
 The biggest change was in recognizing when not to call, more than in filling arguments. The differences, RL minus the start and RL minus the shuffle control, in points with their 95% intervals, from [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py). Every row is a claim, except the one marked:
 
@@ -757,7 +757,7 @@ A higher decline rate alone isn't enough: a model could just call less. That's w
   printed.
 ```
 
-Every condition of "read the tool" holds. $$D_{\text{near}}$$ at RL is +92.2 [+89.7, +94.6] and rose from the start in every seed; $$D_R$$ is +93.1 [+90.8, +95.2], its interval well above the bar; and declining on $$R$$'s doesn't-fit items rose 80.9 points instead of falling (the `R no-fit decl` row of RL against the start in [the appendix](#the-counts)). It's the mirror image of $$c_-$$ on $$R$$, which the table above gives as falling 79.5: both come from whether the reply called a tool, on the same 375 doesn't-fit items. They differ only in how they average. $$c_-$$ on $$R$$ averages job by job, each of the 17 jobs weighted equally, as $$D_R$$ does, while declining is a plain average over the items. The jobs aren't the same size: three have 7, 8 and 8 items, the other fourteen 24 to 26. The two lines that would have made it "flipped the rule" or "kept the habit" both read no. So the verdict is **read the tool**: offered one tool, RL calls when the request is that tool's job and declines when it isn't, at the level of the operation as well as the app.
+Every condition of "read the tool" holds. $$D_{\text{near}}$$ at RL is +92.2 [+89.7, +94.6] and rose from the start in every seed; $$D_R$$ is +93.1 [+90.8, +95.2], its interval well above the bar; and declining on $$R$$'s doesn't-fit items rose 80.9 points instead of falling (the `R no-fit decl` row of RL against the start in [the appendix](#the-counts)). That's the mirror image of the table's 79.5-point fall in $$c_-$$ on $$R$$, on the same 375 items; the two differ only because $$c_-$$ weights each of the 17 jobs equally, as $$D_R$$ does, while declining is a plain average over the items, and the jobs aren't the same size (three have 7, 8 and 8 doesn't-fit items, the other fourteen 24 to 26; the count per job is in [the appendix](#checks-tasks)). The two lines that would have made it "flipped the rule" or "kept the habit" both read no. So the verdict is **read the tool**: offered one tool, RL calls when the request is that tool's job and declines when it isn't, at the level of the operation as well as the app.
 
 Beside the shortcut rules of [§2](#shortcut-rules), from [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
 
@@ -1061,8 +1061,8 @@ The settings every RL run prints when it starts, here seed 1's, from [`_setup`](
     mixed                            7 of 16
     mixed, one-tool groups           2 of 4
     mixed, one-tool fits groups      0 of 1
-  Only a mixed group moves the model: in an all-equal group every
-  advantage is 0.
+  Only a mixed group gets a push from the reward: in an all-equal group
+  every advantage is 0.
 ```
 
 </details>
@@ -1098,7 +1098,7 @@ All of these are from [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/ti
   item of the same job.
 ```
 
-The twelve new tools, with the tools in [`tinytools/src/tinytools/tools`](https://github.com/bearbearyu1223/tinytools/tree/main/src/tinytools/tools):
+The twelve new tools, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the tools in [`tinytools/src/tinytools/tools`](https://github.com/bearbearyu1223/tinytools/tree/main/src/tinytools/tools):
 
 <!-- RECEIPT: r2a-tools -->
 ```text
@@ -1121,7 +1121,7 @@ The twelve new tools, with the tools in [`tinytools/src/tinytools/tools`](https:
 
 So the one-tool tasks use post 9's five tools plus twelve new ones, and post 9's six distractors stay what they were. One of them, `delete_calendar_event`, takes an event's id rather than its title, so it can't serve "take X off my calendar" in one call; that job is the new `cancel_calendar_event`.
 
-The near-miss pairs left out, because the tool offered does a direct step of the job:
+The near-miss pairs left out, because the tool offered does a direct step of the job, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r2a-nearmiss -->
 ```text
@@ -1145,7 +1145,7 @@ The near-miss pairs left out, because the tool offered does a direct step of the
   families with no near-miss pair    none
 ```
 
-The operation families, with how many tools each can be offered against:
+The operation families, with how many tools each can be offered against, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r2a-families -->
 ```text
@@ -1172,7 +1172,7 @@ The operation families, with how many tools each can be offered against:
 
 Two families, `update_contact` and `update_calendar_event`, have a single near-miss tool (`delete_contact` and `cancel_calendar_event`), so their near misses measure how the model treats that one tool.
 
-The shortcut rules, with the call rates behind each $$D$$, with the rules in [`tinytools/src/tinytools/shortcuts.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/shortcuts.py):
+The shortcut rules, with the call rates behind each $$D$$, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the rules in [`tinytools/src/tinytools/shortcuts.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/shortcuts.py):
 
 <!-- RECEIPT: r2a-shortcuts -->
 ```text
@@ -1198,7 +1198,7 @@ The shortcut rules, with the call rates behind each $$D$$, with the rules in [`t
   items; means over the 14 operation families.
 ```
 
-The phrasing check, by job. If tricky phrasing appeared mostly on the fits side, "call if the request is tricky" would discriminate without reading. Four jobs have tricky versions, and their cross-domain items are dealt 3 explicit to 1 tricky, as their fits items are. Near misses are always explicit, though, which is why the two calendar jobs still have fewer tricky items on the doesn't-fit side:
+The phrasing check, by job, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py). If tricky phrasing appeared mostly on the fits side, "call if the request is tricky" would discriminate without reading. Four jobs have tricky versions, and their cross-domain items are dealt 3 explicit to 1 tricky, as their fits items are. Near misses are always explicit, though, which is why the two calendar jobs still have fewer tricky items on the doesn't-fit side:
 
 <!-- RECEIPT: r2a-tricky -->
 ```text
@@ -1212,7 +1212,35 @@ The phrasing check, by job. If tricky phrasing appeared mostly on the fits side,
   as plain fits are; near misses and operation-verb fits are explicit.
 ```
 
-Exact repeats between the splits, and against post 9's tasks:
+$$R$$'s items per job, on both sides, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py). Three jobs have far fewer doesn't-fit items than the rest, which is why [§6](#the-verdict)'s per-job and per-item averages differ:
+
+<!-- RECEIPT: r2a-perjob -->
+```text
+  R: items per job       fits  doesn't fit
+  ------------------------------------------
+  update_calendar_event    18           25
+  get_calendar_event       71           26
+  share_document           18           26
+  factor_polynomial        18           25
+  cancel_calendar_event    18           25
+  create_calendar_event    72           26
+  delete_contact           17           25
+  update_contact           18           25
+  delete_document          18           24
+  integrate                18           25
+  differentiate            18           25
+  create_document          17           25
+  add_contact              18           25
+  rename_document          18           25
+  search_contacts          52            7
+  search_documents         38            8
+  calculator               53            8
+  total                   500          375
+  D_R averages over these jobs, each job weighted the same whatever its
+  size; a pooled rate weights each item the same.
+```
+
+Exact repeats between the splits, and against post 9's tasks, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r2a-splits -->
 ```text
@@ -1227,7 +1255,7 @@ Exact repeats between the splits, and against post 9's tasks:
   post 9's template ids never occur here (ours start '1t-').
 ```
 
-Shared jobs and values, per kind of test item:
+Shared jobs and values, per kind of test item, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r2a-overlap -->
 ```text
@@ -1286,7 +1314,7 @@ From [`cmd_bfcl_functions`](https://github.com/bearbearyu1223/tinytools/blob/mai
   every file the pinned one          yes (5 of 5)
 ```
 
-How many functions each item offers, per category:
+How many functions each item offers, per category, from the same [`cmd_bfcl_functions`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r2b-functions -->
 ```text
@@ -1300,7 +1328,7 @@ How many functions each item offers, per category:
   (%): share of the category's items.
 ```
 
-The one-function items before and after post 9's dev slice:
+The one-function items before and after post 9's dev slice, from the same [`cmd_bfcl_functions`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
 
 <!-- RECEIPT: r2b-onefn -->
 ```text
@@ -1507,7 +1535,7 @@ The prompts each seed draws, with the draw in [`plan_prompts`](https://github.co
   tool, no fit; weights 40 / 15 / 15 / 15 / 15; 170 steps x 16 prompts.
 ```
 
-And the SFT-on-the-same-prompts set built from seed 1's draw:
+And the SFT-on-the-same-prompts set built from seed 1's draw, from the same [`run_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py):
 
 <!-- RECEIPT: r3b-sftsame -->
 ```text
@@ -1596,6 +1624,19 @@ Seed 1's RL log, every 10 steps, from [`run_grpo`](https://github.com/bearbearyu
 ```
 
 `r min` and `r max` are the smallest and largest probability ratio over every reply token in the window, and `clip` is the share of tokens where the clip was active.
+
+The mixed groups in the last 10 steps, every seed of RL and of the shuffle control, from [`_r4_mixed`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py). The pooled RL share is the 13% that [§5](#what-training-looked-like)'s figure of mixed groups ends at:
+
+<!-- RECEIPT: r4a-mixed -->
+```text
+  mixed groups, steps 161-170  seed 1  seed 2  seed 3   pooled  share
+  ---------------------------------------------------------------------
+  RL                           15/160  31/160  15/160   61/480  12.7%
+  control                      98/160  62/160  66/160  226/480  47.1%
+  mixed: a group whose replies don't all get the same reward (the only
+  groups the reward pushes on); pooled: the seeds' mixed groups over their
+  groups.
+```
 
 The rewarded replies in the same run, and its totals, from the same [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py):
 
@@ -1735,7 +1776,7 @@ Every run's cost, from [`_r4`](https://github.com/bearbearyu1223/tinytools/blob/
   total                              $26.22 over 13.44 h
 ```
 
-The three seed experiments cost \\$5.70, \\$5.25 and \\$5.25, and stage 2's three runs \\$2.44, \\$2.06 and \\$2.13. The other rows are everything else this post ran: Milestone 1, a test that a rented machine shuts itself down when the laptop that launched it stops answering (\\$0.96, on a cheaper A10 GPU), and seed 1's first launch, refused for lack of capacity at no cost.
+The three seed experiments cost \\$5.70, \\$5.25 and \\$5.25, and stage 2's three runs \\$2.44, \\$2.06 and \\$2.13. The other rows are everything else this post ran: Milestone 1, a test that a rented machine shuts itself down when the laptop that launched it stops answering (\\$0.96, on a cheaper A10 GPU), and seed 1's first launch, refused for lack of capacity at no cost. Each row's hours and cost are rounded from the ledger while the total adds the unrounded hours, so the hours column, added up, comes out a hundredth under the total's 13.44; the same rounding puts 2.86 hours at \\$1.99 a cent under seed 1's \\$5.70.
 
 </details>
 
@@ -2069,7 +2110,47 @@ The rule that picked stage 2's change, from [`_r7a`](https://github.com/bearbear
   written to                         outputs/grpo/stage2-design.txt
 ```
 
-Stage 2 against main RL, every row, from [`_r7b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
+Each setting's levels, main RL's and stage 2's, per seed, from [`_r7b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
+
+<!-- RECEIPT: r7b-levels -->
+```text
+  Levels, points: seed means and each seed (c+ / c- = call rates where a
+  call is / isn't needed; D = c+ - c-; rows as r5b names them).
+
+  RL, levels:
+  level                 N   mean  seed 1  seed 2  seed 3
+  --------------------------------------------------------
+  1 ours call right   800   95.4    95.2    94.5    96.5
+  2 ours no-fit decl  200   95.7    97.5    98.0    91.5
+  1t fits right       500   96.7    97.4    94.8    97.8
+  3 D_R               875  +93.1   +96.0   +91.6   +91.6
+  3 c+ on R           875   98.6    99.8    96.3    99.7
+  3 c- on R           875    5.5     3.7     4.7     8.1
+  3 D_near            500  +92.2   +94.8   +90.9   +90.9
+  3 c+ near           500   98.7   100.0    96.4    99.6
+  3 c- near           500    6.5     5.2     5.6     8.7
+  4 BFCL c+ s+p       756   77.0    77.0    88.0    66.1
+  4 BFCL c- irr       756    3.5     3.7     5.1     1.9
+  4 BFCL D            756  +73.5   +73.3   +82.9   +64.3
+
+  G=16, levels:
+  level                 N   mean  seed 1  seed 2  seed 3
+  --------------------------------------------------------
+  1 ours call right   800   95.5    94.5    96.2    95.9
+  2 ours no-fit decl  200   94.2    96.5    94.0    92.0
+  1t fits right       500   97.4    97.4    97.0    97.8
+  3 D_R               875  +87.9   +86.4   +89.5   +88.0
+  3 c+ on R           875   99.8    99.8    99.7   100.0
+  3 c- on R           875   11.9    13.4    10.2    12.0
+  3 D_near            500  +86.0   +80.1   +86.9   +90.9
+  3 c+ near           500  100.0   100.0   100.0   100.0
+  3 c- near           500   14.0    19.9    13.1     9.1
+  4 BFCL c+ s+p       756   90.7    95.6    85.4    91.1
+  4 BFCL c- irr       756    6.5     8.3     4.6     6.5
+  4 BFCL D            756  +84.2   +87.2   +80.7   +84.6
+```
+
+Stage 2 against main RL, every row, from the same [`_r7b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py). Each difference is paired by item over the unrounded values, so it can differ by 0.1 from the difference of the rounded levels above:
 
 <!-- RECEIPT: r7b-diff -->
 ```text
