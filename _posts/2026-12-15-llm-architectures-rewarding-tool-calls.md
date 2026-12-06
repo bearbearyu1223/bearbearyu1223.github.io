@@ -70,21 +70,62 @@ Two of those tests carry the one-tool question, and they don't measure the same 
 
 ### What I found {#the-short-version}
 
-**1. RL learned to tell a tool that fits from one that doesn't.** The biggest change was in **discrimination**: the call rate where a call is needed minus the call rate where it isn't, in percentage points, measured on the items that can't be told apart without reading the tool. <mark class="hl hl-takeaway" id="hl-14763d" markdown="span">On our one-tool test it rose from the start's +9.7 to +93.1, with a 95% confidence interval of +90.8 to +95.2. It comes from redrawing the test items at random 10,000 times ([§4](#seeds)), so it shows how much the number would move with a different draw of test items.</mark> Run-to-run variation is checked separately, by the three seeds.
+**1. RL learned when to call a tool, and when not to.** The biggest improvement was in **discrimination**: the call rate where the offered tool fits minus the call rate where it doesn't, in percentage points. I measured it on the items where the model has to read the tool to make the right decision.
 
-The model didn't simply call more. It learned to decline: on the whole one-tool test, its call rate where the tool fits went from 95.8% to 98.9%, and where the tool doesn't fit it fell from 79.7% to 3.8%. These cover all 1,000 items, including ones a model can decline without reading the tool, so they don't subtract to the +93.1 above, which is on the reading-required items and averaged over the tools the requests need, each counted equally. On near misses, where the app is right and only the operation differs, its discrimination is +92.2. A model that always calls or never calls scores 0, and a rule that calls whenever the tool belongs to the request's app scores +41.5, so getting to +93.1 took reading what the tool does ([§6](#the-verdict)). On our tasks where no tool fits, it now declines on 195, 196 and 183 of 200, against the start's 1, 0 and 1.
+<mark class="hl hl-takeaway" id="hl-14763d" markdown="span">On our one-tool test, discrimination jumped from the start's +9.7 to +93.1, with a 95% confidence interval of +90.8 to +95.2. I estimated this interval by resampling the test items 10,000 times ([§4](#seeds)), so it captures the uncertainty from which test items happened to be drawn.</mark> I measured variation across training runs separately, with three seeds.
 
-**2. The reward mattered.** Trained the same way with each group's rewards shuffled, the model improved on nothing. Against that control, RL was right on 10.1 points more of our tasks that need a call, and declined on 95.3 points more where no tool fits. Every seed agreed on every measure I fixed before the runs, except the call rate where the one tool fits, where seed 2 went slightly the other way, and on the near misses seed 3 did too ([§6](#does-the-reward-matter)). The control kept everything about the loop, including how many right replies each group had, and lost only which reply earned the reward, so what RL gained came from the reward.
+The model didn't just learn to call more often. It got much better at turning down the wrong tool. Across all 1,000 items of the one-tool test:
 
-**3. It carried over to BFCL, with a small cost.** Before RL, the model called on 10.1% of BFCL's one-function items that need a call. After RL it calls on 77.0%, on a benchmark it never trained on. On BFCL's irrelevance items, where it should decline, its call rate rose from 0.0% to 3.5%, the one clear difference in the wrong direction against the shuffle control ([§6](#bfcl-transfer)). So RL undid most of the one-function habit, at the price of a few calls it shouldn't make.
+- where the tool fits, its call rate went from 95.8% to 98.9%;
+- where the tool doesn't fit, it dropped from 79.7% to just 3.8%.
 
-**4. SFT on the same prompts did better on our tasks, and trained far faster.** This was the surprise. SFT on the same prompts trains from the same start on exactly the prompts RL drew, with the right answer to each instead of a reward. RL learned to tell relevant tools from irrelevant ones, but SFT learned that distinction even better: on our tasks it's ahead of RL on every measure, with a discrimination of +99.3 against RL's +93.1, and it declines on 4.3 points more of our tasks where no tool fits. Seed 1's run of it trained in 2.2 minutes, against 57.8 for RL. On BFCL neither comes out ahead on discrimination: SFT on the same prompts calls on more of the items that need a call, 98.3% against RL's 77.0%, and also on more of the irrelevance items, 23.8% against 3.5% ([§6](#rl-against-sft-same)).
+These whole-test rates include easier items a model can decline without reading the tool, so they don't subtract to the +93.1 above, which uses only the reading-required items and counts each of the 17 jobs the requests ask for equally.
 
-Why SFT did better here, I can only partly say. SFT needs the right answer written down, where RL needs only a way to check one, and my task generator writes the right answer along with every task, so SFT had everything RL had, and more. Each SFT row trains on its right answer directly, while RL learns only from mixed groups, and by the end of training only 9% to 19% of a step's groups were mixed ([§5](#what-training-looked-like)). SFT on the same prompts also differs from RL in ways I didn't separate: it trains on the reference answers rather than the model's own replies, with post 9's SFT settings, and with nothing holding it near the start ([§4](#sft-on-the-same-prompts)). Nothing in this post tests which of these mattered most.
+The improvement held on near misses too, where the tool belongs to the right app but does the wrong operation: discrimination there reached +92.2. For comparison, always calling or never calling scores 0. A rule that calls whenever the tool belongs to the request's app scores +41.5 on the reading-required items, so RL's +93.1 means it read more than the app. On the near misses, where the app is always right, that rule scores 0, so RL's +92.2 there means it read what the tool does ([§6](#the-verdict)).
 
-**5. More samples per prompt didn't help.** Before the result I wrote down a rule for picking one change to the recipe, to try in a second round of runs, **stage 2**. It picked 16 replies per prompt against 8, its default when nothing else fires, with half as many prompts so that a step still samples 128 replies. It didn't help. The model called a little more where the tool doesn't fit, and its discrimination fell 5.1 points, to +87.9, still "read the tool". On BFCL it looked better on average, but the seeds disagree, so that's not a finding ([§7](#one-change)). Everything in this post, stage 2 included, cost \\$26.22 in rented GPU time.
+On our tasks where no tool fits (post 9's test set, with several tools on offer), the trained model declined 195, 196 and 183 of 200 across the three seeds, against the start's 1, 0 and 1.
 
-What I take from all this, for choosing between SFT and RL, is near the end, in [§8, What I learned](#sft-rl-or-both).
+**2. The reward made the difference.** To check that the improvement really came from the reward, I trained the shuffle control: the same setup, with each group's rewards shuffled among its replies. It kept the training loop as it was, even how many replies in each group were rewarded, and lost only which reply earned the reward.
+
+The result was clear: the shuffle control improved on nothing. Compared with it, RL was right on 10.1 percentage points more of our tasks that need a call, and declined on 95.3 points more of the ones where no tool fits.
+
+The three seeds agreed on every measure I fixed before training, with one exception, the call rate where the one tool fits: there seed 2's RL called slightly less than its shuffle control, and on the near-miss items seed 3's did too ([§6](#does-the-reward-matter)).
+
+That's strong evidence that the model improved because it learned from the reward, rather than simply from going through more training. The evidence is against the shuffle control, though: it doesn't show that every part of the recipe was needed, or that this reward is the best one.
+
+**3. The improvement carried over to BFCL, with a small tradeoff.** I also tested the model on BFCL, a tool-calling benchmark it never trained on. Before RL, the model called a tool on only 10.1% of BFCL's one-function items that need one. After RL, that jumped to 77.0%.
+
+There was a tradeoff, though. On BFCL's irrelevance items, where the right move is to decline, its call rate rose from 0.0% to 3.5%, the one clear difference in the wrong direction against the shuffle control ([§6](#bfcl-transfer)).
+
+So RL undid most of post 9's one-function habit, the model's reluctance to call on BFCL, at the price of a few calls it shouldn't make.
+
+**4. SFT on the same prompts did better on our tests, and trained much faster.** This was the most surprising result. I compared RL with SFT on the same prompts: supervised fine-tuning from the same start, on exactly the prompts RL drew. The difference was how they learned. SFT was given the right answer to each prompt, while RL learned from rewards on its own sampled replies.
+
+On our own tests, SFT on the same prompts came out ahead of RL on every measure, and it trained far faster:
+
+- Discrimination on our one-tool test: +99.3 for SFT, against +93.1 for RL.
+- Declining where no tool fits, on our tasks: SFT declined on 4.3 percentage points more.
+- Training time: seed 1's SFT run took 2.2 minutes, against 57.8 minutes for RL's, about 26 times faster.
+
+On BFCL, neither came out ahead on discrimination. SFT on the same prompts called on more of the items that need a call (98.3% against RL's 77.0%), but also on more of the irrelevance items (23.8% against 3.5%) ([§6](#rl-against-sft-same)).
+
+Why did SFT do better here? I have a few possible explanations.
+
+First, SFT had stronger supervision. My task generator writes the right answer along with every prompt, so SFT could learn from that answer directly, while RL only got a reward saying whether a reply it sampled was right.
+
+Second, RL had less to learn from as training went on. It learns only from mixed groups, the ones with both right and wrong replies, and by the end of training only 9% to 19% of a step's groups were mixed ([§5](#what-training-looked-like)).
+
+There were other differences too. SFT on the same prompts trained on the reference answers rather than the model's own replies, used post 9's SFT settings, and had nothing holding it near the start ([§4](#sft-on-the-same-prompts)).
+
+I didn't separate these factors, so I can't say which mattered most. The result is still worth remembering: in this experiment, where the right answers came free with every task, SFT was the simpler, faster and more effective choice. Whether that holds when right answers are harder to come by, this post doesn't test.
+
+**5. More replies per prompt didn't help.** Before seeing the main result, I wrote down a rule for picking one change to the recipe, to test in a second round of runs I call **stage 2**. The rule picked a larger group: 16 replies per prompt instead of 8, its default when nothing else fires. To keep each training step at 128 sampled replies, I halved the number of prompts. I wanted to see whether more replies to compare within each group would help RL learn better.
+
+It didn't. The model became a little more likely to call where the tool doesn't fit, and its discrimination dropped 5.1 percentage points, to +87.9. That's still far above the app rule's +41.5, so it still "read the tool": good at telling a tool that fits from one that doesn't, just not as good as before. BFCL looked somewhat better on average, but the three seeds disagreed, so I wouldn't draw a conclusion from it ([§7](#one-change)).
+
+All the experiments in this post, stage 2 included, cost \\$26.22 in rented GPU time.
+
+My biggest takeaway is that RL can teach a small model better decisions about calling a tool, and some of that carries over to a benchmark it never trained on. But RL wasn't the best approach in this experiment: given the right answers to the same prompts, SFT learned faster and did better on our own tests. When I'd reach for each is in [§8, What I learned](#sft-rl-or-both), and the harder question, whether RL earns its place when the right answer is hard to demonstrate but easy to check, is where the next posts go ([what's next](#whats-next)).
 
 ### What others found {#what-others-found}
 
