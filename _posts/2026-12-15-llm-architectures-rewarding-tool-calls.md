@@ -125,7 +125,7 @@ It didn't. The model became a little more likely to call where the tool doesn't 
 
 All the experiments in this post, stage 2 included, cost \\$26.22 in rented GPU time.
 
-My biggest takeaway is that RL can teach a small model better decisions about calling a tool, and some of that carries over to a benchmark it never trained on. But RL wasn't the best approach in this experiment: given the right answers to the same prompts, SFT learned faster and did better on our own tests. When I'd reach for each is in [§8, What I learned](#sft-rl-or-both), and the harder question, whether RL earns its place when the right answer is hard to demonstrate but easy to check, is where the next posts go ([what's next](#whats-next)).
+<mark class="hl hl-takeaway" id="hl-d43632" markdown="span">My biggest takeaway is that RL can teach a small model better decisions about calling a tool, and some of that carries over to a benchmark it never trained on. But RL wasn't the best approach in this experiment: given the right answers to the same prompts, SFT learned faster and did better on our own tests. When I'd reach for each is in [§8, What I learned](#sft-rl-or-both), and the harder question, whether RL earns its place when the right answer is hard to demonstrate but easy to check, is where the next posts go ([what's next](#whats-next)).</mark>
 
 ### What others found {#what-others-found}
 
