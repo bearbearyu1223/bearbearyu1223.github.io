@@ -267,6 +267,15 @@ To check a reply, the checker loads a fresh copy of the world and runs the refer
 | this post's nine operations that change records: reschedule or cancel an event; add, update or delete a contact; create, delete, rename or share a document | the whole world: calendar, contacts and documents | for "Change Maria Garcia's phone number to +1-555-000-1234.", a call that changes David Chen's phone instead, or Maria's phone and her team too |
 | this post's three math operations: `differentiate`, `integrate`, `factor_polynomial` | the answer, and the polynomial the model passed in | for "Differentiate x² + 5.", a call that passes x² + 7 instead: it returns the right answer, 2x, since a constant differentiates to 0, but from the wrong polynomial |
 
+The math tools don't call a math library. They run on a small module of my own, [`poly.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/poly.py), in plain Python. It reads a polynomial into a table of powers and their coefficients, x² + 5 as {2: 1, 0: 5}, applies the textbook rule, and writes the result back as text in one fixed form, so two equal polynomials always come out as the same text and comparing them is comparing strings. Differentiating is one line, the power rule: each term c·xᵏ becomes c·k·xᵏ⁻¹, and the constant, with k = 0, drops out:
+
+```python
+def differentiate(p: dict) -> dict:
+    return {k - 1: c * k for k, c in p.items() if k > 0}
+```
+
+The calculator works the same way: it reads the expression as a syntax tree and computes it with Python's own arithmetic, without `eval`, so a call can't run anything but arithmetic.
+
 Comparing outcomes instead of text means a call can be written differently from the reference and still be right. Two calls checked this way, from post 9's [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py): the first writes the multiplication the other way round and passes; the second searches for "sales report", finds the right document plus three others, and fails:
 
 <!-- RECEIPT: r1c-execmatch -->
