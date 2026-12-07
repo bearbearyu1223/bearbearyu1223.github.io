@@ -261,7 +261,7 @@ To check a reply, the checker loads a fresh copy of the world and runs the refer
 
 | Tool | Compared after the call | So this fails |
 |---|---|---|
-| `calculator` | the number, and the expression up to order and spacing | `9396` with the arithmetic already done |
+| `calculator` | the number, and the expression up to order and spacing | for "What is 348 times 27?", a call with just `"9396"` instead of `"348 * 27"`: the right number, but the model did the arithmetic itself |
 | the searches: `search_contacts`, `get_calendar_event`, `search_documents` | the set of records found | a broader search that also finds others |
 | `create_calendar_event` | the whole calendar: every event's date, start time, duration, title and attendees | the right event at the wrong time |
 | this post's nine operations that change records: reschedule or cancel an event; add, update or delete a contact; create, delete, rename or share a document | the whole world: calendar, contacts and documents | changing the wrong record, or one record too many |
