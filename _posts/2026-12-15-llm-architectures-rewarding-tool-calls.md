@@ -274,7 +274,7 @@ def differentiate(p: dict) -> dict:
     return {k - 1: c * k for k, c in p.items() if k > 0}
 ```
 
-The calculator works the same way: it reads the expression as a syntax tree and computes it with Python's own arithmetic, without `eval`, so a call can't run anything but arithmetic.
+The calculator works the same way: it reads the expression as a syntax tree and computes it with Python's own arithmetic. It deliberately doesn't use `eval`, Python's built-in that runs any string as code: the expression comes from the model, and `eval` would run whatever it wrote, including a command to delete files. Walking the tree instead allows only numbers, brackets and the arithmetic operators, and anything else is an error.
 
 Comparing outcomes instead of text means a call can be written differently from the reference and still be right. Two calls checked this way, from post 9's [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py): the first writes the multiplication the other way round and passes; the second searches for "sales report", finds the right document plus three others, and fails:
 
