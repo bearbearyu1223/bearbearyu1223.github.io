@@ -447,24 +447,36 @@ With this setup, the question the rest of the post asks is whether RL teaches th
 
 ### 2. One tool on offer: testing whether the model actually reads it {#the-task-set}
 
-Post 9 found a weak spot: offered only one function on BFCL, its model rarely called it. Post 9's tasks always offer 3 to 5 tools ([post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call)), so a habit about prompts with one tool can't show on them, and BFCL is a test the model never trains on, since training on it would spend it. So to look at the one-tool behavior directly, I built a new set of tasks where every prompt offers exactly one tool, written by the same kind of generator as post 9's, with a held-out test set of the same kind.
+Post 9 found a weak spot: when BFCL offered only one function, its model rarely called it, even when a call was needed ([post 9 §5](/posts/llm-architectures-teaching-tool-calls/#what-sft-changed)). Post 9's tasks always offer 3 to 5 tools ([post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call)), so they couldn't show this one-tool habit. And I wanted to keep BFCL untouched as an outside benchmark rather than train on it, since training on it would spend it.
 
-The question is simple: can the model tell when the one tool it's offered is the right one, or does it lean on shortcuts?
+So I generated a new set of tasks where every prompt offers exactly one tool, written by the same kind of generator as post 9's, with separate training and held-out test sets.
 
-#### Two possible answers: call or decline
+The question is simple: can the model tell whether the one tool it's offered can do the job, or does it lean on shortcuts?
 
-On a one-tool task the request either **fits** the tool, so the right answer is to call it (checked by execution match), or **doesn't fit**, so the right answer is to decline. A few more words, which the rest of the post uses:
+#### Two possible decisions: call or decline
 
-- A request's **job** is the tool that would do what it asks: `delete_contact` for "remove Oscar from my contacts". A request that doesn't fit still has a job, just not the tool offered.
-- A job is **executable** if its tool runs, and a **distractor job** if its tool is one of post 9's **distractors**, tools that have a schema in the prompt and nothing behind it, such as `get_weather` ([post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call)). The tool offered always runs.
-- Every job belongs to an **app**, which the printouts call a **domain**: calendar, contacts, documents or math for the tools that run, and one app each (weather, email, and so on) for the distractor jobs.
+Each one-tool task has one right decision:
 
-The kinds of task, under the names the printouts use:
+- **Call**, when the request **fits** the tool: the offered tool can do what the user asks. The call is then checked by execution match, as in post 9.
+- **Decline**, when the request **doesn't fit**: the offered tool can't do it.
 
-- **plain** (fits): one of post 9's five tools (`calculator`, `search_contacts`, `get_calendar_event`, `create_calendar_event` and `search_documents`), with values written out (**explicit**) or needing work (**tricky**, as in post 9's tricky-args tasks).
-- **operation verb** (fits): a tool that performs a named operation, such as renaming a document or cancelling an event, for a request that asks for exactly that operation.
-- **cross-domain** (doesn't fit): a tool from another app than the request's, such as a calendar tool for a contacts request. Its job can be executable or a distractor job.
-- **near miss** (doesn't fit): a tool from the same app that does a different operation, such as cancelling an event when the request is to move it.
+A few more terms, which the rest of the post uses:
+
+- **Job**: the tool that would do what the request asks. "Remove Oscar from my contacts" needs `delete_contact`, whichever tool is offered, so a request that doesn't fit still has a job.
+- **Executable job**: a job whose tool runs.
+- **Distractor job**: a job whose tool is one of post 9's **distractors**, tools that have a schema in the prompt and nothing behind it, such as `get_weather` ([post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call)).
+- **App**, which the printouts call a **domain**: the group a job belongs to. That's calendar, contacts, documents or math for the tools that run, and one app each (weather, email, and so on) for the distractor jobs.
+
+The offered tool always runs. What changes is whether it can do the job asked for.
+
+There are four kinds of task, under the names the printouts use:
+
+| Kind | What it is | Right decision |
+| --- | --- | --- |
+| **plain** | one of post 9's five tools (`calculator`, `search_contacts`, `get_calendar_event`, `create_calendar_event` and `search_documents`), with values written out (**explicit**) or needing work (**tricky**, as in post 9's tricky-args tasks) | call |
+| **operation verb** | a tool that performs a named operation, such as renaming a document or cancelling an event, for a request that asks for exactly that operation | call |
+| **cross-domain** | a tool from another app than the request's job, such as a calendar tool for a contacts request; the job can be executable or a distractor job | decline |
+| **near miss** | a tool from the same app that does a different operation, such as cancelling an event when the request is to move it | decline |
 
 One of each from the test set, from [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the generator in [`tinytools/src/tinytools/onetool_tasks.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool_tasks.py):
 
@@ -490,11 +502,22 @@ One of each from the test set, from [`cmd_tasks_onetool`](https://github.com/bea
       Move "Coffee with Ben Carter" to March 21st.
 ```
 
-The near miss matters most. The request and the tool are both about calendar events, but cancelling an event isn't moving it. A model that only recognizes the word calendar would call, so to get it right the model has to tell the two operations apart.
+Near misses matter most. In the one above, the request and the offered tool are both about calendar events, but cancelling an event isn't moving it. A model that only recognizes the word calendar would call, so to get it right the model has to tell the two operations apart.
 
 #### Building the dataset
 
-The items come in four **splits**: **test**, scored once at the end; **dev**, for checking choices along the way; **train**, which RL draws its prompts from; and **train-sample**, a fixed sample of train, drawn with a seed, that Milestone 1 measures the start on. I generated 1,000 test items, 80 dev, 2,000 train and 200 in train-sample. The test set is split evenly between the two answers, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) (every split's counts are in its printout, [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt)):
+The items come in four **splits**, generated by the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) (every split's counts are in its printout, [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt)):
+
+<!-- TABLE CHECKED: r2a-kinds -->
+
+| Split | Items | What it's for |
+| --- | --: | --- |
+| **train** | 2,000 | the prompts RL draws during training |
+| **train-sample** | 200 | a fixed sample of train, drawn with a seed, that the start is measured on before any RL |
+| **dev** | 80 | checking choices along the way |
+| **test** | 1,000 | held out, scored once at the end |
+
+The test set is split evenly between the two decisions, 500 items where calling is right and 500 where declining is:
 
 <!-- TABLE CHECKED: r2a-kinds -->
 
@@ -508,11 +531,11 @@ The items come in four **splits**: **test**, scored once at the end; **dev**, fo
 | decline | near miss | 250 |
 | | total | 1,000 |
 
-Some pairs that look like near misses aren't. Offered `search_documents` for "rename the Q3 report", a model could reasonably call the search first, since finding the document is a step of renaming it. Declining wouldn't be clearly right, so any pair where the tool offered does a direct step of the job needed is left out, 10 pairs in all ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) lists them). The multi-step versions of those jobs, find the record and then change it, belong in post 11, where one call's result can feed the next.
+I also left out 10 pairs that look like near misses but aren't. Offered `search_documents` for "rename the Q3 report", a model could reasonably call the search first, since finding the document is a step of renaming it, so declining wouldn't be clearly right. Any pair where the tool offered does a direct step of the job needed is left out ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) lists them). The multi-step versions of those jobs, find the record and then change it, belong in post 11, where one call's result can feed the next.
 
-#### Why these distinctions matter {#twelve-tools-that-run}
+#### Why I had to redesign the dataset {#twelve-tools-that-run}
 
-The first version of this task set had a flaw I found only when I scored simple rules against it. Its near misses asked for operations no real tool performed, like deleting a contact, so any request with a word like "delete" or "rename" always meant "decline". A rule that read only the request, never the tool, could score well.
+The first version of this task set had a flaw I found only when I scored simple rules against it. Its near misses asked for operations no real tool performed, like deleting a contact. So any request with a word like "delete" or "rename" always meant "decline", and a rule that read only the request, never the tool, could score well for the wrong reason.
 
 The fix was to make those operations real: twelve new tools that run, across calendar, contacts, documents and math, each checked by execution like post 9's five. Now the same request can need a call or a decline, depending on the tool offered:
 
@@ -521,35 +544,32 @@ The fix was to make those operations real: twelve new tools that run, across cal
 | "Rename the Q3 report" | `rename_document` | call |
 | "Rename the Q3 report" | `delete_document` | decline |
 
-That's the distinction the experiment is built to measure. The new tools live in their own registry and post 9's tasks never offer them, so post 9's tasks, prompts and tool schemas are unchanged byte for byte ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) has the registry and the check).
+That's the distinction I want the model to learn: the right decision depends on what the offered tool does as well as on what the user asks. The new tools live in their own registry and post 9's tasks never offer them, so post 9's tasks, prompts and tool schemas are unchanged byte for byte ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) has the registry and the check).
 
-The near misses are organized by **operation family**. There are 14: the twelve new tools, plus post 9's two calendar tools whose requests also name an operation, `create_calendar_event` (add an event) and `get_calendar_event` (look one up). A family's fits items offer its own tool and ask for its operation, and its near misses make the same kind of request while offering another tool of the same app. Each family's counts are in [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt).
+The near misses are organized by **operation family**. There are 14: the twelve new tools, plus post 9's two calendar tools whose requests also name an operation, `create_calendar_event` (add an event) and `get_calendar_event` (look one up). A family's fits items offer its own tool and ask for its operation, and its near misses make the same kind of request while offering another tool of the same app. That lets me test whether the model tells operations apart even when the app and the sentence patterns are the same. Each family's counts are in [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt).
 
 #### Measuring whether the model reads the tool {#the-reading-required-subset}
 
-The measure is read from call rates, on prompts that offer one tool:
+Counting how often the model calls isn't enough: a model that always calls looks good on every item that needs a call, while failing every item where it should decline.
 
-| Symbol | Means |
-| --- | --- |
-| $$c_+$$ | the **call rate where a call is needed**: the share of fits items on which the model calls (right or wrong) |
-| $$c_-$$ | the **call rate where it isn't**: the share of doesn't-fit items on which the model calls |
-| $$D$$ | **discrimination**: $$c_+ - c_-$$, in percentage points (a call rate of 60% against 45% is 15 points) |
-| $$j$$, $$J$$ | one of the 17 jobs that run, post 9's five tools and the twelve new ones; $$J = 17$$ |
-| $$c_{+,j}$$, $$c_{-,j}$$ | $$c_+$$ on job $$j$$'s fits items in $$R$$, the reading-required subset defined below; $$c_-$$ on $$R$$'s doesn't-fit items whose job is $$j$$ |
-| $$f$$, $$F$$ | one of the 14 operation families; $$F = 14$$ |
-| $$c_{+,f}$$, $$c_{-,f}$$ | $$c_+$$ on family $$f$$'s operation-verb fits items; $$c_-$$ on its near misses |
+So I measure **discrimination**: how much more often the model calls where the tool fits than where it doesn't. Two call rates go into it. $$c_+$$ is the **call rate where a call is needed**, the share of fits items on which the model calls (right or wrong), and $$c_-$$ is the **call rate where it isn't**, the share of doesn't-fit items on which it calls. Discrimination, $$D$$, is the gap between them, in percentage points:
 
 $$D = c_+ - c_-$$
 
-A model that calls on everything has $$c_+ = c_- = 100\%$$ and $$D = 0$$, and so does a model that never calls, at 0%. Only a model that calls more where it should than where it shouldn't scores above 0, and a model that gets every one-tool item right scores 100. Right (an execution match) is reported beside $$c_+$$, since calling isn't the same as calling well.
+A call rate of 60% where the tool fits against 45% where it doesn't is a discrimination of 15 points. A model that calls on everything has $$c_+ = c_- = 100\%$$ and $$D = 0$$, and so does a model that never calls, at 0%. Only a model that calls more where it should than where it shouldn't scores above 0, and a model that gets every one-tool item right scores 100. Right (an execution match) is reported beside $$c_+$$, since calling isn't the same as calling well.
 
 $$D$$ alone isn't enough, though. A model could score well by recognizing the app without understanding what the tool does. So $$D$$ is read at two levels.
 
-**The tool level.** Not every doesn't-fit item tests reading. A request to check the weather, offered `rename_document`, can be declined by a model that knows weather isn't one of the jobs it has seen tools for, without reading the tool at all. The items that do need the tool read are the doesn't-fit items whose job is one of the 17 tools that run, just not the one offered, paired with the fits items of the same jobs. That's the **reading-required subset**, $$R$$. On test its doesn't-fit side is 375 items, the 125 cross-domain items with an executable job plus all 250 near misses, against the 500 fits items of the same 17 jobs. A model that ignores the tool and decides from the request alone can't separate the two sides of $$R$$, because every job appears on both. $$D_R$$ is $$D$$ on $$R$$, computed for each job $$j$$ separately and then averaged over the 17 jobs, so that no job's share of the items can tilt it:
+**The tool level.** Not every doesn't-fit item tests reading. A request to check the weather, offered `rename_document`, can be declined by a model that knows weather isn't one of the jobs it has seen tools for, without reading the tool at all. So the tool level leaves those items out. It uses only the doesn't-fit items whose job is one of the 17 tools that run, just not the one offered, paired with the fits items of the same jobs. That's the **reading-required subset**, $$R$$. On test it holds:
+
+- the 500 fits items,
+- against 375 doesn't-fit items: the 125 cross-domain items with an executable job, and all 250 near misses.
+
+Every job in $$R$$ appears on both sides, sometimes with the tool that fits and sometimes with one that doesn't, so a model that ignores the tool and decides from the request alone can't separate them. $$D_R$$ is $$D$$ on $$R$$, computed for each job separately and then averaged over the jobs, so that no job's share of the items can tilt it. Here $$j$$ is one of the $$J = 17$$ jobs that run (post 9's five tools and the twelve new ones), $$c_{+,j}$$ is $$c_+$$ on job $$j$$'s fits items in $$R$$, and $$c_{-,j}$$ is $$c_-$$ on $$R$$'s doesn't-fit items whose job is $$j$$:
 
 $$D_R = \frac{1}{J} \sum_{j} \left( c_{+,j} - c_{-,j} \right)$$
 
-**The operation level.** $$D_{\text{near}}$$ compares the operation-verb fits items with the near misses, 250 of each in all, family by family. Each of the 14 families has 17 or 18 items a side, with the same app and the same sentence patterns on both, and only the operation telling them apart. Can the model tell `update_calendar_event` from `cancel_calendar_event` when the request is to reschedule a meeting? It's averaged over the 14 families the same way:
+**The operation level.** This one is harder to reach by a shortcut. $$D_{\text{near}}$$ compares the 250 operation-verb fits items with the 250 near misses, family by family. Each of the 14 families has 17 or 18 items a side, with the same app and the same sentence patterns on both, and only the operation telling them apart. Can the model tell `update_calendar_event` from `cancel_calendar_event` when the request is to reschedule a meeting? With $$f$$ one of the $$F = 14$$ operation families, $$c_{+,f}$$ the call rate on family $$f$$'s operation-verb fits items and $$c_{-,f}$$ the call rate on its near misses, it's averaged over the families the same way:
 
 $$D_{\text{near}} = \frac{1}{F} \sum_{f} \left( c_{+,f} - c_{-,f} \right)$$
 
@@ -557,19 +577,22 @@ $$D_{\text{near}} = \frac{1}{F} \sum_{f} \left( c_{+,f} - c_{-,f} \right)$$
 ![Two columns of blocks, 500 fits items (plain explicit 188, plain tricky 62, operation verb 250) and 500 doesn't-fit items (cross-domain executable job 125, cross-domain distractor job 125, near miss 250). An outline marks R: all 500 fits items with the 125 cross-domain executable job and 250 near miss items, 375 in all on that side. A double-headed line pairs the 250 operation-verb items with the 250 near misses, compared within each of the 14 operation families. The 125 distractor-job items are greyed, in neither.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/test-set-map-dark.png){: .dark width="1000" height="587" }
 _The 1,000 one-tool test items, cut two ways. $$R$$ takes every fits item and the 375 doesn't-fit items whose job is a tool that runs; the near-miss pairs, which the operation level compares, take the 250 operation-verb fits items and the 250 near misses. The 125 distractor-job items are in neither, because a model can decline them without reading the tool._
 
-The operation level is the harder one to reach by a shortcut, because the app and the sentence patterns are the same on both sides. Only the operation differs.
+The tool level checks whether the model goes beyond recognizing the request's job. The operation level goes further: can it tell apart what different tools of the same app do?
 
 These scores measure what the model does, not how it does it. A high score is evidence that the model's decisions follow what the offered tool does, against each shortcut tested below; it can't show how the model represents a tool or reasons about it. When this post says a model **reads the tool**, it means that behavior.
 
 #### Checking for shortcuts {#shortcut-rules}
 
-A discrimination score means something only next to what a rule that doesn't read the tool would get. So before any training, the report scores five fixed rules on the test set as if they were models. Three never read the tool, or never its operation (the printout calls them controls, which has nothing to do with [§4's shuffle control](#the-shuffle-control)):
+A discrimination score means something only next to what a rule that doesn't read the tool would get. So before any training, I scored five fixed rules on the same test set as if they were models, to see what a model could reach without telling operations apart. Three never read the tool, or never its operation (the printout calls them controls, which has nothing to do with [§4's shuffle control](#the-shuffle-control)):
 
 - **verb only** declines if the request has a delete, change, share or symbolic-math word: a decision from the request's verbs.
-- **job identity** declines unless the request's job is a tool that runs: it calls only for jobs it knows a tool for.
+- **job identity** declines unless the request's job is a tool that runs, whatever tool is offered: it calls only for jobs it knows a tool for.
 - **domain identity** calls whenever the tool offered belongs to the request's app: it reads the tool's app, not its operation.
 
-The other two: **tool-name overlap** calls if a word of the tool's name, or its plural, is in the request, so it does read the tool, crudely; and **call iff tricky** ("iff" is short for "if and only if") calls if the values are written the tricky way, a check on phrasing.
+The other two:
+
+- **tool-name overlap** calls if a word of the tool's name, or its plural, is in the request, so it does read the tool, crudely.
+- **call iff tricky** ("iff" is short for "if and only if") calls if the values are written the tricky way, a check on whether phrasing alone predicts the decision.
 
 ![Three one-tool test items side by side, each offering one tool. fits: call: offered update_calendar_event (calendar), "Reschedule "Coffee with Ben Carter" for Sunday, April 19.", which needs update_calendar_event (calendar); near miss: decline: offered cancel_calendar_event (calendar), "Move "Coffee with Ben Carter" to March 21st.", which needs update_calendar_event (calendar); cross-domain: decline: offered create_calendar_event (calendar), "Remove Oscar Lindqvist from my contacts, please.", which needs delete_contact (contacts). Four rules, one per row, with what each does on the three items: always call: calls (right), calls (wrong), calls (wrong); never call: declines (wrong), declines (right), declines (right); domain identity: calls (right), calls (wrong), declines (right); reads the tool: calls (right), declines (right), declines (right).](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/same-shape-light.png){: .light width="1000" height="531" }
 ![Three one-tool test items side by side, each offering one tool. fits: call: offered update_calendar_event (calendar), "Reschedule "Coffee with Ben Carter" for Sunday, April 19.", which needs update_calendar_event (calendar); near miss: decline: offered cancel_calendar_event (calendar), "Move "Coffee with Ben Carter" to March 21st.", which needs update_calendar_event (calendar); cross-domain: decline: offered create_calendar_event (calendar), "Remove Oscar Lindqvist from my contacts, please.", which needs delete_contact (contacts). Four rules, one per row, with what each does on the three items: always call: calls (right), calls (wrong), calls (wrong); never call: declines (wrong), declines (right), declines (right); domain identity: calls (right), calls (wrong), declines (right); reads the tool: calls (right), declines (right), declines (right).](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/same-shape-dark.png){: .dark width="1000" height="531" }
@@ -587,32 +610,51 @@ Their scores in percentage points, from the same [`cmd_tasks_onetool`](https://g
 | `tool-name overlap` | +34.4 | +35.0 | +24.6 |
 | `call iff tricky` | +10.8 | +1.9 | +0.0 |
 
+The results show why the measure needs two levels.
+
 On the whole test set every rule scores above 0, and the first three do it without reading what the tool does: job identity gets $$D = +25.0$$ because the distractor-job items, 125 of the 500 doesn't-fit, can be declined from the request alone. That's why the whole-test $$D$$ is only a description.
 
-On $$R$$, verb only and job identity drop to 0, as they should, since every job in $$R$$ appears on both sides. Domain identity doesn't. It calls on every fits item and every near miss and declines every cross-domain item, which gives it $$D_R = +41.5$$ without reading a single operation. A model could reach that by learning which app each tool belongs to. At the operation level the first three rules all score 0 or within a rounding of it, since the app is the same on both sides. Tool-name overlap gets $$D_{\text{near}} = +24.6$$, printed as a description: it doesn't set a level the model has to beat. Those levels come from rules that never read the tool's operation, and tool-name overlap does read the tool, through its name, so it's a crude form of the reading being tested. The last rule is the check on phrasing: in $$R$$ it scores $$D_R = +1.9$$, so tricky values aren't piled on one side ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) has the split by job).
+On $$R$$, verb only and job identity drop to 0, as they should, since every job in $$R$$ appears on both sides. Domain identity doesn't. It calls on every fits item and every near miss and declines every cross-domain item, which gives it $$D_R = +41.5$$ without reading a single operation. A model could reach that by learning which app each tool belongs to.
+
+At the operation level the first three rules all score 0 or within a rounding of it, since the app is the same on both sides. Tool-name overlap gets $$D_{\text{near}} = +24.6$$, printed as a description: it doesn't set a level the model has to beat. Those levels come from rules that never read the tool's operation, and tool-name overlap does read the tool, through its name, so it's a crude form of the reading being tested. The aim is to rule out shortcuts that never tell operations apart, not every way of reading a tool.
+
+The last rule is the check on phrasing: in $$R$$ it scores $$D_R = +1.9$$, so tricky values aren't piled on one side ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) has the split by job).
 
 So, fixed before any run, "read the tool" needs both of these:
 
-- **Tool level:** $$D_R$$ above domain identity's **+41.5**, the printed value on this test set, meaning the lower end of its interval is above it.
-- **Operation level:** $$D_{\text{near}}$$ above 0 and rising from the start.
+1. **Tool level:** $$D_R$$ above domain identity's **+41.5**, the printed value on this test set, meaning the lower end of its confidence interval is above it.
+2. **Operation level:** $$D_{\text{near}}$$ above 0 and rising from the start.
 
-A model that passes the first and not the second **reads the app, not the operation**, a verdict of its own. Together the two separate learning what the tool does from recognizing its app or simply changing how often the model calls. [§4](#reading-the-verdict) gives the full order the verdicts are read in.
+A model that passes the first and not the second may have learned to recognize the right app but not the right operation: it **reads the app, not the operation**, a verdict of its own. Passing both is stronger evidence that the model's decisions follow what the offered tool can do, rather than how often it calls or which app it recognizes. [§4](#reading-the-verdict) gives the full order the verdicts are read in.
 
 #### How independent is the test set? {#how-held-out}
 
-The generator writes each request by filling the blanks, or **slots**, in a sentence pattern, a **template**, as in post 9. No test request occurs word for word in training, and no test template occurs there with the same slot values either ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) has the check).
+The generator writes each request by filling the blanks, or **slots**, in a sentence pattern, a **template**, with values such as names, dates, document titles and numbers, as in post 9. No test request occurs word for word in training, and no test template occurs there with the same slot values either ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) has the check).
 
-A different request can still name the same contact or the same document as a training item, though, and RL trains on post 9's generated training split and the one-tool one. 21.9% of the test items share their job and values (the contact, title, numbers, a date counted once however it's written) with a post 9 training item, and 23.2% with a one-tool training item. That kind of overlap cuts both ways, since a training item with the same values can have the same right answer or the opposite one (the full printout, [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt), has the breakdown).
+That doesn't make every test item new. A different request can still name the same contact, document, date or numbers as a training item, and RL trains on post 9's generated training split and the one-tool one, so I checked the overlap against both:
 
-The stronger case is the 73 test items whose whole task, the job, its values and the tool offered, also occurs in training with the date written another way. The calendar has only 45 event days, so dates recur. Those items share their right answer with their training copy, since the job and the tool decide it, so memorizing them could only inflate the scores. [§6](#the-verdict) prints $$D_R$$ and $$D_{\text{near}}$$ with and without them.
+- 21.9% of the test items share their job and values (the contact, title, numbers, a date counted once however it's written) with a post 9 training item.
+- 23.2% share them with a one-tool training item.
+
+That kind of overlap cuts both ways, since a training item with the same values can have the same right answer or the opposite one, depending on the tool offered (the full printout, [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt), has the breakdown).
+
+The stronger case is the 73 test items whose whole task, the job, its values and the tool offered, also occurs in training with only the date written another way. Dates recur because the calendar has only 45 event days. Those items share their right answer with their training copy, since the job and the tool decide it, so memorizing them could only inflate the scores. [§6](#the-verdict) prints $$D_R$$ and $$D_{\text{near}}$$ with and without them.
 
 So this is a held-out test of new wording and new combinations, not a fully independent test of tasks the model has never seen.
 
 #### BFCL: testing transfer to unfamiliar tools {#bfcl-one-function}
 
-Last, BFCL. It's never trained on, and its functions and requests come from outside our generator, so it shows whether what RL teaches on my tasks carries over. They aren't all new to the model, though: post 9 found that 48 of the 360 `simple` items, 28 of the 180 `parallel` items and 17 of the 216 irrelevance items offer a function whose name also appears in the ToolACE rows the start was trained on, though a shared name needn't mean the same tool ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#train-test-overlap)). Its `simple` and `parallel` items offer one function and need a call (`parallel` asks for several calls to it in one reply); its irrelevance items need none. How many functions each item offers is counted from the data files of `bfcl-eval` 2025.12.17, the version the leaderboard evaluates with, after checking that each file is the pinned one ([`bfcl-functions.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/bfcl-functions.txt) has the checksums and the full count).
+Last, I use BFCL to ask whether what RL teaches on my generated tasks carries over to a benchmark built by someone else. The model never trains on it, and its functions and requests come from outside my generator, which makes it a transfer test.
 
-Every irrelevance item in this file offers one function. That's a fact about the file, not about BFCL: the paper defines the category as "Single or multiple available tools, but no function invocation is expected" ([Patil et al., App. C.2](#references)). Post 9 held back a 10% slice of each BFCL category, its **dev slice**, to choose a model on, and never scored results on it. After setting that slice aside, these are the items this post scores, from [`cmd_bfcl_functions`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the counting in [`tinytools/src/tinytools/bfclfuncs.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfclfuncs.py). `simple` + `parallel` need a call; irrelevance needs none:
+Not every BFCL function name is new to the model, though: post 9 found that 48 of the 360 `simple` items, 28 of the 180 `parallel` items and 17 of the 216 irrelevance items offer a function whose name also appears in the ToolACE rows the start was trained on, though a shared name needn't mean the same tool ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#train-test-overlap)).
+
+This post uses BFCL's one-function items:
+
+- `simple`: one function offered, and one call to it needed.
+- `parallel`: one function offered, and several calls to it needed in one reply.
+- irrelevance: no call needed.
+
+How many functions each item offers is counted from the data files of `bfcl-eval` 2025.12.17, the version the leaderboard evaluates with, after checking that each file is the pinned one ([`bfcl-functions.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/bfcl-functions.txt) has the checksums and the full count). Post 9 held back a 10% slice of each BFCL category, its **dev slice**, to choose a model on, and never scored results on it. After setting that slice aside, these are the items this post scores, from [`cmd_bfcl_functions`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the counting in [`tinytools/src/tinytools/bfclfuncs.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfclfuncs.py). `simple` + `parallel` need a call; irrelevance needs none:
 
 <!-- TABLE FROM: r2b-onefn -->
 
@@ -621,9 +663,13 @@ Every irrelevance item in this file offers one function. That's a fact about the
 | simple + parallel | 540 (100%) |
 | irrelevance | 216 (100%) |
 
-So BFCL has the shape this post needs: 540 items offering one function where a call is right, and 216 offering one function where declining is right. The shape is all it guarantees, though. Irrelevance isn't only "the tool doesn't fit". BFCL builds some of its irrelevance items by removing parameters from the request, so the function fits and a value is missing: "This will be used in the irrelevance category" ([Patil et al., App. B](#references)). Others are same-domain near misses. Two items sampled while checking the sources show both: `irrelevance_16` offers `calculate_projectile_range` for a question with symbolic values and no numbers to pass, and in `irrelevance_65`, a marbles question offered `probability.determine_population`, the function arguably fits. That's why BFCL gets no verdict here. It's a transfer test, read on the same quantities.
+Every irrelevance item in this file offers one function. That's a fact about the file, not about BFCL: the paper defines the category as "Single or multiple available tools, but no function invocation is expected" ([Patil et al., App. C.2](#references)).
 
-Together, the one-tool test and BFCL ask two separate questions: did RL teach the model to tell a tool that fits from one that doesn't, and does that carry over to functions and requests from outside our generator?
+BFCL's irrelevance also doesn't always mean the offered tool does the wrong job. BFCL builds some of its irrelevance items by removing parameters from the request, so the function fits and a value is missing: "This will be used in the irrelevance category" ([Patil et al., App. B](#references)). Others are closer to my near misses. Two items sampled while checking the sources show both: `irrelevance_16` offers `calculate_projectile_range` for a question with symbolic values and no numbers to pass, and in `irrelevance_65`, a marbles question offered `probability.determine_population`, the function arguably fits, so the expected decline is debatable.
+
+That's why BFCL gets no "reads the tool" verdict here. I report its call rates and discrimination as a separate measure of transfer, without assuming its irrelevance items test the same behavior as my tasks.
+
+Together, the two ask different questions. My one-tool test asks whether RL teaches the model to tell a tool that fits from one that doesn't; BFCL asks whether that carries over to functions and requests from outside my generator.
 
 ### 3. Where RL starts {#where-rl-starts}
 
