@@ -404,7 +404,7 @@ So mixed groups are what the reward learns from, but not every part of an update
 
 To do that, I first **merge** the SFT adapter into the base model: the adapter's weights are added into the model's own, along with the four embedding rows SFT trained, so it runs as a plain model with the SFT improvements built in.
 
-I then add a fresh LoRA adapter for RL to train. The reference model is the merged start with this new adapter switched off, and it stays fixed for the whole run: only the new adapter's weights change. So RL starts from what SFT taught, and the KL term pulls back toward that, not toward the untrained base model.
+I then add a fresh LoRA adapter for RL to train. Like post 9's, it sits on every transformer layer, on seven weight matrices in each: the attention's query, key, value and output projections and the MLP's gate, up and down projections (`q k v o gate up down` in the run's log). The embeddings and the final output layer get none. The reference model is the merged start with this new adapter switched off, and it stays fixed for the whole run: only the new adapter's weights change. So RL starts from what SFT taught, and the KL term pulls back toward that, not toward the untrained base model.
 
 **Training settings.** I kept most of post 8's GRPO setup, with a few changes for tool calling. A quick explanation of the key settings:
 
