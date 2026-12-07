@@ -271,39 +271,22 @@ It's a trade-off. With K = 1, every update uses replies fresh from the model bei
 
 ##### The loop in code
 
-Here's a simplified sketch of a run in Python. It follows the real code, [`run_grpo` and `grpo_update`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) in `rlrun.py` and [`grpo_objective`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/grpo.py) in `grpo.py`, but leaves out micro-batches, padding and logging. `logp` holds the log-probability, the log of the probability, of each token in each reply:
+A simplified sketch of one run, leaving out micro-batches, padding and logging (the real code is [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) and [`grpo_objective`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/grpo.py)):
 
 ```python
-for step in range(170):                          # outer steps
-    prompts = draw_prompts(step, n=16)
-    replies = sample(model, prompts, per_prompt=8)   # 128 replies
-    rewards = score(prompts, replies)            # 1 or 0 each
-    adv = group_advantages(rewards)              # one per reply, shared by its tokens
-
-    with torch.no_grad():                        # the reference model: no gradients
-        ref_logp = logprobs(model_with_adapter_off, prompts, replies)
-
-    for k in range(K):                           # inner steps; K = 1 here
-        logp = logprobs(model, prompts, replies)     # carries gradients
-        if k == 0:
-            old_logp = logp.detach()             # a frozen copy of the first pass
-        ratio = torch.exp(logp - old_logp)       # exactly 1 when k == 0
-        surrogate = torch.minimum(ratio * adv, ratio.clamp(0.8, 1.2) * adv)
-        kl = torch.exp(ref_logp - logp) - (ref_logp - logp) - 1   # per token
-        loss = -mean_over_replies(mean_over_tokens(surrogate - 0.04 * kl))
-        loss.backward()
-        optimizer.step()
-        optimizer.zero_grad()
+for step in range(170):                               # outer steps
+    replies = sample(model, prompts := draw(16), n=8) # 128 replies
+    adv = group_advantages(score(prompts, replies))   # one per reply
+    ref_logp = logprobs(reference_model, replies)     # fixed, no gradients
+    for k in range(K):                                # inner steps; K = 1 here
+        logp = logprobs(model, replies)
+        old_logp = logp.detach() if k == 0 else old_logp
+        ratio = torch.exp(logp - old_logp)
+        objective = torch.minimum(ratio * adv, ratio.clamp(0.8, 1.2) * adv) - 0.04 * kl(ref_logp, logp)
+        (-objective.mean()).backward(); optimizer.step(); optimizer.zero_grad()
 ```
 
-`surrogate` is the clipped term: each token's ratio times its reply's advantage, with the clip applied. `kl` is the KL term, estimated token by token and weighted by $$\beta$$, the KL weight, 0.04. The loss averages each reply's tokens, then the replies, and its minus sign turns "raise the objective" into "lower the loss".
-
-Two different models sit behind those numbers:
-
-- **The model that sampled the batch** gives the ratio's denominator, `old_logp`. In this code it's a frozen copy of the first inner step's own forward pass rather than the sampling code's numbers ([Training setup](#training-setup) explains why).
-- **The reference model** gives `ref_logp`. It's the start with RL's adapter switched off, and it stays fixed for the whole run. The KL term pulls toward it.
-
-The first moves with every outer step and the second never does.
+`logp` is each reply token's log-probability. Two models sit behind it: `old_logp` stands for the model that sampled the batch, and moves with every outer step; `ref_logp` comes from the **reference model**, the start with RL's adapter switched off, which never moves and which the KL term, weighted 0.04, pulls toward. In this code `old_logp` is a frozen copy of the first inner step's own pass, not the sampling code's numbers ([Training setup](#training-setup) explains why).
 
 ##### Steps, turns and tokens
 
