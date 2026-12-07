@@ -172,9 +172,13 @@ scripts/lambda.sh run post10-stage2-seed1
 uv run tinytools grpo-report
 ```
 
-**The model.** RL starts from post 9's base model after SFT: [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B) with post 9's LoRA adapter (low-rank adaptation: a small set of extra weights trained while the model's own stay frozen) and the four embedding rows post 9 also trained, the vectors for the special tokens that open and close a turn and a call, which the base model had never learned to tell apart ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#the-base-model)). There's one start per SFT seed, so RL seed 1 starts from SFT seed 1, and so on. The printouts call this start **start A**, and the fallback, the instruct model after SFT, **start B**. Before any RL, a short run I call **Milestone 1** checks that this start gives a reward enough to work with, and switches to another start by a rule fixed in advance if it doesn't ([§3](#the-gate)). Base + SFT passed, so every run in this post starts from it.
+**The model.** I started RL from the base model I fine-tuned in post 9: [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B), with its trained LoRA adapter and four special-token embeddings. LoRA (low-rank adaptation) lets the model learn through a small set of extra weights while its own weights stay frozen. The four embeddings are the vectors for the special tokens that open and close a turn and a tool call, which the base model hadn't learned to tell apart before SFT ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#the-base-model)).
 
-**Hardware.** Training and scoring run on one A100 GPU, the 40 GB card, rented from Lambda, as in post 9; the Mac only builds the task sets and re-checks saved replies.
+I used three starting checkpoints, one from each SFT seed in post 9: RL seed 1 starts from SFT seed 1, and likewise for seeds 2 and 3.
+
+The printouts call this starting point **start A**. I also prepared a fallback, **start B**, the instruct model after SFT. Before any RL, a short run I call **Milestone 1** checked whether start A gives enough mixed groups, with some replies right and some wrong, for RL to learn from, and a rule fixed in advance would have switched to the fallback if it didn't ([§3](#the-gate)). Start A passed, so every run in this post starts from the base model after SFT.
+
+**Hardware.** Training and scoring run on one A100 GPU, the 40 GB card, rented from Lambda, as in post 9. My Mac only builds the task sets and re-checks saved replies.
 
 ### Table of Contents
 
@@ -195,7 +199,7 @@ Then [reproducing the experiment](#recipes), [what's next](#whats-next) and [all
 
 ### 1. Applying GRPO to tool calls {#the-loop-on-tool-calls}
 
-In [post 8](/posts/llm-architectures-learning-from-rewards/) I used GRPO to teach a small model multiplication. The training loop was straightforward: give the model a question, sample several answers, score them, and update the model to favor the answers that scored better than their group's average ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)). Each sampled answer is a **rollout**, and the answers to one prompt are its **group**.
+In [post 8](/posts/llm-architectures-learning-from-rewards/) I used GRPO to teach a small model multiplication. The training loop was straightforward: give the model a question, sample several answers, score them, and update the model to favor the answers that scored better than their group's average ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)). <mark class="hl hl-concept" id="hl-a47568" markdown="span">Each sampled answer is a **rollout**, and the answers to one prompt are its **group**.</mark>
 
 Here I reuse the same loop for tool calling. The main difference is how we decide whether an answer is right.
 
