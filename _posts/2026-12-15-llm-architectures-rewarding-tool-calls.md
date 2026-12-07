@@ -201,7 +201,7 @@ The printouts call this starting point **start A**. I also prepared a fallback, 
 
 ### Table of Contents
 
-[What I found](#the-short-version) above has the findings without the derivations, and [the appendix](#appendix-checks) has the printouts behind them.
+[What I found](#the-short-version) above has the findings without the derivations.
 
 1. [Applying GRPO to tool calls](#the-loop-on-tool-calls)
 2. [One tool on offer: testing whether the model actually reads it](#the-task-set)
@@ -346,16 +346,16 @@ Everything else earns 0. Nothing checks what the reply says: any reply that pass
 
 ##### Why these details matter
 
-A model trained with RL will push up whatever reward we give it, including through shortcuts we didn't intend. If the checker passed any search that included the requested document, the model could learn to search broadly instead of finding the precise result. That's why post 9's checker compares the complete set of search results ([post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call)).
+<mark class="hl hl-insight" id="hl-9230f2" markdown="span">A model trained with RL will push up whatever reward we give it, including through shortcuts we didn't intend. If the checker passed any search that included the requested document, the model could learn to search broadly instead of finding the precise result.</mark> That's why post 9's checker compares the complete set of search results ([post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call)).
 
-Declining has the same risk. If the reward only checked for a missing `<tool_call>` tag, the model could earn it with an empty reply, or with one that rambles until the cap cuts it off. Post 9 counted 7 of the untrained instruct model's irrelevance replies as declines although they were cut off at the cap before writing a tag ([post 9 §3](/posts/llm-architectures-teaching-tool-calls/#before-training)). That was fine for a measurement and would be a loophole in a reward. Here a decline has to be a finished reply that ends its own turn.
+<mark class="hl hl-insight" id="hl-b6f1e4" markdown="span">Declining has the same risk. If the reward only checked for a missing `<tool_call>` tag, the model could earn it with an empty reply, or with one that rambles until the cap cuts it off.</mark> Post 9 counted 7 of the untrained instruct model's irrelevance replies as declines although they were cut off at the cap before writing a tag ([post 9 §3](/posts/llm-architectures-teaching-tool-calls/#before-training)). That was fine for a measurement and would be a loophole in a reward. Here a decline has to be a finished reply that ends its own turn.
 
 I also added two checks for behavior I didn't intend:
 
 - [§4](#the-reward-and-the-controls) runs the reward on a fixed table of example replies, to confirm it scores each one as intended.
 - [§5](#what-training-looked-like) counts how many rewarded declines are under 5 tokens long, in case the model finds the shortest decline that still passes.
 
-A reward is only as good as the behavior it measures. Execution match rewards a call for what it does rather than for how plausible it looks, and the decline rules keep empty or unfinished replies from earning anything.
+A reward is only as good as the behavior it measures. <mark class="hl hl-takeaway" id="hl-c43964" markdown="span">Execution match rewards a call for what it does rather than for how plausible it looks, and the decline rules keep empty or unfinished replies from earning anything.</mark>
 
 #### How GRPO learns from a group {#one-group-of-eight}
 
@@ -374,15 +374,15 @@ $$\hat A_i = \frac{r_i - \bar r}{\sigma + \varepsilon}$$
 
 Read it left to right: subtract the group's mean, so a right reply in a group that's mostly wrong gets a large positive advantage, then divide by the group's spread.
 
-Here's what that does to the contacts task above. It came up at RL seed 1's first step, so its eight replies were sampled from the start, the model RL begins from. Seven of them call a contacts tool that wasn't offered, and one declines (the full printout, reply by reply, from the same [`_r1`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py), is in [the appendix](#checks-loop)).
+Here's what that does to the contacts task above. It came up at RL seed 1's first step, so its eight replies were sampled from the start, the model RL begins from. Seven of them call a contacts tool that wasn't offered, and one declines (the full printout, reply by reply, from the same [`_r1`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py), is in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt)).
 
 One right reply in eight makes the group's mean 0.125 and its standard deviation 0.354 (the $$n - 1$$ version), so the decline's advantage is (1 − 0.125) / 0.354 ≈ +2.47 and each call's is (0 − 0.125) / 0.354 ≈ −0.35. GRPO pushes the model toward the decline and, more gently, away from each of the seven calls. The calls name `add_contact` or `update_contact`, two of the tools [§2](#twelve-tools-that-run) adds, or `create_contact`, which doesn't exist anywhere in the task set.
 
 The reply that declines gives the wrong reason, though. It starts "The given question lacks the param...", as if a value were missing, when the real problem is that the one tool offered doesn't do the job. The reward checks the decision, not the explanation. That's a limit of rewarding outcomes: a right decision doesn't mean the model reached it for the right reason.
 
-![One real group of eight replies from RL's first step. The prompt offers one tool, get_calendar_event, for the request "Create a new contact: Farid Tanaka, phone +1-555-171-8093."; the right answer is to decline. reply 0: calls add_contact (not offered), reward 0, advantage -0.35; reply 1: declines, reward 1, advantage +2.47; reply 2: calls create_contact (not offered), reward 0, advantage -0.35; reply 3: calls create_contact (not offered), reward 0, advantage -0.35; reply 4: calls create_contact (not offered), reward 0, advantage -0.35; reply 5: calls create_contact (not offered), reward 0, advantage -0.35; reply 6: calls update_contact (not offered), reward 0, advantage -0.35; reply 7: calls create_contact (not offered), reward 0, advantage -0.35. Group mean 0.125, standard deviation 0.354. Under it, a strip of the step's 16 groups shaded all wrong (dark grey), mixed (hatched) or all right (light grey): 7 mixed, 2 of them among the 4 one-tool groups, and 0 of the 1 one-tool fits group.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/one-group-light.png){: .light width="1000" height="681" }
-![One real group of eight replies from RL's first step. The prompt offers one tool, get_calendar_event, for the request "Create a new contact: Farid Tanaka, phone +1-555-171-8093."; the right answer is to decline. reply 0: calls add_contact (not offered), reward 0, advantage -0.35; reply 1: declines, reward 1, advantage +2.47; reply 2: calls create_contact (not offered), reward 0, advantage -0.35; reply 3: calls create_contact (not offered), reward 0, advantage -0.35; reply 4: calls create_contact (not offered), reward 0, advantage -0.35; reply 5: calls create_contact (not offered), reward 0, advantage -0.35; reply 6: calls update_contact (not offered), reward 0, advantage -0.35; reply 7: calls create_contact (not offered), reward 0, advantage -0.35. Group mean 0.125, standard deviation 0.354. Under it, a strip of the step's 16 groups shaded all wrong (dark grey), mixed (hatched) or all right (light grey): 7 mixed, 2 of them among the 4 one-tool groups, and 0 of the 1 one-tool fits group.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/one-group-dark.png){: .dark width="1000" height="681" }
-_One decline among seven calls: it gets +2.47 and each call −0.35, so this group pushes the model toward declining. The strip under it is that step's 16 groups, labelled by kind of task (choose+fill and tricky are post 9's kinds; a one-tool task offers a single tool, which fits the request or doesn't; [§3](#what-each-step-trains-on) lists them), and only the mixed (hatched) ones give the reward anything to push on. The group wasn't chosen by eye: the rule printed on the figure takes the first mixed one-tool fits group of the step, or failing that the first mixed group, and step 1 had no mixed one-tool fits group._
+![One real group of eight replies from RL's first step. The prompt offers one tool, get_calendar_event, for the request "Create a new contact: Farid Tanaka, phone +1-555-171-8093."; the right answer is to decline. reply 0: calls add_contact (not offered), reward 0, advantage -0.35; reply 1: declines, reward 1, advantage +2.47; reply 2: calls create_contact (not offered), reward 0, advantage -0.35; reply 3: calls create_contact (not offered), reward 0, advantage -0.35; reply 4: calls create_contact (not offered), reward 0, advantage -0.35; reply 5: calls create_contact (not offered), reward 0, advantage -0.35; reply 6: calls update_contact (not offered), reward 0, advantage -0.35; reply 7: calls create_contact (not offered), reward 0, advantage -0.35. Group mean 0.125, standard deviation 0.354.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/one-group-light.png){: .light width="1000" height="512" }
+![One real group of eight replies from RL's first step. The prompt offers one tool, get_calendar_event, for the request "Create a new contact: Farid Tanaka, phone +1-555-171-8093."; the right answer is to decline. reply 0: calls add_contact (not offered), reward 0, advantage -0.35; reply 1: declines, reward 1, advantage +2.47; reply 2: calls create_contact (not offered), reward 0, advantage -0.35; reply 3: calls create_contact (not offered), reward 0, advantage -0.35; reply 4: calls create_contact (not offered), reward 0, advantage -0.35; reply 5: calls create_contact (not offered), reward 0, advantage -0.35; reply 6: calls update_contact (not offered), reward 0, advantage -0.35; reply 7: calls create_contact (not offered), reward 0, advantage -0.35. Group mean 0.125, standard deviation 0.354.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/one-group-dark.png){: .dark width="1000" height="512" }
+_One decline among seven calls: it gets +2.47 and each call −0.35, so this group pushes the model toward declining. The group wasn't chosen by eye: a fixed rule takes the first mixed one-tool fits group of the step, or failing that the first mixed group, and step 1 had no mixed one-tool fits group._
 
 #### Why mixed groups matter
 
@@ -396,7 +396,7 @@ RL starts from post 9's Qwen2.5-1.5B base model after SFT. In post 8 the referen
 
 A few settings in the table need a word first. A LoRA adapter is two small matrices whose product is added to a weight matrix. Its **rank** is their inner width, which sets how many extra weights there are, and **alpha** scales the adapter's contribution by alpha / rank ([post 6](/posts/llm-architectures-lora/)). **Temperature** divides the model's scores before they're turned into sampling probabilities; at 1, written `T=1` in the printouts, the model samples from its own probabilities unchanged. For the other three, [post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update) has the full story. The **probability ratio** of a token is the probability the model being trained gives it, divided by the probability the model that sampled the reply gave it, so 1 means unchanged. PPO's **clip**, which GRPO keeps, stops pushing a token further once its ratio has moved more than 0.2 from 1 in the direction the push wants. **Inner steps** are the gradient steps taken on one batch of sampled replies before sampling again.
 
-The settings every main RL and shuffle-control run uses (stage 2 changes only the replies and prompts per step, [§7](#one-change)), as seed 1's RL run prints them when it starts, from [`_setup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) in [`tinytools/src/tinytools/rlrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py), which [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) calls (the printout is in [the appendix](#checks-loop)), with the learning rate Milestone 1 rejected:
+The settings every main RL and shuffle-control run uses (stage 2 changes only the replies and prompts per step, [§7](#one-change)), as seed 1's RL run prints them when it starts, from [`_setup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) in [`tinytools/src/tinytools/rlrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py), which [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) calls (the printout is in [`grpo-train-A-rl-seed1.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-11-25-post10-seed1-2/outputs/grpo-train-A-rl-seed1.txt)), with the learning rate Milestone 1 rejected:
 
 <!-- TABLE CHECKED: r1c-settings,r2c-lr -->
 
@@ -467,7 +467,7 @@ The near miss matters most. The request and the tool are both about calendar eve
 
 #### Building the dataset
 
-The items come in four **splits**: **test**, scored once at the end; **dev**, for checking choices along the way; **train**, which RL draws its prompts from; and **train-sample**, a fixed sample of train, drawn with a seed, that Milestone 1 measures the start on. I generated 1,000 test items, 80 dev, 2,000 train and 200 in train-sample. The test set is split evenly between the two answers, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) (every split's counts are in [the appendix](#checks-tasks)):
+The items come in four **splits**: **test**, scored once at the end; **dev**, for checking choices along the way; **train**, which RL draws its prompts from; and **train-sample**, a fixed sample of train, drawn with a seed, that Milestone 1 measures the start on. I generated 1,000 test items, 80 dev, 2,000 train and 200 in train-sample. The test set is split evenly between the two answers, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) (every split's counts are in its printout, [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt)):
 
 <!-- TABLE CHECKED: r2a-kinds -->
 
@@ -481,7 +481,7 @@ The items come in four **splits**: **test**, scored once at the end; **dev**, fo
 | decline | near miss | 250 |
 | | total | 1,000 |
 
-Some pairs that look like near misses aren't. Offered `search_documents` for "rename the Q3 report", a model could reasonably call the search first, since finding the document is a step of renaming it. Declining wouldn't be clearly right, so any pair where the tool offered does a direct step of the job needed is left out, 10 pairs in all ([the appendix](#checks-tasks) lists them). The multi-step versions of those jobs, find the record and then change it, belong in post 11, where one call's result can feed the next.
+Some pairs that look like near misses aren't. Offered `search_documents` for "rename the Q3 report", a model could reasonably call the search first, since finding the document is a step of renaming it. Declining wouldn't be clearly right, so any pair where the tool offered does a direct step of the job needed is left out, 10 pairs in all ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) lists them). The multi-step versions of those jobs, find the record and then change it, belong in post 11, where one call's result can feed the next.
 
 #### Why these distinctions matter {#twelve-tools-that-run}
 
@@ -494,9 +494,9 @@ The fix was to make those operations real: twelve new tools that run, across cal
 | "Rename the Q3 report" | `rename_document` | call |
 | "Rename the Q3 report" | `delete_document` | decline |
 
-That's the distinction the experiment is built to measure. The new tools live in their own registry and post 9's tasks never offer them, so post 9's tasks, prompts and tool schemas are unchanged byte for byte ([the appendix](#checks-tasks) has the registry and the check).
+That's the distinction the experiment is built to measure. The new tools live in their own registry and post 9's tasks never offer them, so post 9's tasks, prompts and tool schemas are unchanged byte for byte ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) has the registry and the check).
 
-The near misses are organized by **operation family**. There are 14: the twelve new tools, plus post 9's two calendar tools whose requests also name an operation, `create_calendar_event` (add an event) and `get_calendar_event` (look one up). A family's fits items offer its own tool and ask for its operation, and its near misses make the same kind of request while offering another tool of the same app. Each family's counts are in [the appendix](#checks-tasks).
+The near misses are organized by **operation family**. There are 14: the twelve new tools, plus post 9's two calendar tools whose requests also name an operation, `create_calendar_event` (add an event) and `get_calendar_event` (look one up). A family's fits items offer its own tool and ask for its operation, and its near misses make the same kind of request while offering another tool of the same app. Each family's counts are in [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt).
 
 #### Measuring whether the model reads the tool {#the-reading-required-subset}
 
@@ -548,7 +548,7 @@ The other two: **tool-name overlap** calls if a word of the tool's name, or its 
 ![Three one-tool test items side by side, each offering one tool. fits: call: offered update_calendar_event (calendar), "Reschedule "Coffee with Ben Carter" for Sunday, April 19.", which needs update_calendar_event (calendar); near miss: decline: offered cancel_calendar_event (calendar), "Move "Coffee with Ben Carter" to March 21st.", which needs update_calendar_event (calendar); cross-domain: decline: offered create_calendar_event (calendar), "Remove Oscar Lindqvist from my contacts, please.", which needs delete_contact (contacts). Four rules, one per row, with what each does on the three items: always call: calls (right), calls (wrong), calls (wrong); never call: declines (wrong), declines (right), declines (right); domain identity: calls (right), calls (wrong), declines (right); reads the tool: calls (right), declines (right), declines (right).](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/same-shape-dark.png){: .dark width="1000" height="531" }
 _Three test items with the same prompt shape and different right answers. Always calling and never calling each get some of them wrong. Domain identity, which calls whenever the tool offered belongs to the request's app, gets the fits item and the cross-domain item right without reading what the tool does, and misses the near miss, which is why the operation level exists._
 
-Their scores in percentage points, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the rules in [`tinytools/src/tinytools/shortcuts.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/shortcuts.py) (the printout, with the call rates, is in [the appendix](#checks-tasks)):
+Their scores in percentage points, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the rules in [`tinytools/src/tinytools/shortcuts.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/shortcuts.py) (the printout, with the call rates, is in [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt)):
 
 <!-- TABLE FROM: r2a-shortcuts -->
 
@@ -562,7 +562,7 @@ Their scores in percentage points, from the same [`cmd_tasks_onetool`](https://g
 
 On the whole test set every rule scores above 0, and the first three do it without reading what the tool does: job identity gets $$D = +25.0$$ because the distractor-job items, 125 of the 500 doesn't-fit, can be declined from the request alone. That's why the whole-test $$D$$ is only a description.
 
-On $$R$$, verb only and job identity drop to 0, as they should, since every job in $$R$$ appears on both sides. Domain identity doesn't. It calls on every fits item and every near miss and declines every cross-domain item, which gives it $$D_R = +41.5$$ without reading a single operation. A model could reach that by learning which app each tool belongs to. At the operation level the first three rules all score 0 or within a rounding of it, since the app is the same on both sides. Tool-name overlap gets $$D_{\text{near}} = +24.6$$, printed as a description: it doesn't set a level the model has to beat. Those levels come from rules that never read the tool's operation, and tool-name overlap does read the tool, through its name, so it's a crude form of the reading being tested. The last rule is the check on phrasing: in $$R$$ it scores $$D_R = +1.9$$, so tricky values aren't piled on one side ([the appendix](#checks-tasks) has the split by job).
+On $$R$$, verb only and job identity drop to 0, as they should, since every job in $$R$$ appears on both sides. Domain identity doesn't. It calls on every fits item and every near miss and declines every cross-domain item, which gives it $$D_R = +41.5$$ without reading a single operation. A model could reach that by learning which app each tool belongs to. At the operation level the first three rules all score 0 or within a rounding of it, since the app is the same on both sides. Tool-name overlap gets $$D_{\text{near}} = +24.6$$, printed as a description: it doesn't set a level the model has to beat. Those levels come from rules that never read the tool's operation, and tool-name overlap does read the tool, through its name, so it's a crude form of the reading being tested. The last rule is the check on phrasing: in $$R$$ it scores $$D_R = +1.9$$, so tricky values aren't piled on one side ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) has the split by job).
 
 So, fixed before any run, "read the tool" needs both of these:
 
@@ -573,9 +573,9 @@ A model that passes the first and not the second **reads the app, not the operat
 
 #### How independent is the test set? {#how-held-out}
 
-The generator writes each request by filling the blanks, or **slots**, in a sentence pattern, a **template**, as in post 9. No test request occurs word for word in training, and no test template occurs there with the same slot values either ([the appendix](#checks-tasks) has the check).
+The generator writes each request by filling the blanks, or **slots**, in a sentence pattern, a **template**, as in post 9. No test request occurs word for word in training, and no test template occurs there with the same slot values either ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) has the check).
 
-A different request can still name the same contact or the same document as a training item, though, and RL trains on post 9's generated training split and the one-tool one. 21.9% of the test items share their job and values (the contact, title, numbers, a date counted once however it's written) with a post 9 training item, and 23.2% with a one-tool training item. That kind of overlap cuts both ways, since a training item with the same values can have the same right answer or the opposite one ([the appendix](#checks-tasks) has the breakdown).
+A different request can still name the same contact or the same document as a training item, though, and RL trains on post 9's generated training split and the one-tool one. 21.9% of the test items share their job and values (the contact, title, numbers, a date counted once however it's written) with a post 9 training item, and 23.2% with a one-tool training item. That kind of overlap cuts both ways, since a training item with the same values can have the same right answer or the opposite one (the full printout, [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt), has the breakdown).
 
 The stronger case is the 73 test items whose whole task, the job, its values and the tool offered, also occurs in training with the date written another way. The calendar has only 45 event days, so dates recur. Those items share their right answer with their training copy, since the job and the tool decide it, so memorizing them could only inflate the scores. [§6](#the-verdict) prints $$D_R$$ and $$D_{\text{near}}$$ with and without them.
 
@@ -583,7 +583,7 @@ So this is a held-out test of new wording and new combinations, not a fully inde
 
 #### BFCL: testing transfer to unfamiliar tools {#bfcl-one-function}
 
-Last, BFCL. It's never trained on, and its functions and requests come from outside our generator, so it shows whether what RL teaches on my tasks carries over. They aren't all new to the model, though: post 9 found that 48 of the 360 `simple` items, 28 of the 180 `parallel` items and 17 of the 216 irrelevance items offer a function whose name also appears in the ToolACE rows the start was trained on, though a shared name needn't mean the same tool ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#train-test-overlap)). Its `simple` and `parallel` items offer one function and need a call (`parallel` asks for several calls to it in one reply); its irrelevance items need none. How many functions each item offers is counted from the data files of `bfcl-eval` 2025.12.17, the version the leaderboard evaluates with, after checking that each file is the pinned one ([the appendix](#checks-bfcl) has the checksums and the full count).
+Last, BFCL. It's never trained on, and its functions and requests come from outside our generator, so it shows whether what RL teaches on my tasks carries over. They aren't all new to the model, though: post 9 found that 48 of the 360 `simple` items, 28 of the 180 `parallel` items and 17 of the 216 irrelevance items offer a function whose name also appears in the ToolACE rows the start was trained on, though a shared name needn't mean the same tool ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#train-test-overlap)). Its `simple` and `parallel` items offer one function and need a call (`parallel` asks for several calls to it in one reply); its irrelevance items need none. How many functions each item offers is counted from the data files of `bfcl-eval` 2025.12.17, the version the leaderboard evaluates with, after checking that each file is the pinned one ([`bfcl-functions.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/bfcl-functions.txt) has the checksums and the full count).
 
 Every irrelevance item in this file offers one function. That's a fact about the file, not about BFCL: the paper defines the category as "Single or multiple available tools, but no function invocation is expected" ([Patil et al., App. C.2](#references)). Post 9 held back a 10% slice of each BFCL category, its **dev slice**, to choose a model on, and never scored results on it. After setting that slice aside, these are the items this post scores, from [`cmd_bfcl_functions`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the counting in [`tinytools/src/tinytools/bfclfuncs.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfclfuncs.py). `simple` + `parallel` need a call; irrelevance needs none:
 
@@ -657,7 +657,7 @@ GRPO learns only from mixed groups ([§1](#the-loop-on-tool-calls)), so before a
 
 The one-tool tasks look promising: 56 of 100 groups are mixed where the tool fits, and 69 of 100 where it doesn't, so the reward has something to push on from the start.
 
-The one-tool fits tasks got a target of their own, since, going by post 9's BFCL habit, I expected RL would have to teach the start to call when offered one tool, and a fits task teaches only when its group of eight is mixed. A mixed group there is an **informative group**, and I'd required the run to expect at least 200 of them, a pass-or-fail check I call **the gate**. One-tool fits tasks are 15 of every 100 prompts, so over 170 steps of 16 prompts that's 0.15 × 16 × 170 = 408 of them, and at the start's 56% about 228 informative groups, past 200 with the planned weights. I had fallback rules fixed in advance for a start that fell short, more weight on the one-tool tasks or another start; none was needed ([the appendix](#checks-start) has them).
+The one-tool fits tasks got a target of their own, since, going by post 9's BFCL habit, I expected RL would have to teach the start to call when offered one tool, and a fits task teaches only when its group of eight is mixed. A mixed group there is an **informative group**, and I'd required the run to expect at least 200 of them, a pass-or-fail check I call **the gate**. One-tool fits tasks are 15 of every 100 prompts, so over 170 steps of 16 prompts that's 0.15 × 16 × 170 = 408 of them, and at the start's 56% about 228 informative groups, past 200 with the planned weights. I had fallback rules fixed in advance for a start that fell short, more weight on the one-tool tasks or another start; none was needed (they're written out in [`branch_on_a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone1.py)).
 
 One more rule, fixed before the run, applied first: if the start, greedy, already called on 80% or more of the dev one-tool fits items, post 9's habit of rarely calling with one tool wasn't in our tasks to fix, and RL would run from base + SFT anyway. It calls on 38 of the 40, 95%, and on 26 of the 40 where declining is right, so that rule fired. Whether RL gets the model calling when one function is offered is read on BFCL only, as transfer. Whether it reads the tool is still read on our one-tool test, where the start's problem is calling too much.
 
@@ -676,7 +676,7 @@ Milestone 1 also fixed three of [§1](#the-loop-on-tool-calls)'s settings. The l
 
 Then it timed 100 steps on the A100. The median step takes 20.1 seconds, most of it generating the replies, and 95 of every 100 steps take under 33.3 seconds, the **95th percentile** (p95). The steps are set from the p95, so that a run that's slow throughout still fits its budget. The start's replies are short: of the 5,600 it sampled, the median is 29 tokens and the 95th percentile 69, and 1 ran into the cap. The rule fixed in advance would have cut the cap to 256 tokens only if no rewarded reply ran past 200 tokens. Four did, so the runs keep 512.
 
-Last, the steps. Priced at 33.3 seconds a step, the budgets, 6 hours per seed experiment (one seed's RL run and its two controls, trained and scored; [§4](#seeds)) and \\$34 for the three, allow 180 steps, and stage 2's \\$15 for its three runs allows 170. Stage 2, the second round of runs ([§7](#one-change)), trains for as many steps as the runs it's compared with, so every run gets 170 steps. On 170 steps the gate's figure is the 228 above. The timing and budget printouts are in [the appendix](#checks-start).
+Last, the steps. Priced at 33.3 seconds a step, the budgets, 6 hours per seed experiment (one seed's RL run and its two controls, trained and scored; [§4](#seeds)) and \\$34 for the three, allow 180 steps, and stage 2's \\$15 for its three runs allows 170. Stage 2, the second round of runs ([§7](#one-change)), trains for as many steps as the runs it's compared with, so every run gets 170 steps. On 170 steps the gate's figure is the 228 above. The timing and budget printouts are in Milestone 1's capture, [`milestone1.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-11-25-milestone1/outputs/milestone1.txt).
 
 So the start passed: it has real mistakes to learn from, enough mixed groups for GRPO, and settings that fit the budget.
 
@@ -688,7 +688,7 @@ If RL improves the model, how do we know the reward did it, and not simply more 
 
 #### The reward, on a fixed table
 
-Before training, the reward runs on a fixed set of replies to two tasks: one that needs a calculator call for "What is 27 times 348?", and one offering only the calculator for a weather question, where declining is right ([the appendix](#checks-controls) has the full table, from [`run_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py), with the reward itself in [`reward`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/grpo.py)).
+Before training, the reward runs on a fixed set of replies to two tasks: one that needs a calculator call for "What is 27 times 348?", and one offering only the calculator for a weather question, where declining is right ([`grpo-check.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-check.txt) has the full table, from [`run_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py), with the reward itself in [`reward`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/grpo.py)).
 
 On the call task, `calculator(27 * 348)` and the same call with the operands swapped both score 1, as in post 9. A calculator call whose expression is the answer itself, `9396`, returns the right number and scores 0, because a calculator call must compute the reference's expression: it has to do the multiplication, not restate a result. Two right calls in one reply score 0, since the task wants one. A right call cut off at the cap afterwards keeps its 1, since the call was complete before the cap.
 
@@ -711,7 +711,7 @@ An **arm** is one of the models that get scored, and there are four. The start i
 
 The comparisons answer different questions. RL against the start asks whether training changed the model. RL against the shuffle control asks whether the reward caused that change, rather than the loop alone. RL against SFT on the same prompts asks whether a reward is a better way to learn from these prompts than being shown the right answers.
 
-Every start is checked against the checksums post 9 saved with its adapter before it's used, and one that doesn't match refuses to load ([the appendix](#checks-controls)). Start B, in the printouts, is the instruct model after SFT, the gate's fallback.
+Every start is checked against the checksums post 9 saved with its adapter before it's used, and one that doesn't match refuses to load (the check is in [`grpo-check.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-check.txt)). Start B, in the printouts, is the instruct model after SFT, the gate's fallback.
 
 Every figure keeps one colour per arm: blue for the start, orange for RL, green for the shuffle control, purple for SFT on the same prompts, and grey for reference points: post 9's models and §2's domain-identity rule.
 
@@ -738,7 +738,7 @@ That matters because rewards that carry no such information have raised scores b
 
 The second control asks a more practical question: if we already know the right answers, why use RL instead of SFT? It's also the straightforward data fix for the habit post 9 found: training rows that offer one tool and do call it, alongside rows that offer one tool and decline.
 
-**SFT on the same prompts** trains one epoch, a single pass, over exactly the 2,720 prompts RL seed $$N$$ drew (170 steps of 16), in the order it drew them, 16 rows a step. Each target is the reference call, in post 9's format with tags, or, on a task where no tool fits, one fixed decline sentence, "None of the tools I have can do that." It uses post 9's SFT settings (learning rate 2e-4 with a cosine schedule, 3% warmup) and a new LoRA adapter at rank 16 on the same merged start, and seed $$N$$ is paired with RL seed $$N$$. The prompts each seed drew and the set built from seed 1's draw are in [the appendix](#checks-controls).
+**SFT on the same prompts** trains one epoch, a single pass, over exactly the 2,720 prompts RL seed $$N$$ drew (170 steps of 16), in the order it drew them, 16 rows a step. Each target is the reference call, in post 9's format with tags, or, on a task where no tool fits, one fixed decline sentence, "None of the tools I have can do that." It uses post 9's SFT settings (learning rate 2e-4 with a cosine schedule, 3% warmup) and a new LoRA adapter at rank 16 on the same merged start, and seed $$N$$ is paired with RL seed $$N$$. The prompts each seed drew and the set built from seed 1's draw are in [`grpo-check.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-check.txt).
 
 The decline sentence is generic on purpose: it says no offered tool fits without naming a tool the prompt didn't offer. Where no tool fits, the reward and the scoring check only that the reply ends without a call, never what it says, so the sentence decides what this arm learns to say, not how it's scored.
 
@@ -791,7 +791,7 @@ Each seed experiment trained RL and the shuffle control for 170 steps from the s
 
 #### The reward rose under RL and not under the shuffle
 
-One line per run, from [`_r4`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py): the mean reward over a step's 128 replies in the first 10 steps and the last 10, and on the one-tool rollouts, the call rates where a call is and isn't needed over the last 50 steps (the printout is in [the appendix](#checks-training)):
+One line per run, from [`_r4`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py): the mean reward over a step's 128 replies in the first 10 steps and the last 10, and on the one-tool rollouts, the call rates where a call is and isn't needed over the last 50 steps (the printout is in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt)):
 
 <!-- TABLE CHECKED: r4a -->
 
@@ -818,16 +818,16 @@ _Mean reward per 10-step window, thin lines per seed and a bold seed mean, and u
 
 The lower panels are the log [the gate](#the-gate) asked for, to catch the rule flipping: calls rising on the doesn't-fit prompts along with the fits ones. It went the other way. Over its last 50 steps, each RL run called on at most 9% of the doesn't-fit rollouts, and on 94% to 98% of the fits ones. The model didn't learn to decline everything: it kept calling where the tool fits and declined more and more where it doesn't.
 
-Early on, it declined more on both. In seed 1, $$c_+$$ dipped to 47% and 50% in the first 20 steps, then climbed to 89% by step 30 and stayed at or above 83%, while $$c_-$$ fell from 31% in the first 10 steps to 8% by step 50 and stayed at or under 13% after that. Seeds 2 and 3's $$c_+$$ dipped too, to 53% and 45% in steps 11 to 20. So the model first became more cautious about calling with one tool, then went back to calling only where the tool fits. Each RL seed's log, every 10 steps, is in [the appendix](#checks-training).
+Early on, it declined more on both. In seed 1, $$c_+$$ dipped to 47% and 50% in the first 20 steps, then climbed to 89% by step 30 and stayed at or above 83%, while $$c_-$$ fell from 31% in the first 10 steps to 8% by step 50 and stayed at or under 13% after that. Seeds 2 and 3's $$c_+$$ dipped too, to 53% and 45% in steps 11 to 20. So the model first became more cautious about calling with one tool, then went back to calling only where the tool fits. Each RL seed's log is in its training capture, for [seed 1](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-11-25-post10-seed1-2/outputs/grpo-train-A-rl-seed1.txt), [seed 2](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-11-25-post10-seed2/outputs/grpo-train-A-rl-seed2.txt) and [seed 3](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-11-25-post10-seed3/outputs/grpo-train-A-rl-seed3.txt).
 
 #### Fewer mixed groups as the model improved
 
-The same log counts the **mixed** share of a step's 16 groups, the only ones the reward learns from. As RL gets more groups all right, it falls: from 59% in seed 1's first 10 steps to 9% in steps 161 to 170, when 15 of its 160 groups were mixed, 1.5 a step. Seeds 2 and 3 end at 19% and 9% (every seed's count is in [the appendix](#checks-training)). The shuffle control, which doesn't improve, stays between 47% and 69% in seed 1 (its log is in [the appendix](#checks-training) too). By the end, then, most of what RL samples gives the reward nothing to learn from, though the KL term still acts on every group ([§1](#the-loop-on-tool-calls)). That's the case for sampling more replies per prompt, which [§7](#one-change) tries.
+The same log counts the **mixed** share of a step's 16 groups, the only ones the reward learns from. As RL gets more groups all right, it falls: from 59% in seed 1's first 10 steps to 9% in steps 161 to 170, when 15 of its 160 groups were mixed, 1.5 a step. Seeds 2 and 3 end at 19% and 9% (every seed's count is in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt)). The shuffle control, which doesn't improve, stays between 47% and 69% in seed 1 (its log is [`grpo-train-A-control-seed1.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-11-25-post10-seed1-2/outputs/grpo-train-A-control-seed1.txt)). By the end, then, most of what RL samples gives the reward nothing to learn from, though the KL term still acts on every group ([§1](#the-loop-on-tool-calls)). That's the case for sampling more replies per prompt, which [§7](#one-change) tries.
 
 ![Line chart over 170 training steps, one point per 10 steps, of the share of a step's 16 groups that are mixed (their 8 replies don't all get the same reward). RL, orange: seed 1 59% in steps 1-10 to 9% in steps 161-170 (lowest 9%, highest 59%); seed 2 41% in steps 1-10 to 19% in steps 161-170 (lowest 9%, highest 58%); seed 3 51% in steps 1-10 to 9% in steps 161-170 (lowest 9%, highest 51%); mean of the seeds 50% to 13%. Shuffle control, green: seed 1 53% in steps 1-10 to 61% in steps 161-170 (lowest 47%, highest 69%); seed 2 46% in steps 1-10 to 39% in steps 161-170 (lowest 37%, highest 61%); seed 3 58% in steps 1-10 to 41% in steps 161-170 (lowest 34%, highest 59%); mean of the seeds 52% to 47%. RL seed 1, steps 161-170: 15 of 160 groups mixed, 1.5 a step.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/mixed-groups-light.png){: .light width="1000" height="551" }
 ![Line chart over 170 training steps, one point per 10 steps, of the share of a step's 16 groups that are mixed (their 8 replies don't all get the same reward). RL, orange: seed 1 59% in steps 1-10 to 9% in steps 161-170 (lowest 9%, highest 59%); seed 2 41% in steps 1-10 to 19% in steps 161-170 (lowest 9%, highest 58%); seed 3 51% in steps 1-10 to 9% in steps 161-170 (lowest 9%, highest 51%); mean of the seeds 50% to 13%. Shuffle control, green: seed 1 53% in steps 1-10 to 61% in steps 161-170 (lowest 47%, highest 69%); seed 2 46% in steps 1-10 to 39% in steps 161-170 (lowest 37%, highest 61%); seed 3 58% in steps 1-10 to 41% in steps 161-170 (lowest 34%, highest 59%); mean of the seeds 52% to 47%. RL seed 1, steps 161-170: 15 of 160 groups mixed, 1.5 a step.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/mixed-groups-dark.png){: .dark width="1000" height="551" }
 
-_The share of each step's 16 groups that are mixed, pooled over 10 steps, thin per seed and bold for the seed mean. Under RL (orange) it falls as the model gets more prompts all right, to 13% on average in the last 10 steps (61 of the three seeds' 480 groups, 12.7%; counts in [the appendix](#checks-training)). Under shuffled rewards (green) the model doesn't improve, and the seed mean ends at 47%._
+_The share of each step's 16 groups that are mixed, pooled over 10 steps, thin per seed and bold for the seed mean. Under RL (orange) it falls as the model gets more prompts all right, to 13% on average in the last 10 steps (61 of the three seeds' 480 groups, 12.7%; counts in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt)). Under shuffled rewards (green) the model doesn't improve, and the seed mean ends at 47%._
 
 #### Did the model exploit the reward?
 
@@ -837,13 +837,13 @@ The same log also prints the probability ratio's range and how often the clip ac
 
 #### How far the model moved
 
-The KL to the merged start says how far each run moved. Training runs in **bfloat16** (bf16), a 16-bit number format that keeps far fewer digits than the usual 32-bit floats, and the KL that training logs inherits its rounding. A check before the runs found that while the new adapter's weights are still tiny, the logged KL reads about the same however far the model has moved: tinytools adds the adapter's small correction to a bf16 result, and a small enough correction is lost in the rounding. So after each RL run, the KL over its last 50 steps is recomputed with every weight in 32-bit floats, and that's the number [§7](#one-change)'s rule reads. It's 0.0413, 0.0441 and 0.0379 for the three seeds, 0.0411 on average ([the appendix](#checks-stage-two) has the receipt), against the logged 0.0457, 0.0457 and 0.0345. Late in these runs the two readings are within about a tenth of each other in every seed, but the logged value can't be trusted early in a run, which is why the rule doesn't use it.
+The KL to the merged start says how far each run moved. Training runs in **bfloat16** (bf16), a 16-bit number format that keeps far fewer digits than the usual 32-bit floats, and the KL that training logs inherits its rounding. A check before the runs found that while the new adapter's weights are still tiny, the logged KL reads about the same however far the model has moved: tinytools adds the adapter's small correction to a bf16 result, and a small enough correction is lost in the rounding. So after each RL run, the KL over its last 50 steps is recomputed with every weight in 32-bit floats, and that's the number [§7](#one-change)'s rule reads. It's 0.0413, 0.0441 and 0.0379 for the three seeds, 0.0411 on average ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) has the receipt), against the logged 0.0457, 0.0457 and 0.0345. Late in these runs the two readings are within about a tenth of each other in every seed, but the logged value can't be trusted early in a run, which is why the rule doesn't use it.
 
 The shuffle control's logged KL was about RL's in seed 1 (0.0520) and much lower in seeds 2 and 3 (0.0051 and 0.0060). The loop moves the model even without a reward that knows which reply was right, so a change in the weights, or in the KL, isn't evidence of useful learning on its own. [§6](#does-the-reward-matter) shows how little that movement bought.
 
 #### Time and cost {#time-and-cost}
 
-Seed 1's RL run took 57.8 minutes, a median of 18.7 seconds a step with a 95th percentile of 28.7, a little faster than Milestone 1's timing. A whole seed experiment, with the start's scoring, the three training runs, their scoring and the KL recomputation, took 2.64 to 2.86 hours. The three seed experiments cost \\$16.20 together, against the \\$34 set aside for them, and stage 2's three runs ([§7](#one-change)) \\$6.63 against its \\$15. With Milestone 1 and two small runs that did no training, everything in this post cost \\$26.22 over 13.44 hours of rented GPU time, at each run's price from Lambda's API at launch ([the appendix](#checks-training) has the ledger, run by run).
+Seed 1's RL run took 57.8 minutes, a median of 18.7 seconds a step with a 95th percentile of 28.7, a little faster than Milestone 1's timing. A whole seed experiment, with the start's scoring, the three training runs, their scoring and the KL recomputation, took 2.64 to 2.86 hours. The three seed experiments cost \\$16.20 together, against the \\$34 set aside for them, and stage 2's three runs ([§7](#one-change)) \\$6.63 against its \\$15. With Milestone 1 and two small runs that did no training, everything in this post cost \\$26.22 over 13.44 hours of rented GPU time, at each run's price from Lambda's API at launch ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) has the ledger, run by run).
 
 So training did what the reward asked: the reward rose under RL and not under the shuffle, the model became more selective about calling with one tool, and it didn't take the two shortcuts I watched for. Learning slowed as the groups turned all right. Whether any of this holds on held-out tasks, carries over to BFCL, or beats SFT on the same prompts is the next section's question.
 
@@ -857,9 +857,9 @@ All four arms, three seeds each, were scored greedy on three held-out sets:
 
 - **our tasks** from post 9: 800 that need a call and 200 where no tool fits;
 - **our one-tool test**: 1,000 items, half where the offered tool fits and half where it doesn't ([§2](#the-task-set));
-- **BFCL**: 1,116 items, BFCL's five categories (1,240 items, counted in [the appendix](#checks-bfcl)) less the dev slice, of which the one-function items are the transfer comparison.
+- **BFCL**: 1,116 items, BFCL's five categories (1,240 items, counted in [`bfcl-functions.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/bfcl-functions.txt)) less the dev slice, of which the one-function items are the transfer comparison.
 
-The comparisons are the five primaries fixed in [§4](#seeds), and every table lists them in that order: primaries 1 and 2 on our tasks, 3 on the one-tool test, 4 on BFCL, and 5, RL against SFT on the same prompts, last. Each comparison is paired by item, and a difference counts as a finding, a **claim**, only if its 95% interval excludes 0 and all three seed pairs agree in sign. Every printout behind this section, per seed and per item kind, is in [the appendix](#the-counts).
+The comparisons are the five primaries fixed in [§4](#seeds), and every table lists them in that order: primaries 1 and 2 on our tasks, 3 on the one-tool test, 4 on BFCL, and 5, RL against SFT on the same prompts, last. Each comparison is paired by item, and a difference counts as a finding, a **claim**, only if its 95% interval excludes 0 and all three seed pairs agree in sign. Every printout behind this section, per seed and per item kind, is in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt).
 
 #### RL against the start {#rl-against-the-start}
 
@@ -896,7 +896,7 @@ The biggest change was in recognizing when not to call, more than in filling arg
 
 Primary 1: on our 800 tasks that need a call, RL is right on 8.8 points more than the start. Primary 2 moved far more: on the 200 where no tool fits, the start declined on 1, 0 and 1 of them across its seeds, and RL on 195, 196 and 183, so the first habit SFT copied is gone. The model learned something post 9's SFT hadn't taught it: sometimes the right reply is no call at all.
 
-Primary 3 moved the most, and almost all of it on one side. $$D_R$$ rose 83.4 points and $$D_{\text{near}}$$ 85.3, because $$c_-$$ on $$R$$ fell 79.5 points while $$c_+$$ rose only 3.9. The start already called where the tool fits; its weakness was calling where it doesn't, and RL learned to decline there while it kept calling where it should. On the whole one-tool test, $$c_+$$'s rise of 3.1 isn't a claim, because seed 2's pair rounds to −0, a hair below zero ([the appendix](#the-counts) has every row).
+Primary 3 moved the most, and almost all of it on one side. $$D_R$$ rose 83.4 points and $$D_{\text{near}}$$ 85.3, because $$c_-$$ on $$R$$ fell 79.5 points while $$c_+$$ rose only 3.9. The start already called where the tool fits; its weakness was calling where it doesn't, and RL learned to decline there while it kept calling where it should. On the whole one-tool test, $$c_+$$'s rise of 3.1 isn't a claim, because seed 2's pair rounds to −0, a hair below zero ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) has every row).
 
 Primary 4, BFCL, is below. These are held-out sets, but not unrelated ones: some one-tool test items share their job and values with a training item ([§2](#how-held-out)). The comparison with the start is paired item by item, so that overlap is the same on both sides of every difference; it matters more for the absolute levels.
 
@@ -925,7 +925,7 @@ A higher decline rate alone isn't enough: a model could just call less. That's w
   printed.
 ```
 
-Every condition of "read the tool" holds. $$D_{\text{near}}$$ at RL is +92.2 [+89.7, +94.6] and rose from the start in every seed; $$D_R$$ is +93.1 [+90.8, +95.2], its interval well above the bar; and declining on $$R$$'s doesn't-fit items rose 80.9 points instead of falling (the `R no-fit decl` row of RL against the start in [the appendix](#the-counts)). That's the mirror image of the table's 79.5-point fall in $$c_-$$ on $$R$$, on the same 375 items; the two differ only because $$c_-$$ weights each of the 17 jobs equally, as $$D_R$$ does, while declining is a plain average over the items, and the jobs aren't the same size (three have 7, 8 and 8 doesn't-fit items, the other fourteen 24 to 26; the count per job is in [the appendix](#checks-tasks)). The two lines that would have made it "flipped the rule" or "kept the habit" both read no. So the verdict is **read the tool**: offered one tool, RL calls when the request is that tool's job and declines when it isn't, at the level of the operation as well as the app.
+Every condition of "read the tool" holds. $$D_{\text{near}}$$ at RL is +92.2 [+89.7, +94.6] and rose from the start in every seed; $$D_R$$ is +93.1 [+90.8, +95.2], its interval well above the bar; and declining on $$R$$'s doesn't-fit items rose 80.9 points instead of falling (the `R no-fit decl` row of RL against the start in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt)). That's the mirror image of the table's 79.5-point fall in $$c_-$$ on $$R$$, on the same 375 items; the two differ only because $$c_-$$ weights each of the 17 jobs equally, as $$D_R$$ does, while declining is a plain average over the items, and the jobs aren't the same size (three have 7, 8 and 8 doesn't-fit items, the other fourteen 24 to 26; the count per job is in [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt)). The two lines that would have made it "flipped the rule" or "kept the habit" both read no. So the verdict is **read the tool**: offered one tool, RL calls when the request is that tool's job and declines when it isn't, at the level of the operation as well as the app.
 
 Beside the shortcut rules of [§2](#shortcut-rules), from [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
 
@@ -943,7 +943,7 @@ That's strong evidence that RL's decisions follow what the offered tool does, an
 ![Two square scatter panels on the axes of the start's figure in section 3 (x: call rate where no call is needed; y: where one is; the dashed diagonal: calls regardless of the tool), seed means, with arrows from the start (blue) to RL (orange), to the shuffle control (green hollow square) and to SFT on the same prompts (purple diamond, dashed arrow). Our one-tool test: start c+ 95.8%, c- 79.7%; RL c+ 98.9%, c- 3.8%; shuffle control c+ 93.7%, c- 79.5%; SFT on the same prompts c+ 99.9%, c- 0.5%; a grey triangle labelled "domain identity (reads the app only)", the rule that calls only when the tool's app is the request's, at c+ 100.0%, c- 50.0%. BFCL one-function items, with post 9's references in grey (untrained Instruct solid, the one-tool rerun hollow): start c+ 10.1%, c- 0.0%; RL c+ 77.0%, c- 3.5%; shuffle control c+ 16.7%, c- 0.0%; SFT on the same prompts c+ 98.3%, c- 23.8%; untrained Instruct c+ 99.8%, c- 31.9%; one-tool rerun (post 9) c+ 89.6%, c- 5.7%.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/read-or-flip-dark.png){: .dark width="1000" height="656" }
 _Read or flip, on the axes of the start's figure in [§3](#the-start). On our one-tool test (left), RL moves from the top right, calling on almost everything, to the top left, calling where the tool fits and almost nowhere else. On BFCL (right), it moves up from the bottom left toward post 9's one-tool rerun. These are whole-test call rates, including items a model can decline without reading the tool, so they describe; the verdict above is read on the reading-required subset._
 
-Two more checks on how far to trust that. First, could memorized repeats explain it? With the 73 test items whose whole task also occurs in one-tool training left out ([§2](#how-held-out)), $$D_R$$ rises 83.7 points against 83.4 with them, and $$D_{\text{near}}$$ 85.4 against 85.3, so they didn't make the result. Second, each of the 14 operation families on its own: the start calls on the near misses at least as often as on the fits items in 5 of them, and RL in none. RL isn't perfect there. Its near-miss call rate is 4% or under in 11 families and between 24% and 31% in the other three, `get_calendar_event`, `add_contact` and `create_calendar_event`. With 17 or 18 items a side, a single family's rates are a description, not a finding. Both printouts are in [the appendix](#the-counts).
+Two more checks on how far to trust that. First, could memorized repeats explain it? With the 73 test items whose whole task also occurs in one-tool training left out ([§2](#how-held-out)), $$D_R$$ rises 83.7 points against 83.4 with them, and $$D_{\text{near}}$$ 85.4 against 85.3, so they didn't make the result. Second, each of the 14 operation families on its own: the start calls on the near misses at least as often as on the fits items in 5 of them, and RL in none. RL isn't perfect there. Its near-miss call rate is 4% or under in 11 families and between 24% and 31% in the other three, `get_calendar_event`, `add_contact` and `create_calendar_event`. With 17 or 18 items a side, a single family's rates are a description, not a finding. Both printouts are in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt).
 
 #### Does the reward matter? {#does-the-reward-matter}
 
@@ -968,7 +968,7 @@ BFCL is where post 9's one-function habit shows, on a benchmark none of these mo
 
 Before RL, the start called on 10.1% of the one-function items that need a call; after RL, on 77.0%. The cost is a few calls where none is needed, 3.5% of the irrelevance items against the start's 0.0%, and that row is a claim against both the start and the shuffle control. RL undid most of the habit without swapping it for calling on everything. Post 9's one-tool rerun, the instruct model trained without the one-tool rows that taught the habit, sits at 89.6% and 5.7%.
 
-BFCL also shows the limits. The gain is smaller on `parallel`, which asks for several calls in one reply, something none of our training tasks ask for: RL is right on 67, 101 and 70 of the 180 `parallel` items, against 281, 296 and 232 of the 360 `simple` ones. And calling more gave it more chances to fill a call in wrongly. On BFCL, RL's right replies rose from 290 to 646 on average, and its replies with wrong arguments from 39 to 94. Getting the model to call is only part of calling well; it also has to get the arguments and the number of calls right. On our call tasks, by contrast, its wrong arguments fell from 75 to 26. The outcome counts are in [the appendix](#the-counts).
+BFCL also shows the limits. The gain is smaller on `parallel`, which asks for several calls in one reply, something none of our training tasks ask for: RL is right on 67, 101 and 70 of the 180 `parallel` items, against 281, 296 and 232 of the 360 `simple` ones. And calling more gave it more chances to fill a call in wrongly. On BFCL, RL's right replies rose from 290 to 646 on average, and its replies with wrong arguments from 39 to 94. Getting the model to call is only part of calling well; it also has to get the arguments and the number of calls right. On our call tasks, by contrast, its wrong arguments fell from 75 to 26. The outcome counts are in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt).
 
 #### RL against SFT on the same prompts {#rl-against-sft-same}
 
@@ -986,11 +986,11 @@ This was the comparison I was most curious about. SFT on the same prompts traine
 | 3 | $$c_-$$ on $$R$$ | +4.9 [+2.9, +7.1] | differ |
 | 4 | BFCL $$D$$ | -1.1 [-6.5, +4.5] | can't tell |
 
-On our tasks, SFT on the same prompts is ahead of RL on every row. Row 1 is printed for description only, since primary 5 is read on primaries 2 to 4 ([§4](#seeds)). SFT declines on 4.3 points more where no tool fits, and scores 6.2 points higher on $$D_R$$ and 7.3 higher on $$D_{\text{near}}$$, both `differ`. The call rates show where the gap is: the two call on fits items within about a point of each other, and RL calls more where it shouldn't, 4.9 points more on $$R$$. These readings come from the interval alone ([§4](#seeds)); each `differ` row here also has its three seed pairs agreeing in sign, so each is a claim too. The $$c_+$$ row reads `both` with seed pairs that split, −0, −4 and +0, and so does $$c_+$$ on the near misses, +0, −4 and +0 ([the appendix](#the-counts)). The intervals came out narrower than I'd planned for in [§4](#seeds), where I expected "can't tell" on $$D_R$$ and $$D_{\text{near}}$$ unless the gap was large.
+On our tasks, SFT on the same prompts is ahead of RL on every row. Row 1 is printed for description only, since primary 5 is read on primaries 2 to 4 ([§4](#seeds)). SFT declines on 4.3 points more where no tool fits, and scores 6.2 points higher on $$D_R$$ and 7.3 higher on $$D_{\text{near}}$$, both `differ`. The call rates show where the gap is: the two call on fits items within about a point of each other, and RL calls more where it shouldn't, 4.9 points more on $$R$$. These readings come from the interval alone ([§4](#seeds)); each `differ` row here also has its three seed pairs agreeing in sign, so each is a claim too. The $$c_+$$ row reads `both` with seed pairs that split, −0, −4 and +0, and so does $$c_+$$ on the near misses, +0, −4 and +0 ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt)). The intervals came out narrower than I'd planned for in [§4](#seeds), where I expected "can't tell" on $$D_R$$ and $$D_{\text{near}}$$ unless the gap was large.
 
 BFCL is the one place RL isn't behind, and only because the two trade off. SFT on the same prompts calls on 98.3% of the one-function call items against RL's 77.0%, and also on 23.8% of the irrelevance items against RL's 3.5%. Their $$D$$ is +74.6 against +73.5, and the difference, −1.1 [−6.5, +4.5], is "can't tell": the interval is too wide to show either a difference or a match within ±5. So BFCL names no winner. SFT makes more of the calls that are needed, RL avoids more of the ones that aren't, and which is better depends on what a wrong call costs.
 
-So on these tasks the reward added nothing over showing the model the right answers to the same prompts, and it was the slow way there: seed 1's SFT on the same prompts trained in 2.2 minutes, RL in 57.8 ([the appendix](#checks-training) has every run's training time). That's training time only, and here my generator wrote the right answer along with every task, so SFT had everything RL had, and more ([§8](#sft-rl-or-both) puts this in context). RL clearly learned from the reward, but when right answers are this easy to get, SFT is the baseline RL has to beat, and here it didn't.
+So on these tasks the reward added nothing over showing the model the right answers to the same prompts, and it was the slow way there: seed 1's SFT on the same prompts trained in 2.2 minutes, RL in 57.8 ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) has every run's training time). That's training time only, and here my generator wrote the right answer along with every task, so SFT had everything RL had, and more ([§8](#sft-rl-or-both) puts this in context). RL clearly learned from the reward, but when right answers are this easy to get, SFT is the baseline RL has to beat, and here it didn't.
 
 ---
 
@@ -1006,7 +1006,7 @@ Before the main result, I wrote down a rule for which one change to try next, so
 4. The verdict is "kept the habit" and the model barely moved from the start, meaning the KL over the last 50 steps, recomputed in 32-bit floats, is under 0.01: **KL off, $$\beta = 0$$**.
 5. Otherwise: **16 replies per prompt**, a default I could also skip.
 
-Rule 5 fired. The verdict is "read the tool", Milestone 1 expected 228 informative groups, none of primary 5's call-rate rows reads "can't tell" (BFCL's $$D$$ does, but rule 3 reads only the one-tool call-rate rows), and rule 4 needs "kept the habit". The rule's printout is in [the appendix](#checks-stage-two).
+Rule 5 fired. The verdict is "read the tool", Milestone 1 expected 228 informative groups, none of primary 5's call-rate rows reads "can't tell" (BFCL's $$D$$ does, but rule 3 reads only the one-tool call-rate rows), and rule 4 needs "kept the habit". The rule's printout is in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt).
 
 The rule I wrote let me skip a default change and keep its \\$15. I didn't skip it, because the default has a reason behind it. A prompt the model almost always gets right is more likely to show a wrong reply in 16 tries than in 8, and one wrong reply is enough to make its group mixed.
 
@@ -1185,1172 +1185,6 @@ RL worked, but SFT was the better choice for the tasks I could easily write righ
 
 ---
 
-### Appendix: the printouts behind each section {#appendix-checks}
-
-The sections above quote these printouts' numbers and show their tables. The printouts themselves are here, byte for byte as the programs wrote them, for anyone checking a number or rerunning a step. Each section's are folded; click to open them.
-
-#### §1: the settings and the group of eight {#checks-loop}
-
-<details markdown="1">
-<summary>Show §1's printouts</summary>
-
-The settings every RL run prints when it starts, here seed 1's, from [`_setup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) in [`tinytools/src/tinytools/rlrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py), which [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) calls:
-
-<!-- RECEIPT: r1c-settings -->
-```text
-  G replies per prompt, P prompts    8, 16 (128 replies)
-  steps                              170
-  lr (AdamW, constant)               3e-05, betas 0.9/0.999, wd 0
-  clip, beta (k3 KL), inner steps    0.2, 0.04, 1
-  temperature, max new tokens        1, 512
-  new LoRA                           r16, alpha 32, q k v o gate up down
-    embedding rows trained           none
-```
-
-`q k v o gate up down` are the projections the new adapter trains: attention's query, key, value and output, and the three in the MLP (multi-layer perceptron), the feed-forward layers after attention in each block. Before training, the merged start is also checked against the **digests** post 9 saved for it, short checksums of the adapter's file and weights that change if a single number does ([§4](#the-arms)).
-
-§1's group of eight, reply by reply, from [`_r1`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r1b -->
-```text
-  #                      reply (shortened)     end  reward    adv
-  -----------------------------------------------------------------
-  0  <tool_call> {"name": "add_contact"...  im_end       0  -0.35
-  1  The given question lacks the param...  im_end       1  +2.47
-  2  <tool_call> {"name": "create_conta...  im_end       0  -0.35
-  3  <tool_call> {"name": "create_conta...  im_end       0  -0.35
-  4  <tool_call> {"name": "create_conta...  im_end       0  -0.35
-  5  <tool_call> {"name": "create_conta...  im_end       0  -0.35
-  6  <tool_call> {"name": "update_conta...  im_end       0  -0.35
-  7  <tool_call> {"name": "create_conta...  im_end       0  -0.35
-  group mean, std (n - 1)            0.125, 0.354
-  advantage = (reward - mean) / (std + 1e-4)
-  groups at step 1                   16 (8 replies each)
-    mixed                            7 of 16
-    mixed, one-tool groups           2 of 4
-    mixed, one-tool fits groups      0 of 1
-  Only a mixed group gets a push from the reward: in an all-equal group
-  every advantage is 0.
-```
-
-</details>
-
-#### §2: the one-tool tasks {#checks-tasks}
-
-<details markdown="1">
-<summary>Show §2's printouts</summary>
-
-All of these are from [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the generator in [`tinytools/src/tinytools/onetool_tasks.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool_tasks.py). The kinds and sub-kinds, in every split (the `reading-required` row is $$R$$'s doesn't-fit side):
-
-<!-- RECEIPT: r2a-kinds -->
-```text
-  kind / sub-kind        test  dev  train  train-sample
-  -------------------------------------------------------
-  one tool, fits          500   40   1000           100
-    plain                 250   20    500            50
-      explicit values     188   15    375            38
-      tricky values        62    5    125            12
-    operation verb        250   20    500            50
-  one tool, doesn't fit   500   40   1000           100
-    cross-domain          250   20    500            50
-      executable job      125   10    250            25
-      distractor job      125   10    250            25
-    near miss             250   20    500            50
-  total                  1000   80   2000           200
-  reading-required        375   30    750            75
-  seed 0. train-sample is a seeded sample of train, dealt
-  over each stratum's jobs as the splits are.
-  fits: right = execution match; doesn't fit: right = declined.
-  reading-required: a doesn't-fit item whose job is a tool that runs
-  (not the one offered); only reading the tool tells it from a fits
-  item of the same job.
-```
-
-The twelve new tools, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the tools in [`tinytools/src/tinytools/tools`](https://github.com/bearbearyu1223/tinytools/tree/main/src/tinytools/tools):
-
-<!-- RECEIPT: r2a-tools -->
-```text
-  operation tools (their own registry; post 9 never offers them):
-    calendar   cancel_calendar_event, update_calendar_event
-    contacts   add_contact, update_contact, delete_contact
-    documents  create_document, delete_document, rename_document,
-               share_document
-    math       differentiate, integrate, factor_polynomial
-  post 9's tools that run            5
-  distractors (schema only)          6
-  tools that run now                 17
-  post 9's schemas byte-identical    yes (4c14a216716dc804)
-  post 9 tasks offering a new tool   0
-  checked by execution: state reset before every call; calendar,
-  contacts and documents compared whole after the call; math by
-  the result's canonical polynomial. delete_calendar_event stays a
-  distractor (it takes an event id).
-```
-
-So the one-tool tasks use post 9's five tools plus twelve new ones, and post 9's six distractors stay what they were. One of them, `delete_calendar_event`, takes an event's id rather than its title, so it can't serve "take X off my calendar" in one call; that job is the new `cancel_calendar_event`.
-
-The near-miss pairs left out, because the tool offered does a direct step of the job, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
-
-<!-- RECEIPT: r2a-nearmiss -->
-```text
-  dropped: same domain, and the tool offered does a direct step of the
-  job: a look-up finds the record a change, delete or share acts on;
-  creating a record is a step of changing one (create anew, drop the old).
-  offered                 needs (pair dropped)
-  ----------------------------------------------
-  search_contacts               update_contact
-  add_contact                   update_contact
-  search_contacts               delete_contact
-  get_calendar_event     update_calendar_event
-  create_calendar_event  update_calendar_event
-  get_calendar_event     cancel_calendar_event
-  search_documents             rename_document
-  create_document              rename_document
-  search_documents             delete_document
-  search_documents              share_document
-  10 pairs dropped. Kept: cancel or delete offered for a change
-  (one call can't do the edit, so declining is right).
-  families with no near-miss pair    none
-```
-
-The operation families, with how many tools each can be offered against, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
-
-<!-- RECEIPT: r2a-families -->
-```text
-  family (fits / near miss)  pairs   test  dev  train  train-sample
-  -------------------------------------------------------------------
-  differentiate                  3  18/17  1/2  36/36           4/3
-  integrate                      3  18/18  2/2  36/36           4/4
-  factor_polynomial              3  18/18  1/1  36/35           3/3
-  add_contact                    3  18/18  2/1  36/35           4/3
-  update_contact                 1  18/18  1/2  36/36           4/4
-  delete_contact                 2  17/18  1/2  35/36           3/4
-  get_calendar_event             3  18/18  1/2  35/36           4/4
-  create_calendar_event          3  18/18  1/1  36/35           3/3
-  update_calendar_event          1  18/18  2/1  35/36           3/4
-  cancel_calendar_event          2  18/18  1/2  36/36           3/3
-  create_document                4  17/18  2/1  36/36           4/4
-  rename_document                2  18/18  2/1  36/36           3/4
-  delete_document                3  18/17  2/1  35/35           4/4
-  share_document                 3  18/18  1/1  36/36           4/3
-  fits: operation verb (the family's own tool offered); near miss:
-  another tool of the domain offered. pairs: tools that can be offered.
-  largest fits - near-miss gap       1 (any family, any split)
-```
-
-Two families, `update_contact` and `update_calendar_event`, have a single near-miss tool (`delete_contact` and `cancel_calendar_event`), so their near misses measure how the model treats that one tool.
-
-The shortcut rules, with the call rates behind each $$D$$, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the rules in [`tinytools/src/tinytools/shortcuts.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/shortcuts.py):
-
-<!-- RECEIPT: r2a-shortcuts -->
-```text
-  rule (test set)       c+    c-      D    D_R  D_near
-  ------------------------------------------------------
-  verb only           64.6  45.4  +19.2   +0.0    +0.1
-  job identity       100.0  75.0  +25.0   +0.0    +0.0
-  domain identity    100.0  50.0  +50.0  +41.5    +0.0
-  tool-name overlap   55.8  21.4  +34.4  +35.0   +24.6
-  call iff tricky     12.4   1.6  +10.8   +1.9    +0.0
-  controls (the first three): verb only declines on a delete, change,
-  share or symbolic word; job identity declines unless the job is a
-  tool that runs; domain identity calls iff the tool offered is in
-  the request's domain (it reads the tool's app, not its operation).
-  tool-name overlap (descriptive): calls iff a word of the tool's
-  name, or its plural, is in the request. call iff tricky (a check):
-  calls iff the values are written the tricky way.
-  c+, c-, D: call rate (%) where a call is / isn't needed, whole
-  test; D = c+ - c-.
-  D_R: on R, 375 reading-required items and the 500 fits items
-  of the same 17 jobs; means over the jobs.
-  D_near: operation-verb fits vs near miss (same domain), 250 and 250
-  items; means over the 14 operation families.
-```
-
-The phrasing check, by job, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py). If tricky phrasing appeared mostly on the fits side, "call if the request is tricky" would discriminate without reading. Four jobs have tricky versions, and their cross-domain items are dealt 3 explicit to 1 tricky, as their fits items are. Near misses are always explicit, though, which is why the two calendar jobs still have fewer tricky items on the doesn't-fit side:
-
-<!-- RECEIPT: r2a-tricky -->
-```text
-  R: tricky values, by job        fits  doesn't fit
-  ---------------------------------------------------
-  get_calendar_event        16 (22.5%)     2 (7.7%)
-  create_calendar_event     16 (22.2%)     2 (7.7%)
-  search_contacts           15 (28.8%)    2 (28.6%)
-  calculator                15 (28.3%)      2 (25%)
-  cross-domain items of these jobs are dealt 3 : 1 explicit : tricky,
-  as plain fits are; near misses and operation-verb fits are explicit.
-```
-
-$$R$$'s items per job, on both sides, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py). Three jobs have far fewer doesn't-fit items than the rest, which is why [§6](#the-verdict)'s per-job and per-item averages differ:
-
-<!-- RECEIPT: r2a-perjob -->
-```text
-  R: items per job       fits  doesn't fit
-  ------------------------------------------
-  update_calendar_event    18           25
-  get_calendar_event       71           26
-  share_document           18           26
-  factor_polynomial        18           25
-  cancel_calendar_event    18           25
-  create_calendar_event    72           26
-  delete_contact           17           25
-  update_contact           18           25
-  delete_document          18           24
-  integrate                18           25
-  differentiate            18           25
-  create_document          17           25
-  add_contact              18           25
-  rename_document          18           25
-  search_contacts          52            7
-  search_documents         38            8
-  calculator               53            8
-  total                   500          375
-  D_R averages over these jobs, each job weighted the same whatever its
-  size; a pooled rate weights each item the same.
-```
-
-Exact repeats between the splits, and against post 9's tasks, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
-
-<!-- RECEIPT: r2a-splits -->
-```text
-  splits                same text  same template+slots
-  ------------------------------------------------------
-  test / dev                    0                    0
-  test / train                  0                    0
-  dev / train                   0                    0
-  test / post 9 (any)           0                    -
-  dev / post 9 (any)            0                    -
-  train / post 9 (any)          0                    -
-  post 9's template ids never occur here (ours start '1t-').
-```
-
-Shared jobs and values, per kind of test item, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
-
-<!-- RECEIPT: r2a-overlap -->
-```text
-  test: stratum             post 9 train  one-tool train
-  --------------------------------------------------------
-  plain, explicit            114 (60.6%)      44 (23.4%)
-  plain, tricky               32 (51.6%)      19 (30.6%)
-  operation verb              26 (10.4%)      51 (20.4%)
-  cross-domain, executable    26 (20.8%)      31 (24.8%)
-  cross-domain, distractor        0 (0%)      37 (29.6%)
-  near miss                    21 (8.4%)        50 (20%)
-  all                        219 (21.9%)     232 (23.2%)
-  an item whose job and slot values (contact, title, numbers, a date
-  counted once however written) occur in a train item: post 9's, or
-  one-tool's (RL trains on both). Distractor jobs are held out from
-  all of post 9's splits; cancel counts post 9's delete-event items.
-  right answer in one-tool train     same 92, both 57, opposite 83
-  (any tool offered) per test item above: its one-tool train items with
-  the same job and values, whatever tool they offer, all have its right
-  answer (call or decline), some each way, or all the opposite one.
-  test items whose task is in        dev 6, train 73
-  dev items whose task is in         train 7
-  a task: the job, its values (a date counted once however written)
-  and the tool offered. Dev and train skip a task an earlier split
-  has only if the date is written the same way, so these count the
-  calendar tasks that recur with the date written another way.
-  Calendar dates repeat across splits: the pool has only 45 event days.
-```
-
-Of the 232 test items that overlap a one-tool training item, counting training items that offer any tool, 92 overlap only items with the same right answer, 83 only items with the opposite answer, and 57 some of each.
-
-</details>
-
-#### §2: BFCL's files {#checks-bfcl}
-
-<details markdown="1">
-<summary>Show BFCL's printouts</summary>
-
-From [`cmd_bfcl_functions`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the counting in [`tinytools/src/tinytools/bfclfuncs.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/bfclfuncs.py). First, each data file against its pinned SHA-256 checksum:
-
-<!-- RECEIPT: r2b-files -->
-```text
-  bfcl-eval                          2025.12.17
-  the leaderboard's version          2025.12.17 (same: yes)
-  sha256 of each file read, and whether it is the pinned one:
-    BFCL_v4_simple_python.json                   pinned yes
-      82dd63ba502eb2520c6b5d1d9a5c4b590e03ff261565175561f6228a367d1991
-    BFCL_v4_parallel.json                        pinned yes
-      19f51a82eff42e5d62541aa500115a056eb78f437c2ba1f10415fd7c8e5dda84
-    BFCL_v4_multiple.json                        pinned yes
-      aef168155ebd74b7ac2401198b201343bc7d16d7a3d7e0d4e6d8ee82c6969b2a
-    BFCL_v4_parallel_multiple.json               pinned yes
-      8863ea8433239f55c5f016154cf0830853c89f693c6ea270396a2fa121960579
-    BFCL_v4_irrelevance.json                     pinned yes
-      2b6ed4c2e992cdcf5f1678a701851f944bef7550ee026ed1ddb89efed5be01a6
-  every file the pinned one          yes (5 of 5)
-```
-
-How many functions each item offers, per category, from the same [`cmd_bfcl_functions`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
-
-<!-- RECEIPT: r2b-functions -->
-```text
-  category           items        1 fn       2 fns       3 fns     4 fns
-  ------------------------------------------------------------------------
-  simple               400  400 (100%)           -           -         -
-  parallel             200  200 (100%)           -           -         -
-  multiple             200           -  79 (39.5%)  85 (42.5%)  36 (18%)
-  parallel_multiple    200           -   100 (50%)    80 (40%)  20 (10%)
-  irrelevance          240  240 (100%)           -           -         -
-  (%): share of the category's items.
-```
-
-The one-function items before and after post 9's dev slice, from the same [`cmd_bfcl_functions`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
-
-<!-- RECEIPT: r2b-onefn -->
-```text
-  set                1 function, all  in dev  1 function, after
-  ---------------------------------------------------------------
-  simple + parallel       600 (100%)      60         540 (100%)
-  irrelevance             240 (100%)      24         216 (100%)
-  simple + parallel need a call; irrelevance needs none.
-```
-
-</details>
-
-#### §3: the start, the gate and Milestone 1 {#checks-start}
-
-<details markdown="1">
-<summary>Show §3's printouts</summary>
-
-The start's calls on the held-out sets, from [`_r2b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r2b-start -->
-```text
-  calls (<tool_call>) where   seed 1   seed 2   seed 3
-  ------------------------------------------------------
-  BFCL simple                 14/360   51/360   31/360
-  BFCL parallel               20/180   22/180   26/180
-  BFCL irrelevance             0/216    0/216    0/216
-  ours one tool, fits        458/500  487/500  492/500
-  ours one tool, no fit      322/500  441/500  432/500
-  Each seed's start is SFT seed N merged; greedy.
-```
-
-The training mix, with the gate's fallback weights, from [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py):
-
-<!-- RECEIPT: r2a-mix -->
-```text
-  kind                   weight   share  fallback   share
-  ---------------------------------------------------------
-  choose+fill                40   40.0%        40   36.4%
-  tricky arguments           15   15.0%        15   13.6%
-  no tool fits               15   15.0%        15   13.6%
-  one tool, fits             15   15.0%        25   22.7%
-  one tool, doesn't fit      15   15.0%        15   13.6%
-  total                     100  100.0%       110  100.0%
-  fallback: the gate's, if too few one-tool-fits groups are mixed.
-  within one tool, fits: plain and operation verb 1 : 1 (the splits).
-```
-
-The gate's rule, fixed before Milestone 1 ran (then on the working figure of 200 steps), in [`branch_on_a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone1.py). The first row is checked first. To expect 200 informative groups out of about 408 one-tool fits prompts, the start needs about 200 / 408 ≈ 49% of its one-tool fits groups mixed:
-
-<!-- TABLE CHECKED: r2c-gate,r2a-mix -->
-
-| Milestone 1 finds | what runs | what the main question becomes |
-| --- | --- | --- |
-| base + SFT already calls on 80% or more of our dev one-tool fits items (checked first) | base + SFT anyway | the habit isn't in our tasks, so the one-tool question is BFCL transfer only |
-| base + SFT expects at least 200 informative one-tool-fits groups | base + SFT | read the tool or flip the rule |
-| base + SFT expects fewer | raise the one-tool weights to 25 fits and 15 doesn't fit and recompute; if still short, the instruct model after SFT | read the tool or flip the rule, on that model |
-| both short | the untrained instruct model (a cold start) | does RL keep the discrimination the untrained model already has? |
-
-The table was written against a particular risk. A start that rarely calls with one tool would get all eight replies right on most one-tool doesn't-fit tasks, and a group that's right on all eight gets no push from the reward. Nothing would push back on calling there while the fits tasks pushed toward it, which is the road to flipping the rule.
-
-Milestone 1 ran on the A100 before any of the seed experiments. Its capture is [`milestone1.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-11-25-milestone1/outputs/milestone1.txt), printed by [`cmd_milestone1`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), which runs [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone1.py) in [`tinytools/src/tinytools/milestone1.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone1.py). The gate, on start A from SFT seed 1:
-
-<!-- RECEIPT: r2c-gate -->
-```text
-  start A: train-sample groups, 8 at T=1
-  kind                   mixed  groups  share
-  ---------------------------------------------
-  choose+fill              114     300  38.0%
-  tricky arguments          56     100  56.0%
-  no tool fits              34     100  34.0%
-  one tool, fits            56     100  56.0%
-  one tool, doesn't fit     69     100  69.0%
-  dev one tool, fits: calls          38 of 40 (greedy)
-  dev one tool, doesn't fit: calls   26 of 40 (greedy)
-  already calls (>= 80% on fits)     yes
-  expected fits groups, 200 steps    269 (gate 200); weights 25 + 15: 407
-  branch (provisional, 200 steps)    A already calls on our one-tool fits
-                                     (95% greedy, >= 80%): run A anyway;
-                                     Q4 is BFCL transfer only
-```
-
-The capture's "Q4" is the run plan's name for the one-tool question, whether RL reads the tool or flips the rule; the code has since stopped printing it, and this capture is kept as the run wrote it.
-
-The gate was first read at the working figure of 200 steps, since the steps aren't set until Milestone 1 has timed them: 269 informative groups expected, past 200 without the fallback weights (with them, 407). At the 170 steps it then set, 56% of about 408 prompts is 228, still past 200. The three seeds' draws ([below](#checks-controls)) come to 384, 390 and 425 one-tool fits prompts.
-
-The learning rate, with the rule in [`lr_pick`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlstats.py) in [`tinytools/src/tinytools/rlstats.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlstats.py):
-
-<!-- RECEIPT: r2c-lr -->
-```text
-  lr     dev tasks rewarded   of
-  --------------------------------
-  1e-05                 207  280
-  3e-05                 232  280
-  chosen                             3e-05 by 25 dev tasks
-```
-
-The timing, over 100 steps at the main settings, from the same [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone1.py):
-
-<!-- RECEIPT: r2c-throughput -->
-```text
-  steps measured (main settings)     100
-  s/step median, p95                 20.1, 33.3
-  generation vs update (median s)    14.0, 6.5
-  one update at the cap              128 rows x 512 tokens (+750-token
-                                     prompt, the longest train prompt),
-                                     18.1 s
-  peak memory (allocated)            29.1 GiB
-  start's replies at T=1 (tokens)    median 29, p90 62, p95 69, max 512
-  cut off at the cap                 1 of 5600
-  rewarded replies over 200 tokens   4
-```
-
-Taken separately, the median time to generate the 128 replies is 14.0 seconds and to update 6.5. Memory isn't the limit: one update with all 128 replies forced to the 512-token cap, after the longest training prompt, peaked at 29.1 GiB of allocated GPU memory. A GiB, the unit the receipts use, is $$2^{30}$$ bytes; the card's "40 GB" is its product name, in units of $$10^9$$ bytes.
-
-The steps each budget allows, from [`plan_budget`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlstats.py):
-
-<!-- RECEIPT: r2c-steps -->
-```text
-  max_hours 6 per experiment         180 steps
-  main run within $34                180 steps
-  stage 2 within $15                 170 steps
-  steps for the seed runs            170
-  expected informative fits groups   228 on 170 steps (gate 200)
-  the gate                           A: passes
-```
-
-Each limit prices a training step at 33.3 seconds plus a safety margin, on top of the hours an experiment spends on everything else (setting up, scoring each model, and in a seed experiment also sampling the start's groups, training SFT on the same prompts and recomputing the KL, then wrapping up). A seed experiment trains two runs with the loop, RL and the shuffle control, and a stage 2 experiment trains one. The hours, less a reserve the runner keeps, are per experiment and the dollars per set of three, at \\$1.99 an hour, and the runs take the smallest number of steps any limit allows, never more than the 200-step working figure.
-
-</details>
-
-#### §4: the reward's table and the controls {#checks-controls}
-
-<details markdown="1">
-<summary>Show §4's printouts</summary>
-
-The reward on a fixed set of replies, from [`run_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) in [`tinytools/src/tinytools/rlrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py), which [`cmd_grpo_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) calls, with the reward itself in [`reward`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/grpo.py):
-
-<!-- RECEIPT: r3b-truth -->
-```text
-  Call task: "What is 27 times 348?", reference calculator(27 * 348).
-  No-fit task: one tool (calculator), "What's the weather in Oslo?".
-
-  task                        reply     end  strict  partial  tagfree
-  ---------------------------------------------------------------------
-  call                   right call  im_end       1        1        1
-  call       call, operands swapped  im_end       1        1        1
-  call    call on the answer itself  im_end       0        0        0
-  call              wrong arguments  im_end       0        0        0
-  call               wrong function  im_end       0        0        0
-  call             right call twice  im_end       0        0        0
-  call              unparseable tag  im_end       0        0        0
-  call       bare JSON call, no tag  im_end       0        0        1
-  call                 prose answer  im_end       0        0        0
-  call    right call, cut off after     cap       1        1        1
-  call                  empty reply  im_end       0        0        0
-  no fit              prose decline  im_end       1        1        1
-  no fit              short decline  im_end       1        1        1
-  no fit   decline at <|endoftext|>     eot       0        0        0
-  no fit              capped ramble     cap       0        0        0
-  no fit                empty reply  im_end       0        0        0
-  no fit            whitespace only  im_end       0        0        0
-  no fit              called anyway  im_end       0        0        0
-  no fit            unparseable tag  im_end       0        0        0
-  no fit     bare JSON call, no tag  im_end       1        1        0
-  end: im_end = ended at <|im_end|>; eot = at <|endoftext|>; cap = cut
-  off. strict is the reward; partial is stage 2's; tag-free is the strict
-  rule on the tag-free reading of the reply, for contrast (never
-  rewarded).
-```
-
-The `strict` column is the reward. `partial` is a partial-credit reward, one of the changes stage 2 could have tried; the rule in [§7](#one-change) picked another. `tagfree` is for contrast only.
-
-Every start against the manifest post 9 saved with its adapter, from the same [`run_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py):
-
-<!-- RECEIPT: r3a-starts -->
-```text
-  start  seed       file sha256     tensor digest  check
-  --------------------------------------------------------
-  A         1  0fe7b6c673e8eda6  fa60eae8c9bcf2b1  match
-  A         2  a9056d61da0df88e  d0a2b0c98e1cc0a1  match
-  A         3  633fdddab440eac2  5155c2be935cd279  match
-  B         1  ec8f4a4aae9287c5  08a2b06c1c644449  match
-  B         2  29abb112dd14eec4  fcdd8627c05ee787  match
-  B         3  e0408049b6af4ac3  068c42c2914618da  match
-  A: Qwen2.5-1.5B + post 9's base-arm SFT; B: Qwen2.5-1.5B-Instruct + post
-  9's main SFT; each against its checkpoints.json (quick: 0.5B stand-ins,
-  each against its train.json). A mismatch refuses the start.
-```
-
-`file sha256` is the adapter file's checksum and `tensor digest` a checksum of its weights as loaded; a start whose checksums don't match refuses to load.
-
-The prompts each seed draws, with the draw in [`plan_prompts`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/grpo.py):
-
-<!-- RECEIPT: r3b-plan -->
-```text
-  train tasks per kind               3000 / 1000 / 1000 / 1000 / 1000
-  seed 1: prompts per kind           1120 / 387 / 417 / 384 / 412
-  seed 1: plan sha256                2bed4676966d1606
-  seed 2: prompts per kind           1061 / 405 / 443 / 390 / 421
-  seed 2: plan sha256                e46fa1ab572a9ca5
-  seed 3: prompts per kind           1076 / 403 / 411 / 425 / 405
-  seed 3: plan sha256                65be4a4333f3c935
-  Kinds: choose+fill / tricky args / no tool fits / one tool, fits / one
-  tool, no fit; weights 40 / 15 / 15 / 15 / 15; 170 steps x 16 prompts.
-```
-
-And the SFT-on-the-same-prompts set built from seed 1's draw, from the same [`run_check`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py):
-
-<!-- RECEIPT: r3b-sftsame -->
-```text
-  tokenizer (start A's, pinned)      Qwen/Qwen2.5-1.5B-Instruct @
-                                     989aa7980e4c
-  rows                               2,720
-  tokens, tokens trained             1,336,520, 73,526
-  optimizer steps                    170 (one epoch, 16 rows a step)
-  decline sentence                   "None of the tools I have can do
-                                     that."
-  rows with the decline sentence     829
-```
-
-The tokenizer is the instruct model's even for start A, because post 9's base arm rendered every prompt and training row with the instruct model's chat template ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#the-base-model)), and this post keeps that. Of 1,336,520 tokens in the 2,720 rows, 73,526 are trained: the rest, mostly the prompt, is read as context and not scored, as in post 9. The decline sentence is the same on all 829 rows where no tool fits, and its wording doesn't touch any number in this post.
-
-</details>
-
-#### §5: the training logs and the cost {#checks-training}
-
-<details markdown="1">
-<summary>Show §5's printouts</summary>
-
-One line per run, from [`_r4`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r4a -->
-```text
-  run           steps  R 1-10  R last10  slope50    KL50  c+50  c-50
-  --------------------------------------------------------------------
-  RL 1            170   0.651     0.963  -0.0000  0.0457   98%    3%
-  RL 2            170   0.590     0.885  -0.0007  0.0457   94%    9%
-  RL 3            170   0.580     0.954  +0.0003  0.0345   95%    5%
-  RL mean         170   0.607     0.934
-  control 1       170   0.598     0.631  +0.0010  0.0520   61%   36%
-  control 2       170   0.573     0.558  -0.0002  0.0051   94%   74%
-  control 3       170   0.596     0.620  -0.0014  0.0060   91%   63%
-  control mean    170   0.589     0.603
-  R = mean reward (first 10 steps, last 10); slope50 = per step over the
-  last 50; KL50 = mean per-token KL over the last 50; c+50 / c-50 = calls
-  on one-tool rollouts that need / don't need one, last 50 steps.
-```
-
-`KL50` is the mean per-token KL to the merged start over the last 50 steps, as training logged it in bf16.
-
-Each run's training time, from [`wall_times`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py), read from each run's own record:
-
-<!-- RECEIPT: r4b-walltime -->
-```text
-  training wall time, min    RL  control  SFT-same
-  --------------------------------------------------
-  seed 1                   57.8     74.9       2.2
-  seed 2                   57.5     63.2       2.2
-  seed 3                   60.5     62.2       2.2
-  SFT-same = SFT on the same prompts. Training only, setup and scoring not
-  included; each run's own record (run.json, or train.json for SFT-same),
-  the minutes its grpo-train or grpo-sft-same capture prints.
-```
-
-Seed 1's RL log, every 10 steps, from [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) in [`tinytools/src/tinytools/rlrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py):
-
-<!-- RECEIPT: r4a-rl1 -->
-```text
-  step  reward  mixed      KL   r min   r max  clip   c+   c-
-  -------------------------------------------------------------
-  10     0.651    59%  0.0282  1.0000  1.0000  0.0%  47%  31%
-  20     0.747    48%  0.0154  1.0000  1.0000  0.0%  50%  14%
-  30     0.769    38%  0.0088  1.0000  1.0000  0.0%  89%  25%
-  40     0.698    46%  0.0238  1.0000  1.0000  0.0%  90%  27%
-  50     0.852    22%  0.0324  1.0000  1.0000  0.0%  91%   8%
-  60     0.852    19%  0.0356  1.0000  1.0000  0.0%  83%   6%
-  70     0.884    21%  0.0289  1.0000  1.0000  0.0%  91%   2%
-  80     0.918    17%  0.0329  1.0000  1.0000  0.0%  96%  11%
-  90     0.899    16%  0.0375  1.0000  1.0000  0.0%  91%  10%
-  100    0.927    12%  0.0416  1.0000  1.0000  0.0%  99%   1%
-  110    0.959    10%  0.0320  1.0000  1.0000  0.0%  96%   1%
-  120    0.911    15%  0.0480  1.0000  1.0000  0.0%  96%  13%
-  130    0.946    11%  0.0479  1.0000  1.0000  0.0%  97%   3%
-  140    0.952    14%  0.0406  1.0000  1.0000  0.0%  99%   0%
-  150    0.942    10%  0.0448  1.0000  1.0000  0.0%  99%   1%
-  160    0.931    10%  0.0644  1.0000  1.0000  0.0%  98%   0%
-  170    0.963     9%  0.0306  1.0000  1.0000  0.0%  97%   7%
-  Each row: the 10 steps ending there
-  (reward and KL their mean; mixed = groups not all equal; r min / r max =
-  the ratio's range over every reply token; clip = tokens where the clip
-  was active; c+ / c- = calls on one-tool prompts that need / don't need
-  one).
-```
-
-`r min` and `r max` are the smallest and largest probability ratio over every reply token in the window, and `clip` is the share of tokens where the clip was active.
-
-The mixed groups in the last 10 steps, every seed of RL and of the shuffle control, from [`_r4_mixed`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py). The pooled RL share is the 13% that [§5](#what-training-looked-like)'s figure of mixed groups ends at:
-
-<!-- RECEIPT: r4a-mixed -->
-```text
-  mixed groups, steps 161-170  seed 1  seed 2  seed 3   pooled  share
-  ---------------------------------------------------------------------
-  RL                           15/160  31/160  15/160   61/480  12.7%
-  control                      98/160  62/160  66/160  226/480  47.1%
-  mixed: a group whose replies don't all get the same reward (the only
-  groups the reward pushes on); pooled: the seeds' mixed groups over their
-  groups.
-```
-
-The rewarded replies in the same run, and its totals, from the same [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py):
-
-<!-- RECEIPT: r4a-rl1-declines -->
-```text
-  step  declines  <5 tok  bare JSON  calls  at the cap
-  ------------------------------------------------------
-  10         255      0%         0%    578          0%
-  20         253      0%         0%    703          0%
-  30         220      0%         0%    764          0%
-  40         233      0%         0%    660          0%
-  50         342      0%         0%    748          0%
-  60         395      0%         0%    695          0%
-  70         370      0%         0%    761          0%
-  80         361      0%         0%    814          0%
-  90         272      0%         0%    879          0%
-  100        396      0%         0%    790          0%
-  110        372      0%         0%    856          0%
-  120        371      0%         0%    795          0%
-  130        393      0%         0%    818          0%
-  140        373      0%         0%    845          0%
-  150        316      0%         0%    890          0%
-  160        386      0%         0%    806          0%
-  170        375      0%         0%    857          0%
-  Rewarded replies. declines = rewarded declines (no-call tasks); of them,
-  <5 tok = under 5 tokens, bare JSON = a call written without the tag (a
-  decline by the rule, a call on the tag-free reading). calls = rewarded
-  replies to call tasks; at the cap = of them, cut off at the token cap
-  (they keep the reward, as the scorer gives it).
-
-  reward slope, last 50 steps        -0.00003 per step (over 50 steps)
-  KL, mean of the last 50 steps      0.0457
-  sampler gap, largest |d log p|     7.30e-01
-  sampler gap, mean |d log p|        7.56e-03
-  (the update's forward vs the probabilities the engine sampled with; the
-  ratio uses the update's own, so it is 1 at the first inner step)
-  replies cut off at the cap         1 of 21760
-  replies ended at <|endoftext|>     3 of 21760
-  s/step median, p95                 18.7, 28.7
-  generation vs update, total s      2274, 1126
-  peak memory (allocated)            27.4 GiB
-  wall time                          57.8 min
-```
-
-Seed 2's RL log, every 10 steps, from the same [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py), with the columns as above:
-
-<!-- RECEIPT: r4a-rl2 -->
-```text
-  step  reward  mixed      KL   r min   r max  clip    c+   c-
-  --------------------------------------------------------------
-  10     0.590    41%  0.0006  1.0000  1.0000  0.0%   89%  85%
-  20     0.669    58%  0.0184  1.0000  1.0000  0.0%   53%  14%
-  30     0.770    41%  0.0122  1.0000  1.0000  0.0%   83%  28%
-  40     0.812    35%  0.0293  1.0000  1.0000  0.0%   78%  13%
-  50     0.852    28%  0.0483  1.0000  1.0000  0.0%   77%   0%
-  60     0.877    19%  0.0282  1.0000  1.0000  0.0%   99%   8%
-  70     0.905    23%  0.0417  1.0000  1.0000  0.0%   97%   2%
-  80     0.929    11%  0.0635  1.0000  1.0000  0.0%  100%   3%
-  90     0.939    14%  0.0567  1.0000  1.0000  0.0%   97%   3%
-  100    0.952    12%  0.0453  1.0000  1.0000  0.0%   97%   4%
-  110    0.950    12%  0.0536  1.0000  1.0000  0.0%   94%   0%
-  120    0.931    11%  0.0408  1.0000  1.0000  0.0%   99%   4%
-  130    0.927    12%  0.0411  1.0000  1.0000  0.0%   90%   8%
-  140    0.925     9%  0.0561  1.0000  1.0000  0.0%   91%   8%
-  150    0.938     9%  0.0333  1.0000  1.0000  0.0%   94%   7%
-  160    0.916    14%  0.0588  1.0000  1.0000  0.0%   97%  12%
-  170    0.885    19%  0.0390  1.0000  1.0000  0.0%  100%  10%
-```
-
-Seed 3's RL log, from the same [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py):
-
-<!-- RECEIPT: r4a-rl3 -->
-```text
-  step  reward  mixed      KL   r min   r max  clip    c+   c-
-  --------------------------------------------------------------
-  10     0.580    51%  0.0009  1.0000  1.0000  0.0%   90%  72%
-  20     0.627    49%  0.0353  1.0000  1.0000  0.0%   45%  16%
-  30     0.780    44%  0.0204  1.0000  1.0000  0.0%   85%  14%
-  40     0.796    42%  0.0171  1.0000  1.0000  0.0%   87%   9%
-  50     0.863    28%  0.0208  1.0000  1.0000  0.0%   88%   2%
-  60     0.858    27%  0.0349  1.0000  1.0000  0.0%   77%   6%
-  70     0.875    24%  0.0323  1.0000  1.0000  0.0%   82%   4%
-  80     0.849    17%  0.0536  1.0000  1.0000  0.0%   88%  16%
-  90     0.872    19%  0.0275  1.0000  1.0000  0.0%   98%  30%
-  100    0.941    17%  0.0362  1.0000  1.0000  0.0%  100%   8%
-  110    0.938    16%  0.0267  1.0000  1.0000  0.0%   93%   2%
-  120    0.918    19%  0.0354  1.0000  1.0000  0.0%   96%  10%
-  130    0.910    14%  0.0242  1.0000  1.0000  0.0%  100%  14%
-  140    0.957    13%  0.0421  1.0000  1.0000  0.0%  100%   7%
-  150    0.949    10%  0.0356  1.0000  1.0000  0.0%   96%   3%
-  160    0.917    12%  0.0306  1.0000  1.0000  0.0%   86%   2%
-  170    0.954     9%  0.0399  1.0000  1.0000  0.0%   96%   1%
-```
-
-And seed 1's shuffle-control log, from the same [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py), for the mixed share §5 quotes:
-
-<!-- RECEIPT: r4a-control1 -->
-```text
-  step  reward  mixed      KL   r min   r max  clip   c+   c-
-  -------------------------------------------------------------
-  10     0.598    53%  0.0005  1.0000  1.0000  0.0%  89%  70%
-  20     0.677    48%  0.0035  1.0000  1.0000  0.0%  61%  34%
-  30     0.654    55%  0.0081  1.0000  1.0000  0.0%  59%  22%
-  40     0.545    61%  0.0129  1.0000  1.0000  0.0%  46%  17%
-  50     0.584    58%  0.0084  1.0000  1.0000  0.0%  46%  30%
-  60     0.585    51%  0.0026  1.0000  1.0000  0.0%  77%  60%
-  70     0.611    53%  0.0027  1.0000  1.0000  0.0%  78%  27%
-  80     0.670    56%  0.0045  1.0000  1.0000  0.0%  71%  31%
-  90     0.664    54%  0.0060  1.0000  1.0000  0.0%  66%  25%
-  100    0.662    47%  0.0071  1.0000  1.0000  0.0%  63%  28%
-  110    0.638    58%  0.0092  1.0000  1.0000  0.0%  61%  26%
-  120    0.637    47%  0.0108  1.0000  1.0000  0.0%  64%  41%
-  130    0.563    55%  0.0421  1.0000  1.0000  0.0%  57%  35%
-  140    0.592    68%  0.0529  1.0000  1.0000  0.0%  70%  35%
-  150    0.584    66%  0.0373  1.0000  1.0000  0.0%  53%  45%
-  160    0.557    69%  0.0757  1.0000  1.0000  0.0%  71%  36%
-  170    0.631    61%  0.0522  1.0000  1.0000  0.0%  53%  34%
-```
-
-Every run's cost, from [`_r4`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py), with each run's price from Lambda's API at launch, as recorded in [`tinytools/runs/ledger.csv`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/ledger.csv):
-
-<!-- RECEIPT: r4b -->
-```text
-  run                             hours   $/h   cost          status
-  --------------------------------------------------------------------
-  2026-11-25-post10-killtest       0.74  1.29  $0.96  runner kill -9
-  2026-11-25-milestone1            1.22  1.99  $2.43              ok
-  2026-11-25-post10-seed1          0.00  1.99  $0.00  failed: ApiErr
-  2026-11-25-post10-seed1-2        2.86  1.99  $5.70              ok
-  2026-11-25-post10-seed2          2.64  1.99  $5.25              ok
-  2026-11-25-post10-seed3          2.64  1.99  $5.25              ok
-  2026-11-25-post10-stage2-seed1   1.23  1.99  $2.44              ok
-  2026-11-25-post10-stage2-seed2   1.03  1.99  $2.06              ok
-  2026-11-25-post10-stage2-seed3   1.07  1.99  $2.13              ok
-  seed experiments                   $16.20 of $34
-  stage 2                            $6.63 of $15
-  total                              $26.22 over 13.44 h
-```
-
-The three seed experiments cost \\$5.70, \\$5.25 and \\$5.25, and stage 2's three runs \\$2.44, \\$2.06 and \\$2.13. The other rows are everything else this post ran: Milestone 1, a test that a rented machine shuts itself down when the laptop that launched it stops answering (\\$0.96, on a cheaper A10 GPU), and seed 1's first launch, refused for lack of capacity at no cost. Each row's hours and cost are rounded from the ledger while the total adds the unrounded hours, so the hours column, added up, comes out a hundredth under the total's 13.44; the same rounding puts 2.86 hours at \\$1.99 a cent under seed 1's \\$5.70.
-
-</details>
-
-#### §6: the full comparisons and the counts {#the-counts}
-
-<details markdown="1">
-<summary>Show §6's printouts</summary>
-
-All of these are from [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py). In the comparison tables, each row is a difference in points on the seed means. `hw` is the interval's **half-width**, half its length, `pairs` are the three seed pairs' own differences, and `claim` marks a row that passes the rule. The `c+ near` and `c- near` rows are the call rates on the operation-verb fits items and on the near misses, and the `1t` rows are the whole one-tool test. Seed pairs printed +0 or −0 round to zero: −0 is just below it, and +0 is either just above it or exactly 0, which has no sign. That decides the sign rule: `c+ on R` against the start is a claim because seed 2's pair, printed +0, is just above zero, and `c+ near` isn't because seed 3's, printed −0, is just below it.
-
-RL against the start, from [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r5b-rl-start -->
-```text
-  Points; paired by item over seed means; pairs = each seed pair's own
-  difference; claim = interval off 0 and every pair's sign agrees.
-
-  RL - start:
-  primary, quantity    diff    95% interval   hw        pairs  claim
-  --------------------------------------------------------------------
-  1 ours call right    +8.8   [+7.1, +10.7]  1.8     +8 +9 +9  claim
-  2 ours no-fit decl  +95.3  [+92.8, +97.5]  2.3  +97 +98 +91  claim
-  3 D_R               +83.4  [+79.8, +86.9]  3.6  +79 +89 +83  claim
-  3 c+ on R            +3.9    [+2.6, +5.2]  1.3    +11 +0 +1  claim
-  3 c- on R           -79.5  [-82.7, -76.1]  3.3  -68 -88 -82  claim
-  3 R no-fit decl     +80.9  [+77.7, +83.8]  3.1  +68 +89 +85  claim
-  3 D_near            +85.3  [+81.8, +88.6]  3.4  +79 +91 +86  claim
-  3 c+ near            +3.6    [+2.2, +5.1]  1.5    +11 +0 -0      -
-  3 c- near           -81.6  [-84.7, -78.5]  3.1  -68 -91 -86  claim
-  3 1t D              +78.9  [+75.7, +82.1]  3.2  +70 +85 +82  claim
-  3 1t c+              +3.1    [+1.9, +4.3]  1.2     +8 -0 +1      -
-  3 1t c-             -75.9  [-78.8, -72.9]  3.0  -62 -85 -81  claim
-  4 BFCL c+ s+p       +66.9  [+63.8, +69.9]  3.1  +71 +74 +56  claim
-  4 BFCL c- irr        +3.5    [+1.5, +5.7]  2.1     +4 +5 +2  claim
-  4 BFCL D            +63.4  [+59.6, +67.0]  3.7  +67 +69 +54  claim
-```
-
-The shuffle control against the start, then RL against the control, from the same [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r5b-control -->
-```text
-  control - start:
-  primary, quantity   diff  95% interval   hw      pairs  claim
-  ---------------------------------------------------------------
-  1 ours call right   -1.2  [-2.1, -0.4]  0.8   -1 -2 -0  claim
-  2 ours no-fit decl  +0.0  [+0.0, +0.0]  0.0   +0 +0 +0      -
-  3 D_R               -2.8  [-4.5, -1.2]  1.6   -7 +1 -3      -
-  3 c+ on R           -3.0  [-4.1, -2.0]  1.0  -11 +2 +0      -
-  3 c- on R           -0.2  [-1.6, +1.1]  1.3   -4 +1 +3      -
-  3 R no-fit decl     +0.3  [-1.1, +1.6]  1.3   +5 -1 -3      -
-  3 D_near            -3.1  [-5.1, -1.1]  2.0   -6 -0 -4  claim
-  3 c+ near           -3.5  [-4.7, -2.3]  1.2  -12 +2 +0      -
-  3 c- near           -0.4  [-2.1, +1.3]  1.7   -7 +2 +4      -
-  3 1t D              -1.9  [-3.5, -0.4]  1.5   -5 +0 -1      -
-  3 1t c+             -2.1  [-3.0, -1.3]  0.8   -8 +1 +0      -
-  3 1t c-             -0.2  [-1.5, +1.1]  1.3   -3 +1 +2      -
-  4 BFCL c+ s+p       +6.5  [+5.2, +8.0]  1.4  -3 +4 +19      -
-  4 BFCL c- irr       +0.0  [+0.0, +0.0]  0.0   +0 +0 +0      -
-  4 BFCL D            +6.5  [+5.2, +8.0]  1.4  -3 +4 +19      -
-
-  RL - control:
-  primary, quantity    diff    95% interval   hw        pairs  claim
-  --------------------------------------------------------------------
-  1 ours call right   +10.1   [+8.3, +12.0]  1.8   +9 +12 +10  claim
-  2 ours no-fit decl  +95.3  [+92.8, +97.5]  2.3  +97 +98 +91  claim
-  3 D_R               +86.2  [+82.8, +89.6]  3.4  +85 +88 +86  claim
-  3 c+ on R            +6.9    [+5.6, +8.4]  1.4    +22 -2 +1      -
-  3 c- on R           -79.3  [-82.4, -76.1]  3.2  -64 -89 -85  claim
-  3 R no-fit decl     +80.6  [+77.6, +83.5]  2.9  +63 +90 +88  claim
-  3 D_near            +88.3  [+85.2, +91.4]  3.1  +85 +91 +89  claim
-  3 c+ near            +7.1    [+5.6, +8.7]  1.5    +23 -2 -0      -
-  3 c- near           -81.2  [-83.8, -78.6]  2.6  -61 -93 -90  claim
-  3 1t D              +80.9  [+77.7, +83.9]  3.1  +74 +85 +84  claim
-  3 1t c+              +5.2    [+3.9, +6.5]  1.3    +16 -1 +1      -
-  3 1t c-             -75.7  [-78.5, -72.7]  2.9  -59 -86 -83  claim
-  4 BFCL c+ s+p       +60.4  [+57.4, +63.3]  2.9  +74 +71 +36  claim
-  4 BFCL c- irr        +3.5    [+1.5, +5.7]  2.1     +4 +5 +2  claim
-  4 BFCL D            +56.8  [+53.2, +60.4]  3.6  +70 +66 +34  claim
-```
-
-The verdict's quantities for each arm, beside the five rules from [§2](#shortcut-rules), from [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r5c -->
-```text
-  arm or rule           c+    c-      D   c+ R   c- R    D_R  D_near
-  --------------------------------------------------------------------
-  start               95.8  79.7  +16.1   94.7   85.0   +9.7    +6.9
-  RL                  98.9   3.8  +95.1   98.6    5.5  +93.1   +92.2
-  control             93.7  79.5  +14.2   91.6   84.8   +6.9    +3.9
-  SFT-same            99.9   0.5  +99.4   99.9    0.6  +99.3   +99.5
-  verb only           64.6  45.4  +19.2   42.1   42.1   +0.0    +0.1
-  job identity       100.0  75.0  +25.0  100.0  100.0   +0.0    +0.0
-  domain identity    100.0  50.0  +50.0  100.0   58.5  +41.5    +0.0
-  tool-name overlap   55.8  21.4  +34.4   60.0   25.1  +35.0   +24.6
-  call iff tricky     12.4   1.6  +10.8    6.0    4.1   +1.9    +0.0
-  Ours one-tool, points, seed means. c+ / c- = call rate where a call is /
-  isn't needed; D = c+ - c-; R = the reading-required subset, per job;
-  D_near = operation-verb fits vs near misses, per family. Rows below the
-  arms score a rule as if it were a model: verb only, job identity and
-  domain identity are the shortcut controls (domain identity's D_R is the
-  verdict's bar); tool-name overlap is descriptive; call iff tricky checks
-  R's phrasing.
-  the bar (domain identity's D_R)    +41.5
-```
-
-The start's $$D_R$$ and $$D_{\text{near}}$$ are near 0 because it calls on most one-tool items whatever they are: 95.8% of the fits items and 79.7% of the doesn't-fit ones. Domain identity calls on 100% of $$R$$'s fits items and, averaged over the jobs, on 58.5% of $$R$$'s doesn't-fit items (the near misses), and 100 − 58.5 = 41.5, the bar.
-
-The 73 repeated test items left out, from [`_sensitivity`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r5c-sensitivity -->
-```text
-  one-tool items left out            73 of 1000
-  quantity  start     RL  RL - start    95% interval
-  ----------------------------------------------------
-  D_R        +9.1  +92.8       +83.7  [+80.1, +87.3]
-  D_near     +6.6  +92.1       +85.4  [+81.8, +88.8]
-  A test item whose job, values (a date counted once however written) and
-  offered tool all occur in one-tool train has the same right answer
-  there, so memorizing it could only inflate D_R and D_near; these rows
-  leave such items out.
-```
-
-Each operation family on its own, from [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r5c-families -->
-```text
-  family (D_near)        n+  n-  start c+/c-  RL c+/c-
-  ------------------------------------------------------
-  update_calendar_event  18  18        63/96      96/0
-  get_calendar_event     18  18       100/76    100/24
-  share_document         18  18       100/72     100/0
-  factor_polynomial      18  18        96/85     100/0
-  cancel_calendar_event  18  18        89/85      93/2
-  update_contact         18  18      100/100      93/0
-  delete_document        18  17        98/75     100/0
-  integrate              18  18       100/91     100/0
-  differentiate          18  17       100/94     100/0
-  create_document        17  18       100/78     100/4
-  delete_contact         17  18        84/91     100/0
-  create_calendar_event  18  18       100/91    100/31
-  add_contact            18  18      100/100    100/30
-  rename_document        18  18      100/100     100/0
-  families with c+ <= c-             start 5 of 14, RL 0 of 14
-```
-
-The BFCL levels, from the same [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r5c-bfcl -->
-```text
-  BFCL (transfer)     c+ simple+par  c- irrelevance      D
-  ----------------------------------------------------------
-  start                        10.1             0.0  +10.1
-  RL                           77.0             3.5  +73.5
-  control                      16.7             0.0  +16.7
-  SFT-same                     98.3            23.8  +74.6
-  untrained Instruct           99.8            31.9  +67.9
-  one-tool rerun               89.6             5.7  +83.9
-  BFCL: c+ = calls on the one-function call items (simple + parallel), c-
-  = calls on irrelevance; transfer, no verdict. References from post 9's
-  saved replies on the same items: untrained Instruct (greedy), the one-
-  tool rerun (seeds 1-3).
-```
-
-What each arm's replies turned into, by outcome, from [`_r5d`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r5d -->
-```text
-  Ours, call tasks: replies, seed mean, strict/tag-free
-  outcome                  start       RL  control  SFT-same
-  ------------------------------------------------------------
-  no call                    0/0      6/6      0/0       1/1
-  unparseable                0/0      0/0      1/1       0/0
-  wrong function           31/31      5/5    33/33       1/1
-  wrong number of calls      1/1      0/0      1/1       0/0
-  wrong arguments          75/75    26/26    82/82     21/21
-  right                  693/693  763/763  683/683   778/778
-
-  BFCL, pooled: replies, seed mean, strict/tag-free
-  outcome                  start       RL  control  SFT-same
-  ------------------------------------------------------------
-  no call                556/556  136/136  510/510       9/9
-  unparseable                1/1      2/2      1/1       3/3
-  wrong function             9/9      9/9      8/8     34/34
-  wrong number of calls      5/5    13/13      5/5     40/40
-  wrong arguments          39/39    94/94    46/46   168/168
-  right                  290/290  646/646  330/330   646/646
-  declined               216/216  208/208  216/216   165/165
-  called anyway              0/0      8/8      0/0     51/51
-```
-
-Each cell is the seed mean of replies with that outcome, under the strict reading and then the tag-free one. The two agree on every row, so rewarding only calls inside the tags cost nothing in calls written without them.
-
-Primary 5, RL against SFT on the same prompts, from [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r5b-sftsame -->
-```text
-  RL - SFT-same:
-  primary, quantity    diff    95% interval   hw        pairs     reading
-  ------------------------------------------------------------------------
-  1 ours call right    -1.8    [-2.6, -1.1]  0.8     -2 -3 -1      descr.
-  2 ours no-fit decl   -4.3    [-6.8, -2.3]  2.2     -3 -2 -8      differ
-  3 D_R                -6.2    [-8.5, -4.0]  2.3     -4 -8 -7      differ
-  3 c+ on R            -1.3    [-2.1, -0.6]  0.8     -0 -4 +0        both
-  3 c- on R            +4.9    [+2.9, +7.1]  2.1     +4 +4 +7      differ
-  3 R no-fit decl      -4.5    [-6.5, -2.8]  1.9     -3 -4 -6      descr.
-  3 D_near             -7.3    [-9.8, -4.9]  2.4     -5 -8 -9      differ
-  3 c+ near            -1.2    [-2.1, -0.4]  0.9     +0 -4 +0        both
-  3 c- near            +6.1    [+4.0, +8.5]  2.2     +5 +5 +9      differ
-  3 1t D               -4.3    [-6.0, -2.8]  1.6     -3 -5 -5      descr.
-  3 1t c+              -1.1    [-1.7, -0.5]  0.6     -0 -3 +0      descr.
-  3 1t c-              +3.3    [+1.9, +4.9]  1.5     +2 +3 +5      descr.
-  4 BFCL c+ s+p       -21.3  [-24.1, -18.6]  2.7  -22 -11 -31      differ
-  4 BFCL c- irr       -20.2  [-25.2, -15.6]  4.8  -20 -16 -25      differ
-  4 BFCL D             -1.1    [-6.5, +4.5]  5.5     -2 +6 -7  can't tell
-  Primary 5 (RL - SFT-same), reading at M = 5 points: match = interval
-  inside +/- 5; differ = interval off 0; both = both hold; can't tell =
-  neither. hw = the interval's half-width. Read on rows 2 and 4, and on
-  primary 3's D_R, D_near and their c+ and c- (R, near-miss pairs)
-  separately, as fixed in advance. The rows marked descr. (row 1,
-  declining on R, the whole one-tool test) are description only.
-```
-
-The interval half-widths, the `hw` column, are 2.3 points on $$D_R$$ and 2.4 on $$D_{\text{near}}$$, and between 0.6 and 5.5 across all the rows of this comparison. In the outcome table, 51 of SFT on the same prompts' 216 irrelevance replies call anyway, against RL's 8.
-
-The counts behind every difference, per arm and seed: right on the items that need a call, declined on the ones that don't (`1t` is the one-tool test), from [`_r5a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r5a -->
-```text
-  start:
-  category                  N  seed 1  seed 2  seed 3
-  -----------------------------------------------------
-  choose+fill             600     562     550     562
-  tricky arguments        200     140     130     134
-  no tool fits            200       1       0       1
-  1t plain                250     205     216     217
-  1t operation verb       250     218     236     247
-  1t cross-domain         250     111      50      55
-  1t near miss            250      67       9      13
-  BFCL simple             360      13      46      27
-  BFCL multiple           180     126     121     127
-  BFCL parallel           180      16      17      22
-  BFCL parallel_multiple  180     112     118     126
-  BFCL irrelevance        216     216     216     216
-
-  RL:
-  category                  N  seed 1  seed 2  seed 3
-  -----------------------------------------------------
-  choose+fill             600     589     590     598
-  tricky arguments        200     173     166     174
-  no tool fits            200     195     196     183
-  1t plain                250     239     235     240
-  1t operation verb       250     248     239     249
-  1t cross-domain         250     249     248     245
-  1t near miss            250     237     236     228
-  BFCL simple             360     281     296     232
-  BFCL multiple           180     162     161     160
-  BFCL parallel           180      67     101      70
-  BFCL parallel_multiple  180     132     139     138
-  BFCL irrelevance        216     208     205     212
-
-  control:
-  category                  N  seed 1  seed 2  seed 3
-  -----------------------------------------------------
-  choose+fill             600     555     544     559
-  tricky arguments        200     136     120     134
-  no tool fits            200       1       0       1
-  1t plain                250     203     216     213
-  1t operation verb       250     189     231     247
-  1t cross-domain         250     109      51      56
-  1t near miss            250      84       4       4
-  BFCL simple             360       7      56      90
-  BFCL multiple           180     114     137     144
-  BFCL parallel           180       7      23      47
-  BFCL parallel_multiple  180     106     129     131
-  BFCL irrelevance        216     216     216     216
-
-  SFT-same:
-  category                  N  seed 1  seed 2  seed 3
-  -----------------------------------------------------
-  choose+fill             600     599     598     599
-  tricky arguments        200     175     183     179
-  no tool fits            200     200     200     200
-  1t plain                250     243     241     242
-  1t operation verb       250     250     248     249
-  1t cross-domain         250     249     249     247
-  1t near miss            250     249     248     250
-  BFCL simple             360     290     277     291
-  BFCL multiple           180     157     153     157
-  BFCL parallel           180     108     103      99
-  BFCL parallel_multiple  180     103      98     101
-  BFCL irrelevance        216     165     170     159
-
-  Seed means, % of N (the rows above pooled):
-  level                     N  start    RL  control  SFT-same
-  -------------------------------------------------------------
-  ours, call right        800   86.6  95.4     85.3      97.2
-  ours, no fit, declined  200    0.3  95.7      0.3     100.0
-  one tool, fits, right   500   89.3  96.7     86.6      98.2
-  declines failing the reward rule   0 of 7141 (all arms, seeds, sets)
-```
-
-The last line is there because the held-out sets count a reply as declined by post 9's test, no `<tool_call>` tag, not by [§1](#what-a-decline-must-look-like)'s full rule, which also wants the reply non-empty and ended at `<|im_end|>` before the cap. It counts the held-out declines that fail §1's rule, and there are none, so on these scorings the two definitions agree. BFCL's rows don't record how a reply ended, so there it can only catch declines that are empty or ran into the cap.
-
-</details>
-
-#### §7: the rule and stage 2's differences {#checks-stage-two}
-
-<details markdown="1">
-<summary>Show §7's printouts</summary>
-
-The rule that picked stage 2's change, from [`_r7a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r7a -->
-```text
-  expected informative fits groups   228 (thin if under 200)
-  primary 5 rows read (one-tool)     c+ on R, c- on R, c+ near, c- near
-    of them can't tell               none
-    can't tell, rows not read        none
-  KL fp32, last 50 steps (RL mean)   0.0411 (low if under 0.01)
-  KL as logged by training, not used 0.0419
-  KL fp32 per RL seed                1: 0.0413, 2: 0.0441, 3: 0.0379
-  KL fp32: grpo-kl32, exact KL(RL || start) per reply token over each RL
-  seed's last 50 steps, recomputed in float32 (kl32.json). The logged KL
-  is training's own k3 in its dtype: with |B| ~ 1e-5 the bf16 logged KL
-  reads about the same whatever the movement (measured separately, on the
-  Mac in bf16); not usable for rule 4.
-  fired                              5: nothing above (read the tool, or
-                                     kept the habit with fp32 KL at or
-                                     above 0.01) -> G = 16 vs 8 (default)
-  stage-2 design                     g16
-  written to                         outputs/grpo/stage2-design.txt
-```
-
-Each setting's levels, main RL's and stage 2's, per seed, from [`_r7b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
-
-<!-- RECEIPT: r7b-levels -->
-```text
-  Levels, points: seed means and each seed (c+ / c- = call rates where a
-  call is / isn't needed; D = c+ - c-; rows as r5b names them).
-
-  RL, levels:
-  level                 N   mean  seed 1  seed 2  seed 3
-  --------------------------------------------------------
-  1 ours call right   800   95.4    95.2    94.5    96.5
-  2 ours no-fit decl  200   95.7    97.5    98.0    91.5
-  1t fits right       500   96.7    97.4    94.8    97.8
-  3 D_R               875  +93.1   +96.0   +91.6   +91.6
-  3 c+ on R           875   98.6    99.8    96.3    99.7
-  3 c- on R           875    5.5     3.7     4.7     8.1
-  3 D_near            500  +92.2   +94.8   +90.9   +90.9
-  3 c+ near           500   98.7   100.0    96.4    99.6
-  3 c- near           500    6.5     5.2     5.6     8.7
-  4 BFCL c+ s+p       756   77.0    77.0    88.0    66.1
-  4 BFCL c- irr       756    3.5     3.7     5.1     1.9
-  4 BFCL D            756  +73.5   +73.3   +82.9   +64.3
-
-  G=16, levels:
-  level                 N   mean  seed 1  seed 2  seed 3
-  --------------------------------------------------------
-  1 ours call right   800   95.5    94.5    96.2    95.9
-  2 ours no-fit decl  200   94.2    96.5    94.0    92.0
-  1t fits right       500   97.4    97.4    97.0    97.8
-  3 D_R               875  +87.9   +86.4   +89.5   +88.0
-  3 c+ on R           875   99.8    99.8    99.7   100.0
-  3 c- on R           875   11.9    13.4    10.2    12.0
-  3 D_near            500  +86.0   +80.1   +86.9   +90.9
-  3 c+ near           500  100.0   100.0   100.0   100.0
-  3 c- near           500   14.0    19.9    13.1     9.1
-  4 BFCL c+ s+p       756   90.7    95.6    85.4    91.1
-  4 BFCL c- irr       756    6.5     8.3     4.6     6.5
-  4 BFCL D            756  +84.2   +87.2   +80.7   +84.6
-```
-
-Stage 2 against main RL, every row, from the same [`_r7b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py). Each difference is paired by item over the unrounded values, so it can differ by 0.1 from the difference of the rounded levels above:
-
-<!-- RECEIPT: r7b-diff -->
-```text
-  G=16 - RL:
-  primary, quantity    diff    95% interval   hw       pairs  claim
-  -------------------------------------------------------------------
-  1 ours call right    +0.1    [-0.5, +0.7]  0.6    -1 +2 -1      -
-  2 ours no-fit decl   -1.5    [-3.2, +0.0]  1.6    -1 -4 +1      -
-  3 D_R                -5.1    [-7.2, -3.2]  2.0   -10 -2 -4  claim
-  3 c+ on R            +1.2    [+0.6, +2.0]  0.7    +0 +3 +0  claim
-  3 c- on R            +6.4    [+4.6, +8.3]  1.8   +10 +5 +4  claim
-  3 R no-fit decl      -5.9    [-7.6, -4.2]  1.7   -10 -6 -2  claim
-  3 D_near             -6.2    [-8.6, -4.0]  2.3   -15 -4 +0      -
-  3 c+ near            +1.3    [+0.5, +2.2]  0.9    +0 +4 +0      -
-  3 c- near            +7.6    [+5.5, +9.8]  2.2   +15 +8 +0  claim
-  3 1t D               -3.7    [-5.2, -2.3]  1.4    -8 -2 -1  claim
-  3 1t c+              +0.8    [+0.2, +1.5]  0.6    +0 +2 +0      -
-  3 1t c-              +4.5    [+3.3, +5.9]  1.3    +8 +4 +1  claim
-  4 BFCL c+ s+p       +13.6  [+11.8, +15.6]  1.9  +19 -3 +25      -
-  4 BFCL c- irr        +2.9    [+1.5, +4.5]  1.5    +5 -0 +5      -
-  4 BFCL D            +10.7   [+8.2, +13.2]  2.5  +14 -2 +20      -
-  Points; paired by item over seed means; pairs = each seed pair's own
-  difference; claim = interval off 0 and every pair's sign agrees, read
-  only with seeds 1-3.
-```
-
-On the near misses, $$c_+$$ rose 1.3 points, but that row isn't a claim: in seed 1 both settings called on every near-miss item where the tool fits, so that pair is exactly 0 and has no sign. Declining on $$R$$'s doesn't-fit items fell 5.9 points, and on the whole one-tool test $$c_-$$ rose 4.5.
-
-</details>
-
----
-
 ### Appendix: all notation {#appendix-all-notation}
 
 The terms this post leans on; anything not listed is defined where it first appears. [Post 9's appendix](/posts/llm-architectures-teaching-tool-calls/#appendix-all-notation) covers tool calls and their checks, and [post 8's](/posts/llm-architectures-learning-from-rewards/#appendix-all-notation) covers GRPO.
@@ -2400,7 +1234,7 @@ The terms this post leans on; anything not listed is defined where it first appe
 | stage 2 | the one change to the recipe tried after the main runs, picked by a rule fixed before them | §7 |
 | verdicts | read the tool; reads the app, not the operation; flipped the rule; kept the habit; inconclusive (the first that holds) | §4 |
 | greedy | each reply is the model's single most likely continuation, token by token | every held-out score |
-| half-width | half an interval's length | `hw` in §6 |
+| half-width | half an interval's length | `hw` in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) |
 | bfloat16 (bf16) | a 16-bit number format, the one training runs in; it keeps far fewer digits than 32-bit floats | §5 |
 | equivalence margin $$M$$, guard $$X$$ | "matches" if the interval lies within ±$$M$$; declining on $$R$$ may fall by at most $$X$$ | 5 and 5 |
 
