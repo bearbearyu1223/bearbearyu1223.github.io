@@ -262,9 +262,9 @@ To check a reply, the checker loads a fresh copy of the world and runs the refer
 | Tool | Compared after the call | So this fails |
 |---|---|---|
 | `calculator` | the number, and the expression up to order and spacing | for "What is 348 times 27?", a call with just `"9396"` instead of `"348 * 27"`: the right number, but the model did the arithmetic itself |
-| the searches: `search_contacts`, `get_calendar_event`, `search_documents` | the set of records found | a broader search that also finds others |
-| `create_calendar_event` | the whole calendar: every event's date, start time, duration, title and attendees | the right event at the wrong time |
-| this post's nine operations that change records: reschedule or cancel an event; add, update or delete a contact; create, delete, rename or share a document | the whole world: calendar, contacts and documents | changing the wrong record, or one record too many |
+| the searches: `search_contacts`, `get_calendar_event`, `search_documents` | the set of records found | for "Find the Q3 sales report.", searching for `"sales report"`: it finds the Q3 report, but the Q1, Q2 and Q4 reports too |
+| `create_calendar_event` | the whole calendar: every event's date, start time, duration, title and attendees | for "Put 'Budget sync' on my calendar for 2026-03-17 at 15:00 for 90 minutes.", a call that creates it at 16:00: the calendar afterwards differs by that one event |
+| this post's nine operations that change records: reschedule or cancel an event; add, update or delete a contact; create, delete, rename or share a document | the whole world: calendar, contacts and documents | for "Change Maria Garcia's phone number to +1-555-000-1234.", a call that changes David Chen's phone instead, or Maria's phone and her team too |
 | this post's three math operations: `differentiate`, `integrate`, `factor_polynomial` | the answer, and the polynomial the model passed in | differentiating x² + 7 when the request says x² + 5: both give 2x |
 
 Comparing outcomes instead of text means a call can be written differently from the reference and still be right. Two calls checked this way, from post 9's [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py): the first writes the multiplication the other way round and passes; the second searches for "sales report", finds the right document plus three others, and fails:
