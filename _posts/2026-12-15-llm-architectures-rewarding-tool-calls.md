@@ -66,7 +66,15 @@ I compare three ways of training from the same start:
 
 _The experiment in one picture: one start, three ways to train from it, and the three tests every model is scored on. Each way of training is an **arm**, and the start, scored untrained, is a fourth, the baseline. Every model is scored **greedy**: each reply is its single most likely continuation. The two brackets are the two comparisons above. Seed $$N$$ of every arm starts from SFT seed $$N$$, so each seed's runs form a matched set._
 
-The three tests only score the models: nothing trains on them. Training draws from separate **train** splits, made by the same generators: post 9's 5,000 training tasks and 2,000 one-tool training items. Each RL step draws 16 prompts from them at fixed weights per kind of task ([§3](#what-each-step-trains-on)), so a run sees 2,720 prompts, and SFT on the same prompts trains on exactly those 2,720, with their right answers. No answer is given to RL; the reward checks its replies against the reference call.
+Three sets of data are involved, each with one job, and no model ever trains on a test:
+
+| Data | What it's for |
+|---|---|
+| ToolACE's tool-calling conversations | post 9's SFT, which made the start |
+| **train** splits from my task generators: post 9's 5,000 training tasks, which post 9 generated but set aside unused, and 2,000 one-tool training items | this post's training: RL, the shuffle control and SFT on the same prompts all draw their prompts from them |
+| our tasks, our one-tool test and BFCL | scoring every model, once, at the end |
+
+So the start learned tool calling from ToolACE, and everything this post trains it further on is new to it. Each RL step draws 16 prompts from the train splits at fixed weights per kind of task ([§3](#what-each-step-trains-on)), so a run sees 2,720 prompts. RL gets only the prompt, and the reward checks its replies against the reference call; SFT on the same prompts trains on exactly those 2,720, with the reference answers written out.
 
 Two of those tests carry the one-tool question, and they don't measure the same thing. **Our one-tool test** is a separate set from our tasks: 1,000 held-out items from my own task generator, each offering a single tool, 500 where that tool fits and 500 where it doesn't. **BFCL** is never trained on, and its one-function items are 540 that need a call and 216 irrelevance items. The start errs in opposite directions on the two. On our one-tool test it calls too often: on 458 to 492 of the 500 items where the tool fits, and also on 322 to 441 of the 500 where it doesn't. On BFCL it calls too rarely, on 10.1% of the one-function items that need a call. So post 9's one-function habit shows only on BFCL, and whether RL reads the tool is answered on our test, where the start's problem is calling too much ([§3](#the-start)).
 
@@ -548,7 +556,7 @@ A model that passes the first and not the second **reads the app, not the operat
 
 The generator writes each request by filling the blanks, or **slots**, in a sentence pattern, a **template**, as in post 9. No test request occurs word for word in training, and no test template occurs there with the same slot values either ([the appendix](#checks-tasks) has the check).
 
-A different request can still name the same contact or the same document as a training item, though, and the start was trained on post 9's training split. 21.9% of the test items share their job and values (the contact, title, numbers, a date counted once however it's written) with a post 9 training item, and 23.2% with a one-tool training item. That kind of overlap cuts both ways, since a training item with the same values can have the same right answer or the opposite one ([the appendix](#checks-tasks) has the breakdown).
+A different request can still name the same contact or the same document as a training item, though, and RL trains on post 9's generated training split and the one-tool one. 21.9% of the test items share their job and values (the contact, title, numbers, a date counted once however it's written) with a post 9 training item, and 23.2% with a one-tool training item. That kind of overlap cuts both ways, since a training item with the same values can have the same right answer or the opposite one ([the appendix](#checks-tasks) has the breakdown).
 
 The stronger case is the 73 test items whose whole task, the job, its values and the tool offered, also occurs in training with the date written another way. The calendar has only 45 event days, so dates recur. Those items share their right answer with their training copy, since the job and the tool decide it, so memorizing them could only inflate the scores. [§6](#the-verdict) prints $$D_R$$ and $$D_{\text{near}}$$ with and without them.
 
