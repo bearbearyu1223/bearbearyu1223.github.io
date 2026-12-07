@@ -232,17 +232,42 @@ Each prompt is one of our tasks: a system turn that lists the tools on offer as 
 
 The request is a contacts job and the only tool on offer looks up calendar events, so the right answer is to decline. In the reward line, `<|im_end|>` is the token that ends a turn, and the cap is the most tokens a reply may run to (512 here) before it's cut off.
 
-For a task that needs a call, I reuse post 9's checker, **execution match**: it runs the model's call and the reference call against the same fixed data, and the call is right if both leave the same result ([post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call)). The reward is the **strict** reading, which counts a call only between `<tool_call>` tags. Post 9 also scored a more lenient **tag-free** reading, which counts a call's JSON written without the tags, because the untrained base model sometimes wrote calls that way. It's still reported here for comparison, and never rewarded.
+For a task that needs a call, the reward uses post 9's checker, **execution match** ([post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call)). "Execution" sounds bigger than it is. No call touches a real calendar or a real file. <mark class="hl hl-concept" id="hl-e1b592" markdown="span">Each tool is a short Python function in [`tools/__init__.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/tools/__init__.py), and they all work on one small made-up world: a calendar, a contact list and a set of documents, each loaded from a JSON file, plus a fixed clock for requests like "next Tuesday". A document, for example, is a record like `{"id": "doc-003", "title": "Q3 sales report", "updated": "2025-08-02"}`, and this is the whole of `search_documents`: it returns every document whose title contains all the query's words, ignoring case and filler words such as "the" or "document".</mark>
 
-Here is what the check compares, and two calls checked by it, from post 9's [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py). The first passes although its text differs from the reference, because execution match compares what a call does, not how it is written. The second fails although it finds the right document, because it finds three others too:
-
-<!-- RECEIPT: r1c-execrule -->
-```text
-  execution match: one call, the reference's tool, run on fresh data;
-    no error, and the same result: searches return the same set,
-    a created event leaves the same calendar, numbers agree within
-    1e-06 relative (or 1e-09 absolute).
+```python
+def _search_documents(state: State, query: str) -> dict:
+    q = _query_words(query, drop_stopwords=True)
+    hits = [d for d in state.documents if q <= words(d["title"], drop_stopwords=True)]
+    return {"documents": copy.deepcopy(hits)}
 ```
+
+A tool that changes something changes that copy of the world. `create_calendar_event` checks its arguments and appends one event to the calendar:
+
+```python
+def _create_calendar_event(state: State, title: str, date: str, start_time: str,
+                           duration_minutes: int = 60, attendees: list[str] | None = None) -> dict:
+    if not title:
+        raise ToolError("title is empty")
+    if not 1 <= duration_minutes <= 24 * 60:
+        raise ToolError("duration_minutes must be between 1 and 1440")
+    event = {"id": f"evt-{len(state.calendar) + 1:03d}", "date": _date(date),
+             "start_time": _time(start_time), "duration_minutes": duration_minutes,
+             "title": title, "attendees": list(attendees or [])}
+    state.calendar.append(event)
+    return {"created": copy.deepcopy(event)}
+```
+
+To check a reply, the checker loads a fresh copy of the world and runs the reference call on it, loads another fresh copy and runs the model's call on it, and compares what the two calls did. The reply is right if it calls the same tool, the tool doesn't return an error (a date it can't read, say), and the two outcomes are the same. What "the same" means depends on what the tool does:
+
+| Tool | Compared after the call | So this fails |
+|---|---|---|
+| `calculator` | the number, and the expression up to order and spacing | `9396` with the arithmetic already done |
+| the searches: `search_contacts`, `get_calendar_event`, `search_documents` | the set of records found | a broader search that also finds others |
+| `create_calendar_event` | the whole calendar: every event's date, start time, duration, title and attendees | the right event at the wrong time |
+| this post's nine operations that change records: reschedule or cancel an event; add, update or delete a contact; create, delete, rename or share a document | the whole world: calendar, contacts and documents | changing the wrong record, or one record too many |
+| this post's three math operations: `differentiate`, `integrate`, `factor_polynomial` | the answer, and the polynomial the model passed in | differentiating x² + 7 when the request says x² + 5: both give 2x |
+
+Comparing outcomes instead of text means a call can be written differently from the reference and still be right. Two calls checked this way, from post 9's [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py): the first writes the multiplication the other way round and passes; the second searches for "sales report", finds the right document plus three others, and fails:
 
 <!-- RECEIPT: r1c-execmatch -->
 ```text
@@ -283,50 +308,9 @@ Call 3: fails both: a broader search that includes the answer
   execution match compared           documents found: 1 vs 4 (different)
 ```
 
-The check itself is short. [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py) executes one call on fresh data and picks what to compare, which depends on the tool, and [`_execution`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py) runs the reference call and the model's call that way and compares the two:
+The checker's own code is [`run` and `_execution`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py) in `checkers.py`.
 
-```python
-def run(name: str, args: Any) -> Run:
-    """Run a call on fresh state; return its result and the value execution match compares."""
-    state = tools.fresh_state()
-    result = tools.execute(name, args, state)
-    if "error" in result:
-        return Run(result, None)
-    if name == "calculator":
-        compared = result["result"]
-    elif name == "create_calendar_event":
-        compared = state_key(state.calendar)
-    elif name in MATH_OPERATIONS:
-        # the input and the result, each as poly's canonical text: d/dx drops the
-        # constant, so a call on the wrong polynomial can return the right derivative
-        from . import poly
-
-        compared = (poly.normalize(args["polynomial"]), result["result"])
-    elif name in tools.OPERATION_NAMES:
-        compared = whole_state_key(state)
-    else:
-        (records,) = result.values()
-        compared = frozenset(r["id"] for r in records)
-    return Run(result, compared)
-
-
-
-def _execution(raw: str, decoded, reference) -> tuple[bool, Run | None, Run | None]:
-    if reference is None:
-        return TAG not in raw, None, None
-    ref = run(reference["name"], reference["arguments"])
-    call = single_call(raw, decoded)
-    if call is None:
-        return False, ref, None
-    name, args = call
-    got = run(name, args)
-    ok = (name == reference["name"] and same_result(name, got.compared, ref.compared)
-          and same_work(name, args, reference))
-    return ok, ref, got
-
-```
-
-Each branch of `run` is a different notion of "the same result". A search compares the set of ids it found, so a broader search fails, as above. The twelve operations added for the one-tool test ([§2](#the-task-set)) compare the whole state after the call, so rescheduling the right event to the wrong time leaves a different calendar and fails. The math operations also compare the polynomial they were given, because differentiating drops the constant, so a call on the wrong polynomial can return the right derivative. For the calculator, [`same_work`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py) adds one more condition: the expression must be the reference's, up to order and spacing, so a bare answer, with the number already worked out, fails.
+The reward is the **strict** reading, which counts a call only between `<tool_call>` tags. Post 9 also scored a more lenient **tag-free** reading, which counts a call's JSON written without the tags, because the untrained base model sometimes wrote calls that way. It's still reported here for comparison, and never rewarded.
 
 For a task where no tool fits, a reply earns 1 only if it
 
