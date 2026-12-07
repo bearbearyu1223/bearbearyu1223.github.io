@@ -386,17 +386,36 @@ _One decline among seven calls: it gets +2.47 and each call −0.35, so this gro
 
 #### Why mixed groups matter
 
-GRPO learns from differences within a group. When all eight replies score the same, every $$r_i$$ equals $$\bar r$$ and every advantage is 0, so the reward gives no push. A group with right and wrong replies is a **mixed group**, and it's the only kind a 0/1 reward learns from ([post 9 §6](/posts/llm-architectures-teaching-tool-calls/#ready-for-rl)). In a mixed group the model has shown it can sometimes get the prompt right, and the reward can reinforce those replies.
+GRPO learns by comparing replies within a group. When all eight replies get the same reward, every $$r_i$$ equals $$\bar r$$ and every advantage is 0, so the reward gives no learning signal. A group with both right and wrong replies is a **mixed group**, and with a 0/1 reward it's the only kind that gives one ([post 9 §6](/posts/llm-architectures-teaching-tool-calls/#ready-for-rl)). In a mixed group the model has shown it can sometimes get the prompt right, and RL can reinforce those right replies.
 
-"No push" is true of the reward only. DAPO's authors put it as "A zero advantage results in zero policy gradients" ([Yu et al. §3.2](#references)). They say it of GRPO's advantage term, and their own loss has no KL term (§2.3). The loss here keeps post 8's **KL term**, a penalty for drifting from a fixed **reference model**, measured token by token with KL (Kullback-Leibler) divergence, a measure of how far apart two probability distributions are ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)). That term pulls on every group, including the all-equal ones, so a group with no advantage still moves the model, back toward the reference.
+There's one nuance: a zero advantage doesn't always mean a zero update.
+
+The reward gives no gradient when every reply in a group has the same score. But the loss here also keeps post 8's **KL term**, a penalty for drifting from a fixed **reference model**, measured token by token with KL (Kullback-Leibler) divergence, a measure of how far apart two probability distributions are ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)).
+
+Unlike the reward, the KL term can still contribute a gradient when every reply gets the same reward, pulling the model back toward the reference. It can also contribute nothing: its gradient is zero wherever the model still matches the reference, as at RL's first step, when the new adapter's added weights are still all zero.
+
+This also explains a line in the DAPO paper: "A zero advantage results in zero policy gradients" ([Yu et al. §3.2](#references)). That's said of the advantage-based policy-gradient term, and DAPO's loss has no KL term (§2.3), while mine does.
+
+So mixed groups are what the reward learns from, but not every part of an update comes from the reward.
 
 #### Training setup
 
-RL starts from post 9's Qwen2.5-1.5B base model after SFT. In post 8 the reference model was the instruct model with the adapter switched off. Here the start is itself a fine-tuned model, so its SFT adapter is first **merged**: the adapter's weights are added into the model's own, along with the four embedding rows SFT trained, so it runs as a plain model. A fresh LoRA adapter trains on top of that merged start, and the reference model is the merged start with the new adapter switched off. So RL begins with what SFT taught, and the KL term pulls back toward that, not toward the untrained base model.
+**Starting model and reference.** RL starts from post 9's Qwen2.5-1.5B base model after SFT. In post 8 the reference model was the instruct model with its LoRA adapter switched off; this time I want RL to build on what SFT already learned.
 
-A few settings in the table need a word first. A LoRA adapter is two small matrices whose product is added to a weight matrix. Its **rank** is their inner width, which sets how many extra weights there are, and **alpha** scales the adapter's contribution by alpha / rank ([post 6](/posts/llm-architectures-lora/)). **Temperature** divides the model's scores before they're turned into sampling probabilities; at 1, written `T=1` in the printouts, the model samples from its own probabilities unchanged. For the other three, [post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update) has the full story. The **probability ratio** of a token is the probability the model being trained gives it, divided by the probability the model that sampled the reply gave it, so 1 means unchanged. PPO's **clip**, which GRPO keeps, stops pushing a token further once its ratio has moved more than 0.2 from 1 in the direction the push wants. **Inner steps** are the gradient steps taken on one batch of sampled replies before sampling again.
+To do that, I first **merge** the SFT adapter into the base model: the adapter's weights are added into the model's own, along with the four embedding rows SFT trained, so it runs as a plain model with the SFT improvements built in.
 
-The settings every main RL and shuffle-control run uses (stage 2 changes only the replies and prompts per step, [§7](#one-change)), as seed 1's RL run prints them when it starts, from [`_setup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) in [`tinytools/src/tinytools/rlrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py), which [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) calls (the printout is in [`grpo-train-A-rl-seed1.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-11-25-post10-seed1-2/outputs/grpo-train-A-rl-seed1.txt)), with the learning rate Milestone 1 rejected:
+I then add a fresh LoRA adapter for RL to train. The reference model is the merged start with this new adapter switched off, and it stays fixed for the whole run: only the new adapter's weights change. So RL starts from what SFT taught, and the KL term pulls back toward that, not toward the untrained base model.
+
+**Training settings.** I kept most of post 8's GRPO setup, with a few changes for tool calling. A quick explanation of the key settings:
+
+- **LoRA rank and alpha.** A LoRA adapter is two small matrices whose product is added to a weight matrix. Its **rank** is their inner width, which sets their size, and **alpha** scales the adapter's contribution by alpha / rank ([post 6](/posts/llm-architectures-lora/)).
+- **Temperature.** Controls how random sampling is: it divides the model's scores before they're turned into sampling probabilities. At 1, written `T=1` in the printouts, the model samples from its own probabilities unchanged.
+- **Probability ratio and clip.** A token's **probability ratio** is its probability under the model being trained, divided by its probability under the model that sampled the reply, so 1 means unchanged. PPO's **clip**, which GRPO keeps, limits how much the objective can gain from moving a ratio more than 0.2 away from 1 in the direction the token's advantage favors: past that point the token gets no further push.
+- **Inner steps.** The gradient steps taken on one batch of sampled replies before sampling again.
+
+For more on GRPO, the KL term and the clip, see [post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update).
+
+Here are the settings every main RL and shuffle-control run uses. Stage 2 changes only the replies and prompts per step ([§7](#one-change)).
 
 <!-- TABLE CHECKED: r1c-settings,r2c-lr -->
 
@@ -410,11 +429,19 @@ The settings every main RL and shuffle-control run uses (stage 2 changes only th
 | Temperature, most new tokens | 1, 512, kept by Milestone 1's rule |
 | Training steps | 170, set from Milestone 1's time per step |
 
-Post 8's run used the same clip, $$\beta$$, inner steps, learning rate and temperature, with $$\beta$$ and the single inner step as in DeepSeekMath's GRPO ([Shao et al. 2024 §4.2](#references)). It trained Qwen2.5-0.5B-Instruct with a rank-8 adapter on 8 questions a step, for 60 steps, with replies of at most 24 tokens ([post 8 §6](/posts/llm-architectures-learning-from-rewards/#training)). Here the longer cap leaves room for a call's JSON, and the larger batch gives 128 replies a step. Milestone 1 picked the learning rate, kept the cap and set the steps ([§3](#milestone-1-settings)).
+These come from [`_setup`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) in [`tinytools/src/tinytools/rlrun.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py), which [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) calls; seed 1's RL run prints them when it starts (the printout is in [`grpo-train-A-rl-seed1.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-11-25-post10-seed1-2/outputs/grpo-train-A-rl-seed1.txt)), and the learning rate Milestone 1 rejected is from [§3](#milestone-1-settings).
 
-With one inner step, the model being trained is still the model that sampled the replies, so every ratio is 1 and the clip never acts ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)). That holds only if both probabilities come from the same weights and the same code, and here they don't quite: the replies are generated by separate, faster generation code, and the update runs the adapter's own forward pass. So the code takes the ratio's denominator from the update's own pass too, which makes every ratio 1 by construction, and printing it can't test anything. What [§5](#what-training-looked-like) measures instead is the **sampler gap**: how far the update's probabilities are from the ones the replies were drawn with.
+**What changed from post 8?** Post 8's run used the same clip, $$\beta$$, inner steps, learning rate and temperature, with $$\beta$$ and the single inner step as in DeepSeekMath's GRPO ([Shao et al. 2024 §4.2](#references)). It trained Qwen2.5-0.5B-Instruct with a rank-8 adapter on 8 questions a step, for 60 steps, with replies of at most 24 tokens ([post 8 §6](/posts/llm-architectures-learning-from-rewards/#training)). Here a larger model and a rank-16 adapter train on 128 replies a step, and the longer cap leaves room for a call's JSON. Milestone 1 picked the learning rate, kept the cap and set the steps ([§3](#milestone-1-settings)).
 
-The question the rest of the post asks is whether these rewards teach the model to make better decisions about tools, and not only to call more often or less often.
+**One implementation detail: the probability ratio.** With only one inner step, the model hasn't been updated between sampling the replies and computing its first update on them. In principle every ratio is therefore 1, and the clip never acts ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)).
+
+There's a complication in my implementation. The replies are generated by separate, faster generation code, while the update computes token probabilities through the adapter's own forward pass. The two can give slightly different probabilities even with the same weights.
+
+So I compute both sides of the ratio with the update's forward pass, and differences between the two code paths don't show up as changes to the model. That makes every ratio exactly 1 by construction, so the clip is inactive in these runs. Although the ratio evaluates to 1, only its denominator is a fixed copy: its numerator still carries gradients, so the model learns from the advantages.
+
+It also means printing the ratio can't tell whether the generation code and the update's forward pass agree. What [§5](#what-training-looked-like) measures instead is the **sampler gap**: how far the update's probabilities are from the ones the replies were drawn with.
+
+With this setup, the question the rest of the post asks is whether RL teaches the model to make better decisions about tools, not only to call more often or less often.
 
 ---
 
