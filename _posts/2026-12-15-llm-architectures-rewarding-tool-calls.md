@@ -224,6 +224,100 @@ The request is a contacts job and the only tool on offer looks up calendar event
 
 For a task that needs a call, I reuse post 9's checker, **execution match**: it runs the model's call and the reference call against the same fixed data, and the call is right if both leave the same result ([post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call)). The reward is the **strict** reading, which counts a call only between `<tool_call>` tags. Post 9 also scored a more lenient **tag-free** reading, which counts a call's JSON written without the tags, because the untrained base model sometimes wrote calls that way. It's still reported here for comparison, and never rewarded.
 
+Here is what the check compares, and two calls checked by it, from post 9's [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py). The first passes although its text differs from the reference, because execution match compares what a call does, not how it is written. The second fails although it finds the right document, because it finds three others too:
+
+<!-- RECEIPT: r1c-execrule -->
+```text
+  execution match: one call, the reference's tool, run on fresh data;
+    no error, and the same result: searches return the same set,
+    a created event leaves the same calendar, numbers agree within
+    1e-06 relative (or 1e-09 absolute).
+```
+
+<!-- RECEIPT: r1c-execmatch -->
+```text
+Call 2: passes execution only: operands swapped
+--------------------------------------------------------------------------
+  request:
+    What is 348 times 27?
+  reference call:
+    {"name": "calculator", "arguments": {"expression": "348 * 27"}}
+  the call checked:
+    {"name": "calculator", "arguments": {"expression": "27 * 348"}}
+  exact match                        no
+  execution match                    yes
+  reference's result:
+    {"result": 9396}
+  this call's result:
+    {"result": 9396}
+  execution match compared           9396 vs 9396
+
+--------------------------------------------------------------------------
+Call 3: fails both: a broader search that includes the answer
+--------------------------------------------------------------------------
+  request:
+    Find the Q3 sales report.
+  reference call:
+    {"name": "search_documents", "arguments": {"query": "Q3 sales \
+    report"}}
+  the call checked:
+    {"name": "search_documents", "arguments": {"query": "sales report"}}
+  exact match                        no
+  execution match                    no
+  reference's result:
+    {"documents": [{"id": "doc-003", "title": "Q3 sales report"}]}
+  this call's result:
+    {"documents": [{"id": "doc-001", "title": "Q1 sales report"}, {"id": \
+    "doc-002", "title": "Q2 sales report"}, {"id": "doc-003", "title": \
+    "Q3 sales report"}, {"id": "doc-004", "title": "Q4 sales report"}]}
+  execution match compared           documents found: 1 vs 4 (different)
+```
+
+The check itself is short. [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py) executes one call on fresh data and picks what to compare, which depends on the tool, and [`_execution`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py) runs the reference call and the model's call that way and compares the two:
+
+```python
+def run(name: str, args: Any) -> Run:
+    """Run a call on fresh state; return its result and the value execution match compares."""
+    state = tools.fresh_state()
+    result = tools.execute(name, args, state)
+    if "error" in result:
+        return Run(result, None)
+    if name == "calculator":
+        compared = result["result"]
+    elif name == "create_calendar_event":
+        compared = state_key(state.calendar)
+    elif name in MATH_OPERATIONS:
+        # the input and the result, each as poly's canonical text: d/dx drops the
+        # constant, so a call on the wrong polynomial can return the right derivative
+        from . import poly
+
+        compared = (poly.normalize(args["polynomial"]), result["result"])
+    elif name in tools.OPERATION_NAMES:
+        compared = whole_state_key(state)
+    else:
+        (records,) = result.values()
+        compared = frozenset(r["id"] for r in records)
+    return Run(result, compared)
+
+
+
+def _execution(raw: str, decoded, reference) -> tuple[bool, Run | None, Run | None]:
+    if reference is None:
+        return TAG not in raw, None, None
+    ref = run(reference["name"], reference["arguments"])
+    call = single_call(raw, decoded)
+    if call is None:
+        return False, ref, None
+    name, args = call
+    got = run(name, args)
+    ok = (name == reference["name"] and same_result(name, got.compared, ref.compared)
+          and same_work(name, args, reference))
+    return ok, ref, got
+
+```
+
+Each branch of `run` is a different notion of "the same result". A search compares the set of ids it found, so a broader search fails, as above. The twelve operations added for the one-tool test ([§2](#the-task-set)) compare the whole state after the call, so rescheduling the right event to the wrong time leaves a different calendar and fails. The math operations also compare the polynomial they were given, because differentiating drops the constant, so a call on the wrong polynomial can return the right derivative. For the calculator, [`same_work`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py) adds one more condition: the expression must be the reference's, up to order and spacing, so a bare answer, with the number already worked out, fails.
+
 For a task where no tool fits, a reply earns 1 only if it
 
 - isn't empty or only whitespace,
