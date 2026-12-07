@@ -678,7 +678,7 @@ Then it timed 100 steps on the A100. The median step takes 20.1 seconds, most of
 
 Last, the steps. Priced at 33.3 seconds a step, the budgets, 6 hours per seed experiment (one seed's RL run and its two controls, trained and scored; [§4](#seeds)) and \\$34 for the three, allow 180 steps, and stage 2's \\$15 for its three runs allows 170. Stage 2, the second round of runs ([§7](#one-change)), trains for as many steps as the runs it's compared with, so every run gets 170 steps. On 170 steps the gate's figure is the 228 above. The timing and budget printouts are in Milestone 1's capture, [`milestone1.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-11-25-milestone1/outputs/milestone1.txt).
 
-So the start passed: it has real mistakes to learn from, enough mixed groups for GRPO, and settings that fit the budget.
+So RL runs from start A. The 80% rule, checked first, already pointed there, and start A also passes the gate on the final 170 steps, with about 228 informative groups expected against 200. It has real mistakes to learn from, enough mixed groups for GRPO, and settings that fit the budget.
 
 ---
 
