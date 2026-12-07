@@ -222,6 +222,105 @@ In [post 8](/posts/llm-architectures-learning-from-rewards/) I used GRPO to teac
 
 Here I reuse the same loop for tool calling. The main difference is how we decide whether an answer is right.
 
+#### The GRPO loop, step by step {#the-grpo-loop}
+
+Before the details, here's the whole loop in one place. It helps to keep three loops apart, because mixing them up is what makes PPO and GRPO hard to follow:
+
+1. **Outer steps.** Sample fresh replies, score them and update the model. A run takes 170 of them, and "step" on its own in this post means one of these.
+2. **Inner steps.** Updates on the replies one outer step sampled, before sampling again.
+3. **Token generation.** The model writing a reply one token at a time, up to 512 tokens.
+
+##### One outer step
+
+Every outer step starts from the current model: the start, plus RL's own LoRA adapter as trained so far. Then:
+
+1. **Draw prompts**: 16 of them, from the training tasks.
+2. **Sample replies**: eight to each prompt, 128 in all. Each prompt's eight replies are its group.
+3. **Score them**: the reward gives each reply 1 or 0.
+4. **Compare within each group**: each reply gets an **advantage**, a number saying how much better or worse it did than the rest of its group.
+5. **Update**: take K inner steps on these 128 replies. Here K = 1.
+6. **Repeat**: the next outer step samples fresh replies from the updated model.
+
+So generation makes the training data, and the reward says which of it to reinforce. Unlike SFT, nothing here needs a written-out right reply to train on. The model trains on its own replies, and the reward only has to score them.
+
+Here's one prompt from a real step. At RL seed 1's first step, one of the 16 prompts asked the model to create a contact, Farid Tanaka, while offering only `get_calendar_event`, which looks up calendar events, so the right answer was to decline. One of its eight replies declined and seven called a contacts tool that wasn't on offer. The reward gave the decline 1 and each call 0. Measured against its group, the decline, the only right reply, gets a large positive advantage, +2.47, and each call a small negative one, −0.35 ([How GRPO learns from a group](#one-group-of-eight) has the formula and the whole group). A group that's half right spreads the push evenly: in post 8's group for 46 × 32, with four right answers and four wrong, each right answer got +0.935 and each wrong one −0.935 ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)).
+
+Scoring and advantages don't change the model yet. That happens in the inner steps.
+
+##### What an inner step is
+
+An inner step is one gradient step, one optimizer update, on replies that were already sampled. The 128 replies of one outer step could be trained on once, twice or four times before sampling again, and K is that number. Changing K changes how many updates one batch of replies gets, not how many replies are sampled.
+
+The second inner step samples nothing new. It reuses the same replies, but the model's probabilities have moved because of the first. So the update tracks how far each token has moved since it was sampled with its **probability ratio**: the token's probability under the model being trained, divided by its probability under the model that sampled the reply. PPO's **clip**, which GRPO keeps, limits how much the objective can gain from moving a ratio more than 0.2 away from 1 (below 0.8 or above 1.2) in the direction the token's advantage favors.
+
+Here's one token in a right reply, followed through two inner steps. The numbers are made up for illustration:
+
+| When (hypothetical) | The token's probability | Its ratio |
+| --- | --- | --- |
+| before inner step 1 | 10% | 1.0 |
+| after inner step 1 | 11.5% | 1.15 |
+| after inner step 2 | 13.0% | 1.30 |
+
+At inner step 1 the ratio is 1. At inner step 2 it's 1.15, still inside 1.2, so the objective still rewards making this token more likely. After inner step 2 it's 1.30, past 1.2, so a third inner step would gain nothing from pushing this token higher, although updates made for other tokens could still move it. Real updates aren't this smooth. In post 8, one update on the 46 × 32 group moved the ratios to between 0.0001 and 1.4386, well outside 0.8 to 1.2, because the clip takes away the reason to push a token further without stopping it there ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)).
+
+This post takes one inner step, so every ratio is exactly 1 and the clip never acts. [Training setup](#training-setup) says how the code makes that so, and why the model still learns.
+
+##### Why not more inner steps?
+
+It's a trade-off. With K = 1, every update uses replies fresh from the model being updated, but every update needs a new round of sampling. A larger K, say 4, gets more updates out of one batch, but every update after the first trains on replies from a model that's more and more out of date, and the model can drift further from the one that sampled them. The clip limits that risk without removing it. Post 8 took one inner step, as DeepSeekMath's GRPO did, and so does this post.
+
+##### The loop in code
+
+Here's a simplified sketch of a run in Python. It follows the real code, [`run_grpo` and `grpo_update`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) in `rlrun.py` and [`grpo_objective`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/grpo.py) in `grpo.py`, but leaves out micro-batches, padding and logging. `logp` holds the log-probability, the log of the probability, of each token in each reply:
+
+```python
+for step in range(170):                          # outer steps
+    prompts = draw_prompts(step, n=16)
+    replies = sample(model, prompts, per_prompt=8)   # 128 replies
+    rewards = score(prompts, replies)            # 1 or 0 each
+    adv = group_advantages(rewards)              # one per reply, shared by its tokens
+
+    with torch.no_grad():                        # the reference model: no gradients
+        ref_logp = logprobs(model_with_adapter_off, prompts, replies)
+
+    for k in range(K):                           # inner steps; K = 1 here
+        logp = logprobs(model, prompts, replies)     # carries gradients
+        if k == 0:
+            old_logp = logp.detach()             # a frozen copy of the first pass
+        ratio = torch.exp(logp - old_logp)       # exactly 1 when k == 0
+        surrogate = torch.minimum(ratio * adv, ratio.clamp(0.8, 1.2) * adv)
+        kl = torch.exp(ref_logp - logp) - (ref_logp - logp) - 1   # per token
+        loss = -mean_over_replies(mean_over_tokens(surrogate - 0.04 * kl))
+        loss.backward()
+        optimizer.step()
+        optimizer.zero_grad()
+```
+
+`surrogate` is the clipped term: each token's ratio times its reply's advantage, with the clip applied. `kl` is the KL term, estimated token by token and weighted by $$\beta$$, the KL weight, 0.04. The loss averages each reply's tokens, then the replies, and its minus sign turns "raise the objective" into "lower the loss".
+
+Two different models sit behind those numbers:
+
+- **The model that sampled the batch** gives the ratio's denominator, `old_logp`. In this code it's a frozen copy of the first inner step's own forward pass rather than the sampling code's numbers ([Training setup](#training-setup) explains why).
+- **The reference model** gives `ref_logp`. It's the start with RL's adapter switched off, and it stays fixed for the whole run. The KL term pulls toward it.
+
+The first moves with every outer step and the second never does.
+
+##### Steps, turns and tokens
+
+"Step" gets used for several different things. In this post a reply is one turn with at most one call, so some of these coincide, but they come apart once a task takes several calls ([what's next](#whats-next)):
+
+<!-- TABLE CHECKED: r1c-settings -->
+
+| Term | What it means | In this post |
+| --- | --- | --- |
+| Outer step | one round of sampling, scoring and updating | step 1 of 170, the step the Farid Tanaka group came from |
+| Inner step | one optimizer update on the sampled batch | 1 per outer step (K = 1) |
+| Tool call | one action the model asks a tool to run | a reply's one call, such as `get_calendar_event`, which the checker runs after sampling to score the reply |
+| Assistant turn | one reply from the model: a call, a question or a final answer | one reply: a call or a decline |
+| Token generation step | predicting the next token while writing a reply | up to 512 per reply |
+
+One way to hold the whole loop in mind is as two phases. First the model collects experience: it tries the tasks and the reward scores what it did. Then it learns from that experience: it compares replies within each group, works out their advantages and updates once or more on them. The outer loop repeats both with fresh experience, and the inner loop sets how many times the model learns from one batch before collecting more. For tool calls, what changes is the scoring, which comes next.
+
 #### How the reward works {#what-a-decline-must-look-like}
 
 Each training prompt is one of our tasks: a system turn that lists the tools on offer as JSON schemas and says how to write a call, then the user's request, just as in [post 9 §1](/posts/llm-architectures-teaching-tool-calls/#what-a-tool-call-is). The model has two choices: call a tool that can do the job, or decline when none of the tools on offer can.
@@ -368,7 +467,7 @@ For each prompt, GRPO samples eight replies and gives each a reward of 0 or 1. I
 | $$\bar r$$ | the group's mean reward | the share of the 8 that are right |
 | $$\sigma$$ | the group's standard deviation of rewards | 0 when all 8 agree |
 | $$\varepsilon$$ | a tiny constant, so an all-equal group never divides by zero | matters only when $$\sigma = 0$$ |
-| $$\hat A_i$$ | reply $$i$$'s **advantage**: how far its reward sits from the group's | positive for right replies in a mixed group |
+| $$\hat A_i$$ | reply $$i$$'s advantage: how far its reward sits from the group's | positive for right replies in a mixed group |
 
 $$\hat A_i = \frac{r_i - \bar r}{\sigma + \varepsilon}$$
 
@@ -390,7 +489,7 @@ GRPO learns by comparing replies within a group. When all eight replies get the 
 
 There's one nuance: a zero advantage doesn't always mean a zero update.
 
-The reward gives no gradient when every reply in a group has the same score. But the loss here also keeps post 8's **KL term**, a penalty for drifting from a fixed **reference model**, measured token by token with KL (Kullback-Leibler) divergence, a measure of how far apart two probability distributions are ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)).
+The reward gives no gradient when every reply in a group has the same score. But the loss here also keeps post 8's **KL term**, a penalty for drifting from a fixed reference model, measured token by token with KL (Kullback-Leibler) divergence, a measure of how far apart two probability distributions are ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)).
 
 Unlike the reward, the KL term can still contribute a gradient when every reply gets the same reward, pulling the model back toward the reference. It can also contribute nothing: its gradient is zero wherever the model still matches the reference, as at RL's first step, when the new adapter's added weights are still all zero.
 
@@ -398,7 +497,7 @@ This also explains a line in the DAPO paper: "A zero advantage results in zero p
 
 So mixed groups are what the reward learns from, but not every part of an update comes from the reward.
 
-#### Training setup
+#### Training setup {#training-setup}
 
 **Starting model and reference.** RL starts from post 9's Qwen2.5-1.5B base model after SFT. In post 8 the reference model was the instruct model with its LoRA adapter switched off; this time I want RL to build on what SFT already learned.
 
@@ -410,7 +509,7 @@ I then add a fresh LoRA adapter for RL to train. Like post 9's, it sits on every
 
 - **LoRA rank and alpha.** A LoRA adapter is two small matrices whose product is added to a weight matrix. Its **rank** is their inner width, which sets their size, and **alpha** scales the adapter's contribution by alpha / rank ([post 6](/posts/llm-architectures-lora/)).
 - **Temperature.** Controls how random sampling is: it divides the model's scores before they're turned into sampling probabilities. At 1, written `T=1` in the printouts, the model samples from its own probabilities unchanged.
-- **Probability ratio and clip.** A token's **probability ratio** is its probability under the model being trained, divided by its probability under the model that sampled the reply, so 1 means unchanged. PPO's **clip**, which GRPO keeps, limits how much the objective can gain from moving a ratio more than 0.2 away from 1 in the direction the token's advantage favors: past that point the token gets no further push.
+- **Probability ratio and clip.** A token's probability ratio is its probability under the model being trained, divided by its probability under the model that sampled the reply, so 1 means unchanged. PPO's clip, which GRPO keeps, limits how much the objective can gain from moving a ratio more than 0.2 away from 1 in the direction the token's advantage favors: past that point the token gets no further push.
 - **Inner steps.** The gradient steps taken on one batch of sampled replies before sampling again.
 
 For more on GRPO, the KL term and the clip, see [post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update).
@@ -1251,6 +1350,8 @@ Every command also has a `--quick` mode that runs the whole pipeline end to end 
 This experiment showed that RL can teach a small model better decisions about calling a tool from an outcome reward alone. It also showed that when right answers are available, SFT can learn the same behavior faster. So this post hasn't found anything a reward does that demonstrations couldn't. The next two posts look where that might change.
 
 **Post 11: several steps.** So far every task has been one reply: make the right call, or decline. Post 11 lets one call feed the next: a tool's result comes back into the conversation, and the model uses it for its next step. That's where the near misses this post left out belong, the ones where the tool offered does a step of the job (find the document, then rename it). It's also where a request that's missing a value can be answered properly, by asking the user, since a conversation with several turns lets the user reply and the reward can score the whole exchange. I want to see whether RL can learn from how a whole interaction ends, and whether that gives it an edge over SFT when good sequences are harder to write down.
+
+I expect [the GRPO loop](#the-grpo-loop) to change little for that, and the sampling a lot. Each of a task's eight samples becomes a **trajectory**, the model's turns and the tools' results in order: say a call to `search_documents`, the documents it returns, a call to `rename_document` on the one it found, the tool's confirmation, and a final reply. Each trajectory would run in its own fresh copy of the made-up world, as the checker's calls already do, and the reward would score how it ended. The advantages compare the eight trajectories, and the update computes log-probabilities for every token the model wrote, in the context it actually saw at each turn. The inner steps don't run the tools again. They reuse the results recorded during sampling, so the model learns from what actually happened rather than from new outcomes made up during the update. A trajectory with five tool calls isn't five inner steps either: eight such trajectories and one inner step on all of them still make one outer step. The new work is in the sampling: running the tools between the model's turns.
 
 **Post 12: new calls, or likelier ones?** When RL improves a model, does it teach calls the model couldn't write before, or does it make the ones it could already sample into its first choice? For math, Yue et al. found that RL "increases the likelihood of sampling correct responses at low k, but narrows the model's overall coverage" ([Yue et al. §3.1](#references)), where $$k$$ is the number of samples drawn per problem, and they measured the narrowing at 128 to 1,024 samples, so this post's 8 couldn't test it; every arm's sampled replies are saved for that. Post 12 also takes the comparison this post left out, whether SFT before RL helps a model that already calls: the instruct model after SFT against the instruct model with no SFT, under the same task set, reward and reading rules.
 
