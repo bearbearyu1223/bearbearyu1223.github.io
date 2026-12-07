@@ -76,7 +76,16 @@ Three sets of data are involved, each with one job, and no model ever trains on 
 
 So the start learned tool calling from ToolACE, and everything this post trains it further on is new to it. Each RL step draws 16 prompts from the train splits at fixed weights per kind of task ([§3](#what-each-step-trains-on)), so a run sees 2,720 prompts, each at most once: about 408 of the 1,000 one-tool items where the tool fits, about as many of the 1,000 where it doesn't, and the rest from post 9's tasks, a different subset for each seed. RL gets only the prompt, and the reward checks its replies against the reference call; SFT on the same prompts trains on exactly those 2,720, with the reference answers written out.
 
-Two of those tests carry the one-tool question, and they don't measure the same thing. **Our one-tool test** is a separate set from our tasks: 1,000 held-out items from my own task generator, each offering a single tool, 500 where that tool fits and 500 where it doesn't. **BFCL** is never trained on, and its one-function items are 540 that need a call and 216 irrelevance items. The start errs in opposite directions on the two. On our one-tool test it calls too often: on 458 to 492 of the 500 items where the tool fits, and also on 322 to 441 of the 500 where it doesn't. On BFCL it calls too rarely, on 10.1% of the one-function items that need a call. So post 9's one-function habit shows only on BFCL, and whether RL reads the tool is answered on our test, where the start's problem is calling too much ([§3](#the-start)).
+Our tasks and our one-tool test both come from my own task generator, but they ask different questions:
+
+| | **Our tasks** (from post 9) | **Our one-tool test** (new in this post) |
+|---|---|---|
+| tools offered per item | 3 to 5 | exactly 1 |
+| the 1,000 test items | 600 choose+fill and 200 tricky arguments, which need a call; 200 where no tool fits | 500 where the one tool fits; 500 where it doesn't, 250 of them near misses |
+| the question | can the model pick the right tool, fill its arguments, and decline when none fits? | offered one tool, does the model read what it does, and call only when it does the job? |
+| why it's here | the same test as post 9, so the start and every arm are scored as post 9 scored them | post 9's tasks always offer 3 to 5 tools, so a habit about prompts with one tool can't show on them ([§2](#the-task-set)) |
+
+Two of those tests carry the one-tool question, and they don't measure the same thing. **Our one-tool test** is 1,000 held-out items, each offering a single tool, 500 where that tool fits and 500 where it doesn't. **BFCL** is never trained on, and its one-function items are 540 that need a call and 216 irrelevance items. The start errs in opposite directions on the two. On our one-tool test it calls too often: on 458 to 492 of the 500 items where the tool fits, and also on 322 to 441 of the 500 where it doesn't. On BFCL it calls too rarely, on 10.1% of the one-function items that need a call. So post 9's one-function habit shows only on BFCL, and whether RL reads the tool is answered on our test, where the start's problem is calling too much ([§3](#the-start)).
 
 ### What I found {#the-short-version}
 
