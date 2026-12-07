@@ -215,7 +215,9 @@ Here I reuse the same loop for tool calling. The main difference is how we decid
 
 #### How the reward works {#what-a-decline-must-look-like}
 
-Each prompt is one of our tasks: a system turn that lists the tools on offer as JSON schemas and says how to write a call, then the user's request, exactly as in [post 9 §1](/posts/llm-architectures-teaching-tool-calls/#what-a-tool-call-is). The model must either call a tool that can do the job or decline when none of the tools on offer can. Here's one of the tasks RL trains on, offering a single tool, from [`_r1`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py), which [`cmd_grpo_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) calls:
+Each training prompt is one of our tasks: a system turn that lists the tools on offer as JSON schemas and says how to write a call, then the user's request, just as in [post 9 §1](/posts/llm-architectures-teaching-tool-calls/#what-a-tool-call-is). The model has two choices: call a tool that can do the job, or decline when none of the tools on offer can.
+
+The reward is simple: 1 for a right decision, 0 otherwise. Deciding whether a reply is right takes a little more work. Here's one of the tasks RL trains on, offering a single tool, from [`_r1`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py) in [`tinytools/src/tinytools/rlreport.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py), which [`cmd_grpo_report`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) calls:
 
 <!-- RECEIPT: r1a -->
 ```text
@@ -230,9 +232,13 @@ Each prompt is one of our tasks: a system turn that lists the tools on offer as 
                                      else 0
 ```
 
-The request is a contacts job and the only tool on offer looks up calendar events, so the right answer is to decline. In the reward line, `<|im_end|>` is the token that ends a turn, and the cap is the most tokens a reply may run to (512 here) before it's cut off.
+The user wants to create a contact, but the only tool on offer looks up calendar events. Calling it wouldn't help, so the model should decline. In the reward line, `<|im_end|>` is the token that ends a turn, and the cap is the most tokens a reply may run to (512 here) before it's cut off.
 
-For a task that needs a call, the reward uses post 9's checker, **execution match** ([post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call)). "Execution" sounds bigger than it is. No call touches a real calendar or a real file. <mark class="hl hl-concept" id="hl-e1b592" markdown="span">Each tool is a short Python function in [`tools/__init__.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/tools/__init__.py), and they all work on one small made-up world: a calendar, a contact list and a set of documents, each loaded from a JSON file, plus a fixed clock for requests like "next Tuesday". A document, for example, is a record like `{"id": "doc-003", "title": "Q3 sales report", "updated": "2025-08-02"}`, and this is the whole of `search_documents`: it returns every document whose title contains all the query's words, ignoring case and filler words such as "the" or "document".</mark>
+For a task that needs a call, the reward uses **execution match**, the checker I built in [post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call).
+
+##### Checking a tool call by what it does
+
+Execution match sounds more complicated than it is. No call touches a real calendar, contact list or document. <mark class="hl hl-concept" id="hl-e1b592" markdown="span">Each tool is a short Python function in [`tools/__init__.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/tools/__init__.py), and they all work on one small made-up world: a calendar, a contact list and a set of documents, each loaded from a JSON file, plus a fixed clock for requests like "next Tuesday". A document, for example, is a record like `{"id": "doc-003", "title": "Q3 sales report", "updated": "2025-08-02"}`, and this is the whole of `search_documents`: it returns every document whose title contains all the query's words, ignoring case and filler words such as "the" or "document".</mark>
 
 ```python
 def _search_documents(state: State, query: str) -> dict:
@@ -241,42 +247,40 @@ def _search_documents(state: State, query: str) -> dict:
     return {"documents": copy.deepcopy(hits)}
 ```
 
-A tool that changes something changes that copy of the world. `create_calendar_event` checks its arguments and appends one event to the calendar:
+Tools that change records work the same way, on that made-up world. `create_calendar_event`, for example, checks the title, date, start time and duration before it adds the event to the calendar. Its code is in the same file.
 
-```python
-def _create_calendar_event(state: State, title: str, date: str, start_time: str,
-                           duration_minutes: int = 60, attendees: list[str] | None = None) -> dict:
-    if not title:
-        raise ToolError("title is empty")
-    if not 1 <= duration_minutes <= 24 * 60:
-        raise ToolError("duration_minutes must be between 1 and 1440")
-    event = {"id": f"evt-{len(state.calendar) + 1:03d}", "date": _date(date),
-             "start_time": _time(start_time), "duration_minutes": duration_minutes,
-             "title": title, "attendees": list(attendees or [])}
-    state.calendar.append(event)
-    return {"created": copy.deepcopy(event)}
-```
+To check a reply, the checker:
 
-To check a reply, the checker loads a fresh copy of the world and runs the reference call on it, loads another fresh copy and runs the model's call on it, and compares what the two calls did. The reply is right if it calls the same tool, the tool doesn't return an error (a date it can't read, say), and the two outcomes are the same. What "the same" means depends on what the tool does:
+1. loads a fresh copy of the world and runs the reference call on it,
+2. loads another fresh copy and runs the model's call on it,
+3. compares the results.
 
-| Tool | Compared after the call | So this fails |
+A call passes only if it uses the right tool, the tool doesn't return an error (a date it can't read, say), and the outcome is the same as the reference's. What counts as the same outcome depends on the tool:
+
+| Tool | What the checker compares | So this fails |
 |---|---|---|
-| `calculator` | the number, and the expression up to order and spacing | for "What is 348 times 27?", a call with just `"9396"` instead of `"348 * 27"`: the right number, but the model did the arithmetic itself |
-| the searches: `search_contacts`, `get_calendar_event`, `search_documents` | the set of records found | for "Find the Q3 sales report.", searching for `"sales report"`: it finds the Q3 report, but the Q1, Q2 and Q4 reports too |
-| `create_calendar_event` | the whole calendar: every event's date, start time, duration, title and attendees | for "Put 'Budget sync' on my calendar for 2026-03-17 at 15:00 for 90 minutes.", a call that creates it at 16:00: the calendar afterwards differs by that one event |
-| this post's nine operations that change records: reschedule or cancel an event; add, update or delete a contact; create, delete, rename or share a document | the whole world: calendar, contacts and documents | for "Change Maria Garcia's phone number to +1-555-000-1234.", a call that changes David Chen's phone instead, or Maria's phone and her team too |
+| `calculator` | the number, and the expression, which may differ from the reference's only in small ways such as the order of the numbers in a sum or product, spacing, extra brackets or a `* 1` | for "What is 348 times 27?", a call with just `"9396"` instead of `"348 * 27"`: the right number, but the model did the arithmetic itself |
+| the searches: `search_contacts`, `get_calendar_event`, `search_documents` | the exact set of records found | for "Find the Q3 sales report.", searching for `"sales report"`: it finds the Q3 report, but the Q1, Q2 and Q4 reports too |
+| `create_calendar_event` | the whole calendar after the call: every event's date, start time, duration, title and attendees | for "Put 'Budget sync' on my calendar for 2026-03-17 at 15:00 for 90 minutes.", a call that creates it at 16:00: the calendar afterwards differs by that one event |
+| this post's nine operations that change records: reschedule or cancel an event; add, update or delete a contact; create, delete, rename or share a document | the whole world after the call: calendar, contacts and documents | for "Change Maria Garcia's phone number to +1-555-000-1234.", a call that changes David Chen's phone instead, or Maria's phone and her team too |
 | this post's three math operations: `differentiate`, `integrate`, `factor_polynomial` | the answer, and the polynomial the model passed in | for "Differentiate x² + 5.", a call that passes x² + 7 instead: it returns the right answer, 2x, since a constant differentiates to 0, but from the wrong polynomial |
 
-The math tools don't call a math library. They run on a small module of my own, [`poly.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/poly.py), in plain Python. It reads a polynomial into a table of powers and their coefficients, x² + 5 as {2: 1, 0: 5}, applies the textbook rule, and writes the result back as text in one fixed form, so two equal polynomials always come out as the same text and comparing them is comparing strings. Differentiating is one line, the power rule: each term c·xᵏ becomes c·k·xᵏ⁻¹, and the constant, with k = 0, drops out:
+Each of these comparisons catches a mistake that checking only the final answer would miss.
+
+For the three math tools I wrote a small Python module, [`poly.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/poly.py), instead of using a math library. It represents a polynomial as a table of powers and their coefficients: x² + 5 becomes {2: 1, 0: 5}. Differentiating is one line, the power rule: each term c·xᵏ becomes c·k·xᵏ⁻¹, and the constant, with k = 0, drops out:
 
 ```python
 def differentiate(p: dict) -> dict:
     return {k - 1: c * k for k, c in p.items() if k > 0}
 ```
 
-The calculator works the same way: it reads the expression as a syntax tree and computes it with Python's own arithmetic. It deliberately doesn't use `eval`, Python's built-in that runs any string as code: the expression comes from the model, and `eval` would run whatever it wrote, including a command to delete files. Walking the tree instead allows only numbers, brackets and the arithmetic operators, and anything else is an error.
+The result is written back as text in one fixed form, so two equal polynomials always come out as the same text and comparing them is straightforward.
 
-Comparing outcomes instead of text means a call can be written differently from the reference and still be right. Two calls checked this way, from post 9's [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py): the first writes the multiplication the other way round and passes; the second searches for "sales report", finds the right document plus three others, and fails:
+The calculator is restricted too. It reads the expression as a syntax tree and computes only numbers, brackets and the arithmetic operators; anything else is an error. I deliberately avoided `eval`, Python's built-in that runs any string as code: the expression comes from the model, and `eval` would run whatever it wrote, including a command to delete files.
+
+##### Why compare execution results instead of exact text?
+
+Two calls can look different and do exactly the same thing. Post 9's [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) checks two calls both ways, by **exact match**, which compares a call's text with the reference's, and by execution match. The first writes the multiplication the other way round: exact match rejects it, and execution match accepts it, because both expressions compute the same number and swapping the numbers in a multiplication doesn't change the work. The second searches for "sales report": it finds the requested document, but three others too, so its search was too broad and it fails both:
 
 <!-- RECEIPT: r1c-execmatch -->
 ```text
@@ -319,17 +323,30 @@ Call 3: fails both: a broader search that includes the answer
 
 The checker's own code is [`run` and `_execution`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py) in `checkers.py`.
 
-The reward is the **strict** reading, which counts a call only between `<tool_call>` tags. Post 9 also scored a more lenient **tag-free** reading, which counts a call's JSON written without the tags, because the untrained base model sometimes wrote calls that way. It's still reported here for comparison, and never rewarded.
+The reward uses the **strict** reading, which counts a call only between `<tool_call>` tags. In post 9 I also scored a more lenient **tag-free** reading, which counts a call's JSON written without the tags, because the untrained base model sometimes wrote calls that way. The reward never reads calls that way; I still report the tag-free reading for comparison.
+
+##### What counts as a valid decline?
 
 For a task where no tool fits, a reply earns 1 only if it
 
 - isn't empty or only whitespace,
 - has no `<tool_call>` tag, and no tag that fails to parse,
-- ends at `<|im_end|>` before the token cap.
+- ends at `<|im_end|>` before the 512-token cap.
 
-Everything else earns 0.
+Everything else earns 0. Nothing checks what the reply says: any reply that passes those three tests counts as a decline.
 
-These requirements matter, because a reward gets optimized. Post 9 built its search check with that in mind: a check that passed a broad search could have taught the model to search broadly ([post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call)). If the reward only checked for a missing `<tool_call>` tag, the model could earn it with an empty reply, or with one that rambles until the cap cuts it off. Post 9 counted 7 of the untrained instruct model's irrelevance replies as declines although they were cut off at the cap before writing a tag ([post 9 §3](/posts/llm-architectures-teaching-tool-calls/#before-training)). That was fine for a measurement and would be a loophole in a reward. I want to reward a real decision to decline. [§4](#the-reward-and-the-controls) runs the reward on a fixed table of example replies, and [§5](#what-training-looked-like) counts how many rewarded declines are under 5 tokens long, in case the model finds the shortest decline that still passes.
+##### Why these details matter
+
+A model trained with RL will push up whatever reward we give it, including through shortcuts we didn't intend. If the checker passed any search that included the requested document, the model could learn to search broadly instead of finding the precise result. That's why post 9's checker compares the complete set of search results ([post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call)).
+
+Declining has the same risk. If the reward only checked for a missing `<tool_call>` tag, the model could earn it with an empty reply, or with one that rambles until the cap cuts it off. Post 9 counted 7 of the untrained instruct model's irrelevance replies as declines although they were cut off at the cap before writing a tag ([post 9 §3](/posts/llm-architectures-teaching-tool-calls/#before-training)). That was fine for a measurement and would be a loophole in a reward. Here a decline has to be a finished reply that ends its own turn.
+
+I also added two checks for behavior I didn't intend:
+
+- [§4](#the-reward-and-the-controls) runs the reward on a fixed table of example replies, to confirm it scores each one as intended.
+- [§5](#what-training-looked-like) counts how many rewarded declines are under 5 tokens long, in case the model finds the shortest decline that still passes.
+
+A reward is only as good as the behavior it measures. Execution match rewards a call for what it does rather than for how plausible it looks, and the decline rules keep empty or unfinished replies from earning anything.
 
 #### How GRPO learns from a group {#one-group-of-eight}
 
