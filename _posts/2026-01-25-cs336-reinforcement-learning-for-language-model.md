@@ -877,10 +877,10 @@ Input: initial model π_θ, reward function R, questions D
 
 | Equation | Name | Plain English |
 |----------|------|---------------|
-| $\nabla_\theta J = \mathbb{E}_{\tau}[\sum_t \nabla_\theta \log \pi_\theta(a_t \mid s_t) \cdot R(\tau)]$ | Policy Gradient | "Increase probability of tokens that led to high rewards" |
-| $\nabla_\theta J = \mathbb{E}_{\tau}[\sum_t \nabla_\theta \log \pi_\theta(a_t \mid s_t) \cdot (R(\tau) - b)]$ | Baselined Policy Gradient | "Reinforce better-than-expected, discourage worse-than-expected" |
-| $A^{(i)} = \frac{r^{(i)} - \text{mean}(r)}{\text{std}(r)}$ | GRPO Advantage | "Compare this response to its siblings" |
-| $\min(\rho_t \cdot A, \text{clip}(\rho_t) \cdot A)$ | Clipped Objective | "Update conservatively — don't change too much at once" |
+| $$\nabla_\theta J = \mathbb{E}_{\tau}[\sum_t \nabla_\theta \log \pi_\theta(a_t \mid s_t) \cdot R(\tau)]$$ | Policy Gradient | "Increase probability of tokens that led to high rewards" |
+| $$\nabla_\theta J = \mathbb{E}_{\tau}[\sum_t \nabla_\theta \log \pi_\theta(a_t \mid s_t) \cdot (R(\tau) - b)]$$ | Baselined Policy Gradient | "Reinforce better-than-expected, discourage worse-than-expected" |
+| $$A^{(i)} = \frac{r^{(i)} - \text{mean}(r)}{\text{std}(r)}$$ | GRPO Advantage | "Compare this response to its siblings" |
+| $$\min(\rho_t \cdot A, \text{clip}(\rho_t) \cdot A)$$ | Clipped Objective | "Update conservatively — don't change too much at once" |
 
 #### The PyTorch Connection
 
