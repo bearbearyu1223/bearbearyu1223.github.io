@@ -915,6 +915,45 @@ The key steps are:
 4. Take the minimum of clipped and unclipped objectives
 5. Maximize (so we minimize the negative)
 
+The loss alone doesn't change the model. The parameters move in the training loop around it, which follows [The Complete GRPO Algorithm](#the-complete-grpo-algorithm) line by line:
+
+```python
+optimizer = torch.optim.AdamW(model.parameters(), lr=1e-5)
+
+for step in range(n_grpo_steps):
+    questions = sample_questions(train_set, batch_size)
+
+    # Lines 4-10: sample G responses per question from the current model,
+    # score them, and normalize rewards within each group
+    model.eval()
+    with torch.no_grad():
+        batch = generate(model, questions, num_samples=G)        # B*G responses
+        rewards = reward_fn(batch)                               # shape (B*G,)
+        r = rewards.view(-1, G)                                  # one row per question
+        advantages = (r - r.mean(dim=1, keepdim=True)) / (r.std(dim=1, keepdim=True) + 1e-6)
+        advantages = advantages.view(-1, 1)                      # one per response, broadcast over its tokens
+
+        # π_θ_old: log-probs of the sampled tokens before any update, frozen
+        old_log_probs = get_log_probs(model(batch["input_ids"]), batch["input_ids"])
+
+    # Lines 13-14: several gradient steps on the same rollouts
+    model.train()
+    for train_step in range(n_train_steps_per_rollout_batch):
+        loss = compute_grpo_loss(model, batch, old_log_probs, advantages)
+
+        optimizer.zero_grad()        # clear gradients from the previous step
+        loss.backward()              # gradients of the loss w.r.t. every parameter
+        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+        optimizer.step()             # θ ← θ - lr · (AdamW-scaled) gradient
+```
+
+Three things to notice:
+- Everything inside `torch.no_grad()` is data, not something to train on: the responses, rewards, advantages and old log-probabilities are fixed for this batch. Only `compute_grpo_loss` builds a graph back to the parameters.
+- On the first inner step the model hasn't moved yet, so every ratio is exactly 1 and the clip does nothing. From the second step on, the model has changed but the rollouts haven't, and the clip keeps it from drifting too far from $\pi_{\theta_{\text{old}}}$.
+- With `n_train_steps_per_rollout_batch = 1` you could skip the separate `old_log_probs` pass and use `log_probs.detach()` from the same forward pass; it gives the same ratio of 1.
+
+A real implementation also masks out the prompt and padding tokens so the loss averages over response tokens only; the sketch above leaves that out to keep the update step visible.
+
 The math may look intimidating at first, but the core ideas are simple:
 - **Try things** (sample trajectories)
 - **See what works** (check rewards)
