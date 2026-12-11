@@ -17,6 +17,10 @@ Used by the blog repo AND the demo repo (llm-architectures-refresher/.claude/set
     * denied if a reviewed post (or its figures) in the pushed commits is not approved on the publish page at
       its current content, or has uncommitted edits (the approval would not match what gets pushed);
     * otherwise a permission prompt that says which posts go LIVE and which stay hidden.
+- A push from a git worktree of the blog or demo repo is gated exactly like one from the repo itself: the
+  pushed commit is resolved in the worktree, and must be an ancestor of the blog checkout's HEAD (the version Han
+  approved). A push from a separate clone of either repo (same remote URL), or one that redirects git with
+  --git-dir / --work-tree / GIT_DIR / GIT_WORK_TREE, is denied: push from the checkout itself.
 - `git push` from the demo repo: always a permission prompt listing the commits.
 - Force pushes, `published:` flips are not special-cased beyond the above: any push asks.
 - Agents may not write .publish/*/approvals.json or call the publish page's approve/revoke endpoints.
@@ -62,8 +66,37 @@ def toplevel(path: str) -> Path | None:
     return Path(r.stdout.strip()).resolve() if r.returncode == 0 else None
 
 
+def main_repo(path: Path | str | None) -> Path | None:
+    """The repo a checkout belongs to: a worktree maps to the repo whose .git it shares."""
+    if path is None:
+        return None
+    r = subprocess.run(["git", "-C", str(path), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                       capture_output=True, text=True)
+    if r.returncode:
+        return None
+    common = Path(r.stdout.strip()).resolve()
+    return common.parent if common.name == ".git" else common
+
+
+def remote_urls(path: Path | str | None) -> set[str]:
+    """The checkout's remote URLs, normalised (no trailing / or .git, lower case)."""
+    if path is None:
+        return set()
+    r = subprocess.run(["git", "-C", str(path), "remote", "-v"], capture_output=True, text=True)
+    urls = set()
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            urls.add(parts[1].rstrip("/").removesuffix(".git").lower())
+    return urls
+
+
+REDIRECT = re.compile(r"(^|\s)(--git-dir|--work-tree|GIT_DIR=|GIT_WORK_TREE=|GIT_COMMON_DIR=)")
+
+
 def push_targets(cmd: str, cwd: str) -> list[tuple[Path | None, list[str]]]:
-    """(repo, push args) for each `git ... push` in the command, following `cd X &&` and `git -C X`."""
+    """(checkout, push args) for each `git ... push` in the command, following `cd X &&` and `git -C X`.
+    The checkout may be a worktree; main_repo() maps it to its repo."""
     out = []
     here = cwd
     for part in re.split(r"&&|\|\||;|\n", cmd):
@@ -98,7 +131,7 @@ def push_targets(cmd: str, cwd: str) -> list[tuple[Path | None, list[str]]]:
 PUSH_OPTS_WITH_VALUE = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
 
 
-def pushed_commit(args: list[str]) -> tuple[str, str]:
+def pushed_commit(args: list[str], where: Path) -> tuple[str, str]:
     """(commit sha, how it was named) that this push sends to the upstream branch.
 
     `git push` / `git push origin` send HEAD; `git push origin <src>:<dst>` or `git push origin <src>` send <src>.
@@ -106,7 +139,7 @@ def pushed_commit(args: list[str]) -> tuple[str, str]:
     unpushed, the strict reading).
     """
     if any(a in ("--all", "--mirror", "--tags") for a in args):
-        return desk.git(BLOG, "rev-parse", "HEAD").strip(), "HEAD"
+        return desk.git(where, "rev-parse", "HEAD").strip(), "HEAD"
     pos, skip = [], False
     for a in args:
         if skip:
@@ -120,20 +153,22 @@ def pushed_commit(args: list[str]) -> tuple[str, str]:
         pos.append(a)
     refspecs = pos[1:]
     if len(refspecs) != 1:
-        return desk.git(BLOG, "rev-parse", "HEAD").strip(), "HEAD"
+        return desk.git(where, "rev-parse", "HEAD").strip(), "HEAD"
     src = refspecs[0].lstrip("+").split(":", 1)[0] or "HEAD"
-    sha = desk.git(BLOG, "rev-parse", "--verify", "--quiet", f"{src}^{{commit}}").strip()
+    sha = desk.git(where, "rev-parse", "--verify", "--quiet", f"{src}^{{commit}}").strip()
     if not sha:
-        return desk.git(BLOG, "rev-parse", "HEAD").strip(), "HEAD"
+        return desk.git(where, "rev-parse", "HEAD").strip(), "HEAD"
     return sha, src
 
 
-def gate_blog_push(args: list[str]) -> None:
+def gate_blog_push(args: list[str], where: Path) -> None:
     demo_left = desk.unpushed(DEMO)
     if demo_left:
         decide("deny", f"blog gate: the demo repo has {len(demo_left)} unpushed commit(s). Push "
                        "llm-architectures-refresher first so the post's code links and receipts resolve.")
-    sha, named = pushed_commit(args)
+    sha, named = pushed_commit(args, where)
+    if where != BLOG:
+        named = f"{named} (in worktree {where})"
     head = desk.git(BLOG, "rev-parse", "HEAD").strip()
     partial = sha != head
     if partial and subprocess.run(["git", "-C", str(BLOG), "merge-base", "--is-ancestor", sha, "HEAD"],
@@ -188,9 +223,20 @@ def gate_blog_push(args: list[str]) -> None:
 def gate_bash(cmd: str, cwd: str) -> None:
     if "approvals.json" in cmd or APPROVE_URL.search(cmd):
         decide("deny", "blog gate: approvals are written only by the publish page, when Han taps Approve.")
-    for repo, args in push_targets(cmd, cwd):
+    pushes = push_targets(cmd, cwd)
+    if pushes and REDIRECT.search(cmd):
+        decide("deny", "blog gate: this push points git elsewhere (--git-dir, --work-tree or GIT_DIR); "
+                       "push from the checkout itself so the gate can check what goes out.")
+    for where, args in pushes:
+        repo = main_repo(where)
         if repo == BLOG:
-            gate_blog_push(args)
+            gate_blog_push(args, where)
+        elif repo != DEMO and remote_urls(where) & remote_urls(BLOG):
+            decide("deny", f"blog gate: {where} is a separate clone of the blog. Push from {BLOG} (or a "
+                           "worktree of it) so the approval check applies.")
+        elif repo != DEMO and remote_urls(where) & remote_urls(DEMO):
+            decide("deny", f"blog gate: {where} is a separate clone of llm-architectures-refresher. Push from "
+                           f"{DEMO} (or a worktree of it).")
         elif repo == DEMO:
             log = desk.unpushed(DEMO)
             decide("ask", f"Push {len(log)} commit(s) to llm-architectures-refresher (public code): "
