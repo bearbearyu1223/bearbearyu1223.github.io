@@ -220,6 +220,8 @@ Then [reproducing the experiment](#recipes), [what's next](#whats-next) and [all
 
 In [post 8](/posts/llm-architectures-learning-from-rewards/) I used GRPO to teach a small model multiplication. The training loop was straightforward: give the model a question, sample several answers, score them, and update the model to favor the answers that scored better than their group's average ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)). <mark class="hl hl-concept" id="hl-a47568" markdown="span">Each sampled answer is a **rollout**, and the answers to one prompt are its **group**.</mark>
 
+If RL itself is new to you, my earlier study note, [a beginner's guide to RL for language models](/posts/cs336-reinforcement-learning-for-language-model/), builds up the foundations this post leans on: policy gradients, baselines, GRPO's group-normalized advantage and the clipped objective, with the PyTorch behind each.
+
 Here I reuse the same loop for tool calling. The main difference is how we decide whether an answer is right.
 
 #### The GRPO loop, step by step {#the-grpo-loop}
