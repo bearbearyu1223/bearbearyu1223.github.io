@@ -1241,7 +1241,43 @@ Primary 4, BFCL, is below. These are held-out sets, but not unrelated ones: some
 
 #### Did RL learn to read the offered tool? {#the-verdict}
 
-A higher decline rate alone isn't enough: a model could just call less. That's why [§2](#the-task-set) set two levels and a bar. The verdict's conditions, checked in the order fixed in [§4](#reading-the-verdict), from [`_verdict`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
+Yes. In all three seeds, RL learned to call where the offered tool can do the job and to decline where it can't, and it didn't get there by simply calling less.
+
+A model could raise its declines just by calling less, which is why [§2](#the-task-set) measures discrimination at two levels, each with a shortcut to beat:
+
+- **Tool-level discrimination**, $$D_R$$: does the model call more where the offered tool fits than where it doesn't, on items where the request's job alone can't tell them apart? Its bar is +41.5, what domain identity reaches by recognizing the tool's app.
+- **Operation-level discrimination**, $$D_{\text{near}}$$: can it tell apart two operations of the same app, such as moving a meeting and cancelling it? Recognizing the app scores 0 here.
+
+RL beside the shortcut rules of [§2](#shortcut-rules), in points, with RL's 95% intervals, from [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
+
+<!-- TABLE CHECKED: r5c,r5c-verdict -->
+
+| | $$D_R$$ | $$D_{\text{near}}$$ |
+| --- | --: | --: |
+| RL | +93.1 [+90.8, +95.2] | +92.2 [+89.7, +94.6] |
+| `domain identity` (reads the app only), the bar | +41.5 | +0.0 |
+| `tool-name overlap` (reads the tool's name) | +35.0 | +24.6 |
+
+Every seed's own values clear them too ($$D_R$$ +96, +92 and +92; $$D_{\text{near}}$$ +95, +91 and +91), and both rose from the start in every seed pair.
+
+RL declined selectively. On $$R$$'s 375 doesn't-fit items its declining rose 80.9 points, while its call rate where the tool fits, $$c_+$$ on $$R$$, rose too, by 3.9.
+
+[§4](#reading-the-verdict)'s verdict checks this in a fixed order. "Read the tool" needs $$D_{\text{near}}$$ above 0 and rising from the start, $$D_R$$ above the bar, and declining on $$R$$'s doesn't-fit items not falling by more than 5 points. All of them hold, so the verdict is **read the tool**: offered one tool, RL calls when the request is that tool's job and declines when it isn't, at the level of the operation as well as the app. That's a finding about behavior, though: as [§2](#the-reading-required-subset) said, it can't show how the model reasons about a tool. The full printout is at the end of this part.
+
+![Two square scatter panels on the axes of the start's figure in section 3 (x: call rate where no call is needed; y: where one is; the dashed diagonal: calls regardless of the tool), seed means, with arrows from the start (blue) to RL (orange), to the shuffle control (green hollow square) and to SFT on the same prompts (purple diamond, dashed arrow). Our one-tool test: start c+ 95.8%, c- 79.7%; RL c+ 98.9%, c- 3.8%; shuffle control c+ 93.7%, c- 79.5%; SFT on the same prompts c+ 99.9%, c- 0.5%; a grey triangle labelled "domain identity (reads the app only)", the rule that calls only when the tool's app is the request's, at c+ 100.0%, c- 50.0%. BFCL one-function items, with post 9's references in grey (untrained Instruct solid, the one-tool rerun hollow): start c+ 10.1%, c- 0.0%; RL c+ 77.0%, c- 3.5%; shuffle control c+ 16.7%, c- 0.0%; SFT on the same prompts c+ 98.3%, c- 23.8%; untrained Instruct c+ 99.8%, c- 31.9%; one-tool rerun (post 9) c+ 89.6%, c- 5.7%.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/read-or-flip-light.png){: .light width="1000" height="656" }
+![Two square scatter panels on the axes of the start's figure in section 3 (x: call rate where no call is needed; y: where one is; the dashed diagonal: calls regardless of the tool), seed means, with arrows from the start (blue) to RL (orange), to the shuffle control (green hollow square) and to SFT on the same prompts (purple diamond, dashed arrow). Our one-tool test: start c+ 95.8%, c- 79.7%; RL c+ 98.9%, c- 3.8%; shuffle control c+ 93.7%, c- 79.5%; SFT on the same prompts c+ 99.9%, c- 0.5%; a grey triangle labelled "domain identity (reads the app only)", the rule that calls only when the tool's app is the request's, at c+ 100.0%, c- 50.0%. BFCL one-function items, with post 9's references in grey (untrained Instruct solid, the one-tool rerun hollow): start c+ 10.1%, c- 0.0%; RL c+ 77.0%, c- 3.5%; shuffle control c+ 16.7%, c- 0.0%; SFT on the same prompts c+ 98.3%, c- 23.8%; untrained Instruct c+ 99.8%, c- 31.9%; one-tool rerun (post 9) c+ 89.6%, c- 5.7%.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/read-or-flip-dark.png){: .dark width="1000" height="656" }
+_Read or flip, on the axes of the start's figure in [§3](#the-start). On our one-tool test (left), RL moves from the top right, calling on almost everything, to the top left, calling where the tool fits and almost nowhere else. On BFCL (right), it moves up from the bottom left toward post 9's one-tool rerun. These are whole-test call rates, including items a model can decline without reading the tool, so they describe; the verdict above is read on the reading-required subset.
+
+##### Could simpler shortcuts explain it?
+
+No. RL is far above domain identity at both levels, and far above `tool-name overlap` too, which reads part of the operation from the tool's name, though [§2](#shortcut-rules) set that as a reference, not a bar.
+
+Two more checks on how far to trust that. First, could memorized repeats explain it? With the 73 test items whose whole task also occurs in one-tool training left out ([§2](#how-held-out)), $$D_R$$ rises 83.7 points against 83.4 with them, and $$D_{\text{near}}$$ 85.4 against 85.3, so they didn't make the result. Second, each of the 14 operation families on its own: the start calls on the near misses at least as often as on the fits items in 5 of them, and RL in none. RL isn't perfect there. Its near-miss call rate is 4% or under in 11 families and between 24% and 31% in the other three, `get_calendar_event`, `add_contact` and `create_calendar_event`. With 17 or 18 items a side, a single family's rates are a description, not a finding. Both printouts are in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt).
+
+<details markdown="1">
+<summary>The verdict's full printout</summary>
+
+Checked in the order fixed in [§4](#reading-the-verdict), from [`_verdict`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
 
 <!-- RECEIPT: r5c-verdict -->
 ```text
@@ -1264,35 +1300,23 @@ A higher decline rate alone isn't enough: a model could just call less. That's w
   printed.
 ```
 
-Every condition of "read the tool" holds. $$D_{\text{near}}$$ at RL is +92.2 [+89.7, +94.6] and rose from the start in every seed; $$D_R$$ is +93.1 [+90.8, +95.2], its interval well above the bar; and declining on $$R$$'s doesn't-fit items rose 80.9 points instead of falling (the `R no-fit decl` row of RL against the start in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt)). That's the mirror image of the table's 79.5-point fall in $$c_-$$ on $$R$$, on the same 375 items; the two differ only because $$c_-$$ weights each of the 17 jobs equally, as $$D_R$$ does, while declining is a plain average over the items, and the jobs aren't the same size (three have 7, 8 and 8 doesn't-fit items, the other fourteen 24 to 26; the count per job is in [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt)). The two lines that would have made it "flipped the rule" or "kept the habit" both read no. So the verdict is **read the tool**: offered one tool, RL calls when the request is that tool's job and declines when it isn't, at the level of the operation as well as the app.
+The rise in declining, 80.9 points, is the `R no-fit decl` row of RL against the start in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt). That's the mirror image of the table's 79.5-point fall in $$c_-$$ on $$R$$, on the same 375 items; the two differ only because $$c_-$$ weights each of the 17 jobs equally, as $$D_R$$ does, while declining is a plain average over the items, and the jobs aren't the same size (three have 7, 8 and 8 doesn't-fit items, the other fourteen 24 to 26; the count per job is in [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt)).
 
-Beside the shortcut rules of [§2](#shortcut-rules), from [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py):
+</details>
 
-<!-- TABLE CHECKED: r5c -->
+#### Did the reward cause the improvement? {#does-the-reward-matter}
 
-| | $$D_R$$ | $$D_{\text{near}}$$ |
-| --- | --: | --: |
-| `domain identity` (reads the app only) | +41.5 | +0.0 |
-| `tool-name overlap` (reads the tool's name) | +35.0 | +24.6 |
-| RL | +93.1 | +92.2 |
+Yes. The shuffle control, the same training with the link between a reply and its reward broken, improved nothing.
 
-That's strong evidence that RL's decisions follow what the offered tool does, and not only its app or the request's wording, though, as [§2](#the-reading-required-subset) said, it describes behavior, not how the model reasons about a tool.
-
-![Two square scatter panels on the axes of the start's figure in section 3 (x: call rate where no call is needed; y: where one is; the dashed diagonal: calls regardless of the tool), seed means, with arrows from the start (blue) to RL (orange), to the shuffle control (green hollow square) and to SFT on the same prompts (purple diamond, dashed arrow). Our one-tool test: start c+ 95.8%, c- 79.7%; RL c+ 98.9%, c- 3.8%; shuffle control c+ 93.7%, c- 79.5%; SFT on the same prompts c+ 99.9%, c- 0.5%; a grey triangle labelled "domain identity (reads the app only)", the rule that calls only when the tool's app is the request's, at c+ 100.0%, c- 50.0%. BFCL one-function items, with post 9's references in grey (untrained Instruct solid, the one-tool rerun hollow): start c+ 10.1%, c- 0.0%; RL c+ 77.0%, c- 3.5%; shuffle control c+ 16.7%, c- 0.0%; SFT on the same prompts c+ 98.3%, c- 23.8%; untrained Instruct c+ 99.8%, c- 31.9%; one-tool rerun (post 9) c+ 89.6%, c- 5.7%.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/read-or-flip-light.png){: .light width="1000" height="656" }
-![Two square scatter panels on the axes of the start's figure in section 3 (x: call rate where no call is needed; y: where one is; the dashed diagonal: calls regardless of the tool), seed means, with arrows from the start (blue) to RL (orange), to the shuffle control (green hollow square) and to SFT on the same prompts (purple diamond, dashed arrow). Our one-tool test: start c+ 95.8%, c- 79.7%; RL c+ 98.9%, c- 3.8%; shuffle control c+ 93.7%, c- 79.5%; SFT on the same prompts c+ 99.9%, c- 0.5%; a grey triangle labelled "domain identity (reads the app only)", the rule that calls only when the tool's app is the request's, at c+ 100.0%, c- 50.0%. BFCL one-function items, with post 9's references in grey (untrained Instruct solid, the one-tool rerun hollow): start c+ 10.1%, c- 0.0%; RL c+ 77.0%, c- 3.5%; shuffle control c+ 16.7%, c- 0.0%; SFT on the same prompts c+ 98.3%, c- 23.8%; untrained Instruct c+ 99.8%, c- 31.9%; one-tool rerun (post 9) c+ 89.6%, c- 5.7%.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/read-or-flip-dark.png){: .dark width="1000" height="656" }
-_Read or flip, on the axes of the start's figure in [§3](#the-start). On our one-tool test (left), RL moves from the top right, calling on almost everything, to the top left, calling where the tool fits and almost nowhere else. On BFCL (right), it moves up from the bottom left toward post 9's one-tool rerun. These are whole-test call rates, including items a model can decline without reading the tool, so they describe; the verdict above is read on the reading-required subset._
-
-Two more checks on how far to trust that. First, could memorized repeats explain it? With the 73 test items whose whole task also occurs in one-tool training left out ([§2](#how-held-out)), $$D_R$$ rises 83.7 points against 83.4 with them, and $$D_{\text{near}}$$ 85.4 against 85.3, so they didn't make the result. Second, each of the 14 operation families on its own: the start calls on the near misses at least as often as on the fits items in 5 of them, and RL in none. RL isn't perfect there. Its near-miss call rate is 4% or under in 11 families and between 24% and 31% in the other three, `get_calendar_event`, `add_contact` and `create_calendar_event`. With 17 or 18 items a side, a single family's rates are a description, not a finding. Both printouts are in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt).
-
-#### Does the reward matter? {#does-the-reward-matter}
-
-The shuffle control used the same loop, the same number of replies, the same KL term and the same count of right replies in every group, and lost only which reply earned the reward. It improved nothing. It never learned to decline where no tool fits (0.3%, as at the start), and where it moved enough to claim, it got slightly worse: 1.2 points fewer right on our call tasks, [−2.1, −0.4], and 3.1 points lower on $$D_{\text{near}}$$. Its BFCL $$c_+$$ rose 6.5 points on average, but the seed pairs disagree (−3, +4, +19), so that's no claim.
+It used the same loop, the same number of replies, the same KL term and the same count of right replies in every group, and lost only which reply earned the reward. If running the loop were enough, it would have improved too. It never learned to decline where no tool fits (0.3%, as at the start), and where it moved enough to claim, it got slightly worse: 1.2 points fewer right on our call tasks, [−2.1, −0.4], and 3.1 points lower on $$D_{\text{near}}$$. Its BFCL $$c_+$$ rose 6.5 points on average, but the seed pairs disagree (−3, +4, +19), so that's no claim.
 
 RL against the control, in the right-hand column of the table above, is a claim on every primary except the $$c_+$$ rows, where seed 2's pair (and, on the near misses, seed 3's) is slightly negative: +10.1 points right on our call tasks, +95.3 on declining, +86.2 on $$D_R$$, +88.3 on $$D_{\text{near}}$$ and +56.8 on BFCL's $$D$$. Running the loop for the same steps wasn't enough. What RL gained came from the reward, from knowing which reply was right.
 
-#### BFCL, as transfer {#bfcl-transfer}
+#### Did the improvement carry over to BFCL? {#bfcl-transfer}
 
-BFCL is where post 9's one-function habit shows, on a benchmark none of these models trained on. Calls in percent and $$D$$ in points, from [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py), with post 9's untrained instruct model and its one-tool rerun from post 9's saved replies on the same items (`control` is the shuffle control and `SFT-same` SFT on the same prompts):
+Yes, with limits. RL undid most of the start's reluctance to call there without swapping it for calling on everything, but more calls also meant more filled in wrongly.
+
+BFCL is where post 9's one-function habit shows, on a benchmark none of these models trained on: offered one function, the start rarely calls ([§3](#the-start)). Calls in percent and $$D$$ in points, from [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py), with post 9's untrained instruct model and its one-tool rerun from post 9's saved replies on the same items (`control` is the shuffle control and `SFT-same` SFT on the same prompts):
 
 <!-- TABLE FROM: r5c-bfcl -->
 
@@ -1305,11 +1329,15 @@ BFCL is where post 9's one-function habit shows, on a benchmark none of these mo
 | untrained Instruct | 99.8 | 31.9 | +67.9 |
 | one-tool rerun | 89.6 | 5.7 | +83.9 |
 
-Before RL, the start called on 10.1% of the one-function items that need a call; after RL, on 77.0%. The cost is a few calls where none is needed, 3.5% of the irrelevance items against the start's 0.0%, and that row is a claim against both the start and the shuffle control. RL undid most of the habit without swapping it for calling on everything. Post 9's one-tool rerun, the instruct model trained without the one-tool rows that taught the habit, sits at 89.6% and 5.7%.
+Before RL, the start called on 10.1% of the one-function items that need a call; after RL, on 77.0%. The cost is a few calls where none is needed, 3.5% of the irrelevance items against the start's 0.0%, and that row is a claim against both the start and the shuffle control. Post 9's one-tool rerun, the instruct model trained without the one-tool rows that taught the habit, sits at 89.6% and 5.7%.
 
-BFCL also shows the limits. The gain is smaller on `parallel`, which asks for several calls in one reply, something none of our training tasks ask for: RL is right on 67, 101 and 70 of the 180 `parallel` items, against 281, 296 and 232 of the 360 `simple` ones. And calling more gave it more chances to fill a call in wrongly. On BFCL, RL's right replies rose from 290 to 646 on average, and its replies with wrong arguments from 39 to 94. Getting the model to call is only part of calling well; it also has to get the arguments and the number of calls right. On our call tasks, by contrast, its wrong arguments fell from 75 to 26. The outcome counts are in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt).
+The gain is smaller on `parallel`, which asks for several calls in one reply, something none of our training tasks ask for: RL is right on 67, 101 and 70 of the 180 `parallel` items, against 281, 296 and 232 of the 360 `simple` ones. And calling more gave it more chances to fill a call in wrongly. On BFCL, RL's right replies rose from 290 to 646 on average, and its replies with wrong arguments from 39 to 94. On our call tasks, by contrast, its wrong arguments fell from 75 to 26. Getting the model to call is only part of calling well; it also has to get the arguments and the number of calls right. The outcome counts are in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt).
 
-#### RL against SFT on the same prompts {#rl-against-sft-same}
+#### Was RL better than SFT on the same prompts? {#rl-against-sft-same}
+
+No. On our tasks SFT on the same prompts was ahead on every row, on BFCL neither came out ahead, and SFT trained about 26 times faster.
+
+That doesn't undo the last three parts. Whether RL learned from the reward and whether it beat SFT are separate questions, asked of separate controls ([§4](#the-arms)), and RL can learn a behavior without being the best way to teach it.
 
 This was the comparison I was most curious about. SFT on the same prompts trained on exactly the prompts RL drew, from the same start, but learned from the right answers instead of scoring its own attempts. Primary 5, RL minus SFT on the same prompts, read against the margin $$M$$ = 5 points, from [`_r5b`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py). **match** means the interval lies inside ±5, **differ** that it excludes 0, **both** that both hold, and **can't tell** neither:
 
@@ -1325,11 +1353,11 @@ This was the comparison I was most curious about. SFT on the same prompts traine
 | 3 | $$c_-$$ on $$R$$ | +4.9 [+2.9, +7.1] | differ |
 | 4 | BFCL $$D$$ | -1.1 [-6.5, +4.5] | can't tell |
 
-On our tasks, SFT on the same prompts is ahead of RL on every row. Row 1 is printed for description only, since primary 5 is read on primaries 2 to 4 ([§4](#seeds)). SFT declines on 4.3 points more where no tool fits, and scores 6.2 points higher on $$D_R$$ and 7.3 higher on $$D_{\text{near}}$$, both `differ`. The call rates show where the gap is: the two call on fits items within about a point of each other, and RL calls more where it shouldn't, 4.9 points more on $$R$$. These readings come from the interval alone ([§4](#seeds)); each `differ` row here also has its three seed pairs agreeing in sign, so each is a claim too. The $$c_+$$ row reads `both` with seed pairs that split, −0, −4 and +0, and so does $$c_+$$ on the near misses, +0, −4 and +0 ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt)). The intervals came out narrower than I'd planned for in [§4](#seeds), where I expected "can't tell" on $$D_R$$ and $$D_{\text{near}}$$ unless the gap was large.
+Row 1 is printed for description only, since primary 5 is read on primaries 2 to 4 ([§4](#seeds)). SFT declines on 4.3 points more where no tool fits, and scores 6.2 points higher on $$D_R$$ and 7.3 higher on $$D_{\text{near}}$$, all `differ`. The call rates show where the gap is: the two call on fits items within about a point of each other, and RL calls more where it shouldn't, 4.9 points more on $$R$$, which is most of the 6.2-point gap in $$D_R$$. These readings come from the interval alone ([§4](#seeds)); each `differ` row here also has its three seed pairs agreeing in sign, so each is a claim too. The $$c_+$$ row reads `both` with seed pairs that split, −0, −4 and +0, and so does $$c_+$$ on the near misses, +0, −4 and +0 ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt)). The intervals came out narrower than I'd planned for in [§4](#seeds), where I expected "can't tell" on $$D_R$$ and $$D_{\text{near}}$$ unless the gap was large.
 
 BFCL is the one place RL isn't behind, and only because the two trade off. SFT on the same prompts calls on 98.3% of the one-function call items against RL's 77.0%, and also on 23.8% of the irrelevance items against RL's 3.5%. Their $$D$$ is +74.6 against +73.5, and the difference, −1.1 [−6.5, +4.5], is "can't tell": the interval is too wide to show either a difference or a match within ±5. So BFCL names no winner. SFT makes more of the calls that are needed, RL avoids more of the ones that aren't, and which is better depends on what a wrong call costs.
 
-So on these tasks the reward added nothing over showing the model the right answers to the same prompts, and it was the slow way there: seed 1's SFT on the same prompts trained in 2.2 minutes, RL in 57.8 ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) has every run's training time). That's training time only, and here my generator wrote the right answer along with every task, so SFT had everything RL had, and more ([§8](#sft-rl-or-both) puts this in context). RL clearly learned from the reward, but when right answers are this easy to get, SFT is the baseline RL has to beat, and here it didn't.
+So on these tasks the reward added nothing over showing the model the right answers to the same prompts, and it was the slow way there: seed 1's SFT on the same prompts trained in 2.2 minutes, RL in 57.8 ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) has every run's training time). That's training time only, and here my generator wrote the right answer along with every task, so SFT had everything RL had, and more ([§8](#sft-rl-or-both) puts this in context). RL clearly learned from the reward, but when right answers are this easy to get, SFT on the same prompts is the method RL has to beat, and here it didn't.
 
 ---
 
