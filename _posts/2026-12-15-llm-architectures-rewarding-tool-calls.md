@@ -1316,7 +1316,14 @@ RL against the control, in the right-hand column of the table above, is a claim 
 
 Yes, with limits. RL undid most of the start's reluctance to call there without swapping it for calling on everything, but more calls also meant more filled in wrongly.
 
-BFCL is where post 9's one-function habit shows, on a benchmark none of these models trained on: offered one function, the start rarely calls ([§3](#the-start)). Calls in percent and $$D$$ in points, from [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py), with post 9's untrained instruct model and its one-tool rerun from post 9's saved replies on the same items (`control` is the shuffle control and `SFT-same` SFT on the same prompts):
+BFCL is where post 9's one-function habit shows, on a benchmark none of these models trained on: offered one function, the start rarely calls ([§3](#the-start)). Calls in percent and $$D$$ in points, from [`_r5c`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py). The first four rows are this post's models, three seeds each; the last two are post 9's chat-tuned model, scored from post 9's saved replies on the same items:
+
+- `start`: post 9's base model after SFT, [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B) with its adapter merged, where RL starts.
+- `RL`: the start after RL.
+- `control`: the start after the shuffle control.
+- `SFT-same`: the start after SFT on the same prompts.
+- `untrained Instruct`: [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) as released, before any of post 9's training (one greedy run).
+- `one-tool rerun`: Qwen2.5-1.5B-Instruct after post 9's SFT with the one-tool rows left out ([post 9 §5](/posts/llm-architectures-teaching-tool-calls/#the-one-tool-rerun), seeds 1 to 3).
 
 <!-- TABLE FROM: r5c-bfcl -->
 
