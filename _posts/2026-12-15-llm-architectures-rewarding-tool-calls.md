@@ -1322,7 +1322,7 @@ BFCL is where post 9's one-function habit shows, on a benchmark none of these mo
 - `RL`: the start after RL.
 - `control`: the start after the shuffle control.
 - `SFT-same`: the start after SFT on the same prompts.
-- `untrained Instruct`: [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) as released, before any of post 9's training (one greedy run).
+- `untrained Instruct`: [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) as released, before any of post 9's training (one greedy run). It came able to call tools: its released chat template asks for calls inside `<tool_call>` tags, and Qwen's docs say the Qwen2.5 models "were pre-trained with various types of templates that could support function calling" ([Qwen docs](https://qwen.readthedocs.io/en/v2.5/framework/function_call.html)). The [Qwen2.5 report](#references) lists "easier tool use" among its improvements (§1), but its post-training sections don't describe any tool-use data, and nothing in Qwen's sources mentions training it when not to call.
 - `one-tool rerun`: Qwen2.5-1.5B-Instruct after post 9's SFT with the one-tool rows left out ([post 9 §5](/posts/llm-architectures-teaching-tool-calls/#the-one-tool-rerun), seeds 1 to 3).
 
 <!-- TABLE FROM: r5c-bfcl -->
@@ -1484,7 +1484,7 @@ I started with a question: can RL teach a small model to make better decisions a
 2. **SFT on the same prompts did better on our tasks, and trained much faster.** Given the same prompts and their right answers, it was ahead on every row, and seed 1's run of it trained in 2.2 minutes against RL's 57.8 ([§6](#rl-against-sft-same)).
 3. **Neither came out ahead on BFCL.** SFT on the same prompts made more of the calls that were needed and more of the ones that weren't, and their discrimination can't be told apart.
 
-The second finding needs context. SFT on the same prompts had the right answer to every prompt, because my generator writes it along with the task. That's a fair comparison when such answers exist, and it says nothing about tasks where writing them down is expensive or hard. The times are training time only, for one seed, and leave out the cost of preparing the answers or the reward. So this experiment doesn't show that SFT always beats RL. It shows that when right answers are easy to get, RL has to offer something beyond what SFT can already learn from them.
+<mark class="hl hl-takeaway" id="hl-c97b75" markdown="span">The second finding needs context. SFT on the same prompts had the right answer to every prompt, because my generator writes it along with the task. That's a fair comparison when such answers exist, and it says nothing about tasks where writing them down is expensive or hard. The times are training time only, for one seed, and leave out the cost of preparing the answers or the reward. So this experiment doesn't show that SFT always beats RL. It shows that when right answers are easy to get, RL has to offer something beyond what SFT can already learn from them.</mark>
 
 My takeaway is that SFT and RL solve related but different problems.
 
