@@ -301,7 +301,7 @@ Here a **step** is an outer step ([the GRPO loop](#the-grpo-loop)): one batch of
 | --- | --- | --- |
 | Mean reward, steps 1 to 170 | 0.8705 | 0.9074 |
 | Mean reward, last 10 steps | 0.963 | 0.967 |
-| Mean reward of the last 10 steps done by 56.7 training minutes | 0.9625 (170 steps) | 0.9383 (115 steps) |
+| Reward at 56.7 minutes of training, when K = 1 finished (average of each run's 10 most recent steps) | 0.9625 (170 steps) | 0.9383 (115 steps) |
 | Run time, with loading and checkpoints | 57.8 min | 84.5 min |
 | KL to the start, last 50 steps | 4.132e-02 | 4.076e-02 |
 | Our tasks: tool-call accuracy | 95.2% | 96.2% |
