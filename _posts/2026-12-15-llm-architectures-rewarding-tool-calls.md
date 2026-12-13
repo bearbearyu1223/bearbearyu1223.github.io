@@ -751,7 +751,7 @@ The near misses are organized by **operation family**. There are 14: the twelve 
 
 Counting how often the model calls isn't enough: a model that always calls looks good on every item that needs a call, while failing every item where it should decline.
 
-To measure this, I use **discrimination**: the difference between how often the model calls a tool when one is needed and how often it calls when none fits.
+<mark class="hl hl-insight" id="hl-fd1864" markdown="span">To measure this, I use **discrimination**: the difference between how often the model calls a tool when one is needed and how often it calls when none fits.</mark>
 
 I calculate two call rates:
 
@@ -764,9 +764,9 @@ For both rates, any reply with a `<tool_call>` tag counts as a call, even if the
 
 $$D = c_+ - c_-$$
 
-A higher score means the model is better at telling when to call from when to decline. For example, if it calls on 90% of the items that need a call but also on 30% of those that don't, its discrimination is 60 points. A model that always calls has $$c_+ = c_- = 100\%$$ and $$D = 0$$, and so does one that never calls, at 0%; a model that gets every one-tool item right scores 100. Right (an execution match) is reported beside $$c_+$$, since calling isn't the same as calling well.
+<mark class="hl hl-insight" id="hl-d34d32" markdown="span">A higher score means the model is better at telling when to call from when to decline. For example, if it calls on 90% of the items that need a call but also on 30% of those that don't, its discrimination is 60 points. A model that always calls has $$c_+ = c_- = 100\%$$ and $$D = 0$$, and so does one that never calls, at 0%; a model that gets every one-tool item right scores 100. Right (an execution match) is reported beside $$c_+$$, since calling isn't the same as calling well.</mark>
 
-This matters because a model that calls more often isn't necessarily better at deciding. Discrimination separates better decisions from a general tendency to call more.
+This matters because a model that calls more often isn't necessarily better at deciding. <mark class="hl hl-insight" id="hl-8a0799" markdown="span">Discrimination separates better decisions from a general tendency to call more.</mark>
 
 $$D$$ alone isn't enough, though. A model could score well by recognizing the app without understanding what the tool does. So $$D$$ is read at two levels.
 
