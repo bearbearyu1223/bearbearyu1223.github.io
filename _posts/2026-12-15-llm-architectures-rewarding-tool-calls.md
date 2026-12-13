@@ -134,9 +134,9 @@ First, SFT had stronger supervision. My task generator writes the right answer a
 
 Second, RL had less to learn from as training went on. It learns only from mixed groups, the ones with both right and wrong replies, and by the end of training only 9% to 19% of a step's groups were mixed ([§5](#what-training-looked-like)).
 
-There were other differences too. SFT on the same prompts trained on the reference answers rather than the model's own replies, used post 9's SFT settings, and had nothing holding it near the start ([§4](#sft-on-the-same-prompts)).
+There were other differences too. SFT on the same prompts learned from the reference answers rather than the model's own replies, and it used post 9's SFT settings. It also had no penalty for drifting away from the start, while RL had one, a KL term explained in [§1](#the-loop-on-tool-calls) ([§4](#sft-on-the-same-prompts)).
 
-I didn't separate these factors, so I can't say which mattered most. The result is still worth remembering: in this experiment, where the right answers came free with every task, SFT was the simpler, faster and more effective choice. Whether that holds when right answers are harder to come by, this post doesn't test.
+I didn't separate these factors, so I can't say which mattered most. The result is still worth remembering: in this experiment, where the right answers came free with every task, SFT was the simpler, faster and more effective choice.
 
 **5. More replies per prompt didn't help.** Before seeing the main result, I wrote down a rule for picking one change to the recipe, to test in a second round of runs I call **stage 2**. The rule picked a larger group: 16 replies per prompt instead of 8, its default when nothing else fires. To keep each training step at 128 sampled replies, I halved the number of prompts. I wanted to see whether more replies to compare within each group would help RL learn better.
 
