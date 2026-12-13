@@ -751,7 +751,7 @@ The near misses are organized by **operation family**. There are 14: the twelve 
 
 Counting how often the model calls isn't enough: a model that always calls looks good on every item that needs a call, while failing every item where it should decline.
 
-So I measure **discrimination**: how much more often the model calls where the tool fits than where it doesn't. Two call rates go into it. $$c_+$$ is the **call rate where a call is needed**, the share of fits items on which the model calls (right or wrong), and $$c_-$$ is the **call rate where it isn't**, the share of doesn't-fit items on which it calls. Discrimination, $$D$$, is the gap between them, in percentage points:
+So I measure **discrimination**: how much more often the model calls where the tool fits than where it doesn't. Two call rates go into it. $$c_+$$ is the **call rate where a call is needed**, the share of fits items on which the model calls (right or wrong), and $$c_-$$ is the **call rate where it isn't**, the share of doesn't-fit items on which it calls. There every call is wrong, since declining is right, so it counts any call, whatever it calls. In both rates a reply counts as a call if it has a `<tool_call>` tag, even one that fails to parse. Discrimination, $$D$$, is the gap between them, in percentage points:
 
 $$D = c_+ - c_-$$
 
