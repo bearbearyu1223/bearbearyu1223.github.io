@@ -110,7 +110,7 @@ The result was clear: the shuffle control improved on nothing. Compared with it,
 
 The three seeds agreed on every measure I fixed before training, with one exception, the call rate where the one tool fits: there seed 2's RL called slightly less than its shuffle control, and on the near-miss items seed 3's did too ([§6](#does-the-reward-matter)).
 
-That's strong evidence that the model improved because it learned from the reward, rather than simply from going through more training. The evidence is against the shuffle control, though: it doesn't show that every part of the recipe was needed, or that this reward is the best one.
+That's strong evidence that the model improved because it learned from the reward, rather than simply from going through more training. It's a comparison with one control, though, so it doesn't show that every part of the recipe was needed, or that this reward is the best one.
 
 **3. The improvement carried over to BFCL, with a small tradeoff.** I also tested the model on BFCL, a tool-calling benchmark it never trained on. <mark class="hl hl-takeaway" id="hl-7477f6" markdown="span">Before RL, the model called a tool on only 10.1% of BFCL's one-function items that need one. After RL, that jumped to 77.0%.</mark>
 
@@ -120,11 +120,11 @@ So RL undid most of post 9's one-function habit, the model's reluctance to call 
 
 **4. SFT on the same prompts did better on our tests, and trained much faster.** This was the most surprising result. I compared RL with SFT on the same prompts: supervised fine-tuning from the same start, on exactly the prompts RL drew. The difference was how they learned. SFT was given the right answer to each prompt, while RL learned from rewards on its own sampled replies.
 
-On our own tests, SFT on the same prompts came out ahead of RL on every measure, and it trained far faster:
+<mark class="hl hl-takeaway" id="hl-4c5476" markdown="span">On our own tests, SFT on the same prompts came out ahead of RL on every measure, and it trained far faster:</mark>
 
-- Discrimination on our one-tool test: +99.3 for SFT, against +93.1 for RL.
-- Declining where no tool fits, on our tasks: SFT declined on 4.3 percentage points more.
-- Training time: seed 1's SFT run took 2.2 minutes, against 57.8 minutes for RL's, about 26 times faster.
+- <mark class="hl hl-takeaway" id="hl-f816fb" markdown="span">Discrimination on our one-tool test: +99.3 for SFT, against +93.1 for RL.</mark>
+- <mark class="hl hl-takeaway" id="hl-496e3e" markdown="span">Declining where no tool fits, on our tasks: SFT declined on 4.3 percentage points more.</mark>
+- <mark class="hl hl-takeaway" id="hl-a87576" markdown="span">Training time: seed 1's SFT run took 2.2 minutes, against 57.8 minutes for RL's, about 26 times faster.</mark>
 
 On BFCL, neither came out ahead on discrimination. SFT on the same prompts called on more of the items that need a call (98.3% against RL's 77.0%), but also on more of the irrelevance items (23.8% against 3.5%) ([§6](#rl-against-sft-same)).
 
