@@ -148,13 +148,19 @@ All the experiments in this post, stage 2 included, cost \\$26.22 in rented GPU 
 
 ### What others found {#what-others-found}
 
-Earlier work doesn't agree on whether SFT before RL helps or hurts. ToolRL ([Qian et al. §4.3](#references)) ran GRPO on tool calls from Qwen2.5 Instruct models with and without SFT first. With no SFT, a **cold start** in their term, it did better on BFCL overall than starting from SFT: "this setup still underperforms compared to cold start GRPO. We hypothesize that SFT initialization leads to memorization and overfitting."
+Earlier work doesn't agree on whether SFT before RL helps or hurts. Some studies find that starting RL straight from the model works better, others find little difference, and one finds that too much SFT can cost a model generality that RL then can't win back.
 
-On BFCL's irrelevance items, though, their 1.5B model went the other way, 56.44 from a cold start against 58.63 after SFT (Table 1; higher means more right declines). Their setup also differs from mine. Their SFT start was 400 rows carrying written-out reasoning from DeepSeek-R1, and RL drew 4 samples per prompt, reported one run per setting with no seeds given, and had no **KL term**, the penalty for drifting from the starting model that [§1](#the-loop-on-tool-calls) describes.
+**ToolRL ([Qian et al. §4.3](#references)) found that skipping SFT can work better.** The authors ran GRPO on tool calls from Qwen2.5 Instruct models, with and without SFT first. On BFCL overall, GRPO with no SFT, a **cold start** in their term, did better than SFT followed by GRPO: "this setup still underperforms compared to cold start GRPO. We hypothesize that SFT initialization leads to memorization and overfitting."
 
-Tool-N1 ([Zhang et al. §5.3](#references)) found SFT followed by RL and RL alone 0.07 points apart on the same data budget, 83.17% and 83.24%, on a Qwen2.5-Instruct model whose SFT data had reasoning written out by DeepSeek-R1, in a table that doesn't say which model size it was. Separately, it reports that "performance improvements from post-training are limited for smaller models (0.5B and 1.5B)", and 1.5B is the size used here.
+The result didn't hold everywhere, though. On BFCL's irrelevance items, which check that a model declines when no function should be called, their 1.5B model scored 56.44 from a cold start against 58.63 after SFT (Table 1; higher means more right declines). There, SFT first helped a little, even though it hurt overall.
 
-And [Chu et al. §6](#references), in a different setting, found that "RL is unable to recover out-of-distribution performance when starting from such a checkpoint", meaning one where SFT had tuned too far. Out-of-distribution means on tasks unlike the ones trained on. Their setting was an 11B vision-language model trained on card games and navigation with PPO (Proximal Policy Optimization), the RL method GRPO grew out of. So going in, a small effect, or none, was a live possibility, and the post reports "can't tell" as a result when that's what the numbers say.
+Their setup also differs from mine in ways that make a direct comparison hard. Their SFT start was 400 rows carrying written-out reasoning from DeepSeek-R1, RL drew 4 samples per prompt, they reported one run per setting with no seeds given, and they trained with no **KL term**, the penalty for drifting from the starting model that [§1](#the-loop-on-tool-calls) describes.
+
+**Tool-N1 ([Zhang et al. §5.3](#references)) found almost no difference.** On the same data budget, SFT followed by RL scored 83.17% and RL alone 83.24%, just 0.07 points apart. Its SFT data also had reasoning written out by DeepSeek-R1, and the table doesn't say which model size it was, which limits how far the result carries to the 1.5B model here. Separately, it reports that "performance improvements from post-training are limited for smaller models (0.5B and 1.5B)", so at this size neither order might make much difference.
+
+**[Chu et al. §6](#references) found a more basic risk: RL may not undo too much SFT.** When SFT had tuned a model too far toward its training data, "RL is unable to recover out-of-distribution performance when starting from such a checkpoint". Out-of-distribution means on tasks unlike the ones trained on. Their setting was very different, an 11B vision-language model trained on card games and navigation with PPO (Proximal Policy Optimization, the RL method GRPO grew out of), so it isn't direct evidence about a small language model calling tools. It does show why the starting checkpoint matters.
+
+<mark class="hl hl-insight" id="hl-c4f26b" markdown="span">**Taken together, these studies don't give a rule that SFT before RL is good or bad.** The outcome seems to depend on the model, the data, the training setup and the test.</mark> For a 1.5B model learning when to call a tool and when not to, SFT could have helped, hurt or made no measurable difference. So this post doesn't assume either one must win: when the numbers can't tell the two apart, it reports "can't tell" as the result.
 
 ### Setup {#setup}
 
@@ -191,11 +197,11 @@ scripts/lambda.sh run post10-stage2-seed1
 uv run tinytools grpo-report
 ```
 
-**The model.** I started RL from the base model I fine-tuned in post 9: [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B), with its trained LoRA adapter and four special-token embeddings. LoRA (low-rank adaptation) lets the model learn through a small set of extra weights while its own weights stay frozen. The four embeddings are the vectors for the special tokens that open and close a turn and a tool call, which the base model hadn't learned to tell apart before SFT ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#the-base-model)).
+<mark class="hl hl-try" id="hl-36e93a" markdown="span">**The model.** I started RL from the base model I fine-tuned in post 9: [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B), with its trained LoRA adapter and four special-token embeddings. LoRA (low-rank adaptation) lets the model learn through a small set of extra weights while its own weights stay frozen. The four embeddings are the vectors for the special tokens that open and close a turn and a tool call, which the base model hadn't learned to tell apart before SFT ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#the-base-model)).</mark>
 
-I used three starting checkpoints, one from each SFT seed in post 9: RL seed 1 starts from SFT seed 1, and likewise for seeds 2 and 3.
+<mark class="hl hl-try" id="hl-7d346a" markdown="span">I used three starting checkpoints, one from each SFT seed in post 9: RL seed 1 starts from SFT seed 1, and likewise for seeds 2 and 3.</mark>
 
-The printouts call this starting point **start A**. I also prepared a fallback, **start B**, the instruct model after SFT. Before any RL, a short run I call **Milestone 1** checked whether start A gives enough mixed groups, with some replies right and some wrong, for RL to learn from, and a rule fixed in advance would have switched to the fallback if it didn't ([§3](#the-gate)). Start A passed, so every run in this post starts from the base model after SFT.
+<mark class="hl hl-try" id="hl-eaf95b" markdown="span">The printouts call this starting point **start A**. I also prepared a fallback, **start B**, the instruct model after SFT. Before any RL, a short run I call **Milestone 1** checked whether start A gives enough mixed groups, with some replies right and some wrong, for RL to learn from, and a rule fixed in advance would have switched to the fallback if it didn't ([§3](#the-gate)). Start A passed, so every run in this post starts from the base model after SFT.</mark>
 
 **Hardware.** Training and scoring run on one A100 GPU, the 40 GB card, rented from Lambda, as in post 9. My Mac only builds the task sets and re-checks saved replies.
 
@@ -251,7 +257,7 @@ Scoring and advantages don't change the model yet. That happens in the inner ste
 
 ##### What an inner step is
 
-An inner step is one gradient step, one optimizer update, on replies that were already sampled. The 128 replies of one outer step could be trained on once, twice or four times before sampling again, and K is that number. Changing K changes how many updates one batch of replies gets, not how many replies are sampled.
+An inner step is one gradient step, one optimizer update, on replies that were already sampled. The 128 replies of one outer step could be trained on once, twice or four times before sampling again, and K is that number. <mark class="hl hl-concept" id="hl-96759a" markdown="span">Changing K changes how many updates one batch of replies gets, not how many replies are sampled.</mark>
 
 The second inner step samples nothing new. It reuses the same replies, but the model's probabilities have moved because of the first. So the update tracks how far each token has moved since it was sampled with its **probability ratio**: the token's probability under the model being trained, divided by its probability under the model that sampled the reply. PPO's **clip**, which GRPO keeps, limits how much the objective can gain from moving a ratio more than 0.2 away from 1 (below 0.8 or above 1.2) in the direction the token's advantage favors.
 
