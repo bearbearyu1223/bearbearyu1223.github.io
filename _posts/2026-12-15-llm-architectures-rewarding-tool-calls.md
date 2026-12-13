@@ -337,7 +337,7 @@ K = 3 switched the clip on, but it touched only a small share of the tokens the 
 - **Very short declines.** Rewarded declines under 5 tokens were 3 of 5,940 at K = 3, against 1 of 5,683 at K = 1, too few to compare.
 - **Bare-JSON calls.** A model can write a call as plain JSON without its tags, which the strict reward pays as a decline ([§4](#the-reward-and-the-controls)). This showed up in one 10-step window of K = 3's training log, 1% of the rewarded declines in steps 81 to 90 ([the run's printout](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-12-13-post10-k3-seed1/outputs/grpo-train-A-rl-k3-seed1.txt)).
 
-Neither gives clear evidence that K = 3 moved the model further from the start or encouraged shortcuts.
+<mark class="hl hl-takeaway" id="hl-a5bf22" markdown="span">Neither gives clear evidence that K = 3 moved the model further from the start or encouraged shortcuts.</mark>
 
 **On the held-out tests, small differences in both directions.** I scored both models greedy on the same test items and paired the results by task, with 95% intervals from resampling the items 10,000 times, as in [§4](#seeds). On our tasks, K = 3 did slightly better:
 
@@ -351,11 +351,11 @@ These intervals only cover which test items were drawn, not the randomness of tr
 
 **What does this mean for K = 1?** In this experiment, K = 3 raised the training reward faster per step, but not per minute. Its held-out results were mixed, slightly better on our tasks and slightly worse on BFCL, and one seed can't establish a reliable difference. So K = 3 got more out of each batch of replies, without a gain per minute of training or on the held-out tests.
 
-For this setup, K = 1 remains a reasonable default. It avoids the extra update time, and it keeps every ratio at 1, so the clip never acts. That doesn't make K = 1 the best choice. This was one seed per setting, and I haven't tried other values of K. The evidence just doesn't show a clear benefit from going to K = 3.
+<mark class="hl hl-try" id="hl-3d8117" markdown="span">For this setup, K = 1 remains a reasonable default. It avoids the extra update time, and it keeps every ratio at 1, so the clip never acts. That doesn't make K = 1 the best choice. This was one seed per setting, and I haven't tried other values of K. The evidence just doesn't show a clear benefit from going to K = 3.</mark><label class="hl-mark hl-try" for="hl-3d8117-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-3d8117-n"><span class="hl-note hl-try" markdown="span">It will be interesting to expand this experiment with more different values of K</span>
 
 ##### The loop in code
 
-A simplified sketch of one run, leaving out micro-batches, padding and logging (the real code is [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) and [`grpo_objective`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/grpo.py)):
+<mark class="hl hl-takeaway" id="hl-d82338" markdown="span">A simplified sketch of one run, leaving out micro-batches, padding and logging (the real code is [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) and [`grpo_objective`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/grpo.py)):</mark><label class="hl-mark hl-takeaway" for="hl-d82338-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-d82338-n"><span class="hl-note hl-takeaway" markdown="span">Also see similar sketch of the code in Pytorch inhttps://bearbearyu1223.github.io/posts/cs336-reinforcement-learning-for-language-model/#the-pytorch-connection</span>
 
 ```python
 for step in range(170):                               # outer steps
