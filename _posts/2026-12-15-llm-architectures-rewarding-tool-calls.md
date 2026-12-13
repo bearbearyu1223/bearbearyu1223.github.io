@@ -422,7 +422,7 @@ def _search_documents(state: State, query: str) -> dict:
     return {"documents": copy.deepcopy(hits)}
 ```
 
-Tools that change records work the same way, on that made-up world. `create_calendar_event`, for example, checks the title, date, start time and duration before it adds the event to the calendar. Its code is in the same file.
+Tools that change records work the same way, <mark class="hl hl-pitfall" id="hl-d9ed2e" markdown="span">on that made-up world</mark><label class="hl-mark hl-pitfall" for="hl-d9ed2e-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-d9ed2e-n"><span class="hl-note hl-pitfall" markdown="span">For some product use cases, we need build a realistic execution env rather than a made-up world.</span>. `create_calendar_event`, for example, checks the title, date, start time and duration before it adds the event to the calendar. Its code is in the same file.
 
 To check a reply, the checker:
 
