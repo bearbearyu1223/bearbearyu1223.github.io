@@ -768,7 +768,7 @@ $$D = c_+ - c_-$$
 
 This matters because a model that calls more often isn't necessarily better at deciding. <mark class="hl hl-insight" id="hl-8a0799" markdown="span">Discrimination separates better decisions from a general tendency to call more.</mark>
 
-Discrimination alone, though, doesn't tell us whether the model understands what a tool does. A model might learn which kinds of requests usually need a tool, or which app a tool belongs to, without paying attention to the specific tool being offered.
+<mark class="hl hl-insight" id="hl-d5409b" markdown="span">Discrimination alone, though, doesn't tell us whether the model understands what a tool does. A model might learn which kinds of requests usually need a tool, or which app a tool belongs to, without paying attention to the specific tool being offered.</mark>
 
 To test this, I measure discrimination at two levels, each designed to rule out a different shortcut.
 
@@ -783,7 +783,7 @@ To rule out that shortcut, I leave those items out and use a **reading-required 
 
 Every job in $$R$$ appears on both sides. For example, a request to reschedule a meeting is offered `update_calendar_event` in one item and a tool that doesn't fit in another. A model that decides whether to call from the request alone can't separate these cases. It has to take the offered tool into account.
 
-I call this **tool-level discrimination**, $$D_R$$. For each job, I take the difference between the call rate when the tool fits and the call rate when it doesn't, then average those differences over the jobs. Here $$j$$ is one of the $$J = 17$$ jobs that run (post 9's five tools and the twelve new ones), $$c_{+,j}$$ is $$c_+$$ on job $$j$$'s fits items in $$R$$, and $$c_{-,j}$$ is $$c_-$$ on $$R$$'s doesn't-fit items whose job is $$j$$:
+I call this **<mark class="hl hl-takeaway" id="hl-2b0bc1" markdown="span">tool-level discrimination</mark>**, $$D_R$$. For each job, I take the difference between the call rate when the tool fits and the call rate when it doesn't, then average those differences over the jobs. Here $$j$$ is one of the $$J = 17$$ jobs that run (post 9's five tools and the twelve new ones), $$c_{+,j}$$ is $$c_+$$ on job $$j$$'s fits items in $$R$$, and $$c_{-,j}$$ is $$c_-$$ on $$R$$'s doesn't-fit items whose job is $$j$$:
 
 $$D_R = \frac{1}{J} \sum_{j} \left( c_{+,j} - c_{-,j} \right)$$
 
@@ -800,7 +800,7 @@ Both tools belong to the same app; the difference is what they do.
 
 To test this, I compare the **250 operation-verb fits items** with the **250 near misses**, family by family across the 14 operation families. Each family has 17 or 18 items a side, with the same app and the same sentence patterns on both. The distinguishing factor is whether the offered operation matches the request.
 
-I call this **operation-level discrimination**, $$D_{\text{near}}$$, after the near misses it's built on. As with the tool-level metric, I calculate the difference between the two call rates for each family separately, then average over the families. Here $$f$$ is one of the $$F = 14$$ operation families, $$c_{+,f}$$ is the call rate on family $$f$$'s operation-verb fits items, and $$c_{-,f}$$ is the call rate on its near misses:
+I call this **<mark class="hl hl-takeaway" id="hl-6dce1a" markdown="span">operation-level discrimination</mark>**, $$D_{\text{near}}$$, after the near misses it's built on. As with the tool-level metric, I calculate the difference between the two call rates for each family separately, then average over the families. Here $$f$$ is one of the $$F = 14$$ operation families, $$c_{+,f}$$ is the call rate on family $$f$$'s operation-verb fits items, and $$c_{-,f}$$ is the call rate on its near misses:
 
 $$D_{\text{near}} = \frac{1}{F} \sum_{f} \left( c_{+,f} - c_{-,f} \right)$$
 
@@ -808,7 +808,7 @@ $$D_{\text{near}} = \frac{1}{F} \sum_{f} \left( c_{+,f} - c_{-,f} \right)$$
 ![Two columns of blocks, 500 fits items (plain explicit 188, plain tricky 62, operation verb 250) and 500 doesn't-fit items (cross-domain executable job 125, cross-domain distractor job 125, near miss 250). An outline marks R: all 500 fits items with the 125 cross-domain executable job and 250 near miss items, 375 in all on that side. A double-headed line pairs the 250 operation-verb items with the 250 near misses, compared within each of the 14 operation families. The 125 distractor-job items are greyed, in neither.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/test-set-map-dark.png){: .dark width="1000" height="587" }
 _The 1,000 one-tool test items, cut two ways. $$R$$ takes every fits item and the 375 doesn't-fit items whose job is a tool that runs; the near-miss pairs, which the operation level compares, take the 250 operation-verb fits items and the 250 near misses. The 125 distractor-job items are in neither, because a model can decline them without reading the tool._
 
-The tool level checks whether the model goes beyond recognizing the request's job. The operation level goes further: can it tell apart what different tools of the same app do?
+<mark class="hl hl-takeaway" id="hl-a72fbb" markdown="span">The tool level checks whether the model goes beyond recognizing the request's job. The operation level goes further: can it tell apart what different tools of the same app do?</mark>
 
 These scores measure what the model does, not how it does it. A high score is evidence that the model's decisions follow what the offered tool does, against each shortcut tested below; it can't show how the model represents a tool or reasons about it. When this post says a model **reads the tool**, it means that behavior.
 
