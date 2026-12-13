@@ -726,7 +726,26 @@ The fix was to make those operations real: twelve new tools that run, across cal
 
 <mark class="hl hl-insight" id="hl-e296c1" markdown="span">That's the distinction I want the model to learn: the right decision depends on what the offered tool does as well as on what the user asks.</mark> The new tools live in their own registry and post 9's tasks never offer them, so post 9's tasks, prompts and tool schemas are unchanged byte for byte ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) has the registry and the check).
 
-The near misses are organized by **operation family**. There are 14: the twelve new tools, plus post 9's two calendar tools whose requests also name an operation, `create_calendar_event` (add an event) and `get_calendar_event` (look one up). A family's fits items offer its own tool and ask for its operation, and its near misses make the same kind of request while offering another tool of the same app. <mark class="hl hl-insight" id="hl-f7a256" markdown="span">That lets me test whether the model tells operations apart even when the app and the sentence patterns are the same.</mark> Each family's counts are in [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt).
+The near misses are organized by **operation family**. There are 14: the twelve new tools, plus post 9's two calendar tools whose requests also name an operation, `create_calendar_event` (add an event) and `get_calendar_event` (look one up). A family's fits items offer its own tool and ask for its operation, and its near misses make the same kind of request while offering another tool of the same app. <mark class="hl hl-insight" id="hl-f7a256" markdown="span">That lets me test whether the model tells operations apart even when the app and the sentence patterns are the same.</mark> The 14 families and their items in each split, from [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt). Each cell is fits / near misses, and **pairs** is how many of the app's other tools the family's near misses offer. In every family and split, fits and near misses differ by at most 1:
+
+<!-- TABLE FROM: r2a-families -->
+
+| family | pairs | test | dev | train | train-sample |
+|---|--:|---|---|---|---|
+| `differentiate` | 3 | 18/17 | 1/2 | 36/36 | 4/3 |
+| `integrate` | 3 | 18/18 | 2/2 | 36/36 | 4/4 |
+| `factor_polynomial` | 3 | 18/18 | 1/1 | 36/35 | 3/3 |
+| `add_contact` | 3 | 18/18 | 2/1 | 36/35 | 4/3 |
+| `update_contact` | 1 | 18/18 | 1/2 | 36/36 | 4/4 |
+| `delete_contact` | 2 | 17/18 | 1/2 | 35/36 | 3/4 |
+| `get_calendar_event` | 3 | 18/18 | 1/2 | 35/36 | 4/4 |
+| `create_calendar_event` | 3 | 18/18 | 1/1 | 36/35 | 3/3 |
+| `update_calendar_event` | 1 | 18/18 | 2/1 | 35/36 | 3/4 |
+| `cancel_calendar_event` | 2 | 18/18 | 1/2 | 36/36 | 3/3 |
+| `create_document` | 4 | 17/18 | 2/1 | 36/36 | 4/4 |
+| `rename_document` | 2 | 18/18 | 2/1 | 36/36 | 3/4 |
+| `delete_document` | 3 | 18/17 | 2/1 | 35/35 | 4/4 |
+| `share_document` | 3 | 18/18 | 1/1 | 36/36 | 4/3 |
 
 #### Measuring whether the model reads the tool {#the-reading-required-subset}
 
