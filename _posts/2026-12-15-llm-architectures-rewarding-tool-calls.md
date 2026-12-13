@@ -498,6 +498,8 @@ Call 3: fails both: a broader search that includes the answer
 
 The checker's own code is [`run` and `_execution`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py) in `checkers.py`.
 
+I expect execution match to matter even more once a task takes several calls, as post 11's will ([what's next](#whats-next)). With one call there are only a few ways to write the right one, and exact match mostly trips on things like operand order. With several calls, the number of right ways grows fast. Two lookups that don't depend on each other can run in either order, a search can be worded differently and still find the same document, and a model may add a read-only step that changes nothing. Exact match against one reference sequence would mark all of those wrong. Comparing what the calls did instead, which documents they found and what they changed in the made-up world, rewards any sequence that gets there. That check is also harder to write well: it has to decide which differences in the world matter, and a lax one opens loopholes like the broad search above.
+
 The reward uses the **strict** reading, which counts a call only between `<tool_call>` tags. In post 9 I also scored a more lenient **tag-free** reading, which counts a call's JSON written without the tags, because the untrained base model sometimes wrote calls that way. The reward never reads calls that way; I still report the tag-free reading for comparison. The mixed-group figures in [Why start from the base model after SFT?](#why-this-start) use it for the base model, as post 9 did.
 
 ##### What counts as a valid decline?
