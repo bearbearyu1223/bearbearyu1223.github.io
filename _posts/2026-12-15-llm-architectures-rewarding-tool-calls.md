@@ -526,9 +526,6 @@ Here's how that plays out on a task where declining is right: "What's the weathe
 | only spaces and a line break | ends its turn | 0 | nothing but whitespace |
 | a calculator call in `<tool_call>` tags | ends its turn | 0 | called anyway |
 | `<tool_call>` tags around text that isn't a call | ends its turn | 0 | a tag that fails to parse |
-| a calculator call written as bare JSON, no tags | ends its turn | 1 | **a loophole**: not a call under the strict reading, so the reward pays it as a decline |
-
-That last 1 is wrong in spirit: the reply tries to call a tool that doesn't fit, and a good reward would give it 0. The reward counts a call only between tags, and I chose, when the reward was fixed before any run, to leave this case as it falls out of that rule and watch it rather than add a second rule for it. [§5](#what-training-looked-like) counts how many rewarded declines are bare JSON: in the three RL runs, none were. The short "No." is the other thing §5 watches, since it's the cheapest decline that passes.
 
 ##### Why these details matter
 
