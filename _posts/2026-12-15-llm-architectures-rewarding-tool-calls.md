@@ -814,22 +814,53 @@ These scores measure what the model does, not how it does it. A high score is ev
 
 #### Checking for shortcuts {#shortcut-rules}
 
-A discrimination score means something only next to what a rule that doesn't read the tool would get. So before any training, I scored five fixed rules on the same test set as if they were models, to see what a model could reach without telling operations apart. Three never read the tool, or never its operation (the printout calls them controls, which has nothing to do with [§4's shuffle control](#the-shuffle-control)):
+A high discrimination score doesn't necessarily mean the model knows what a tool does. It might make the right decisions from simpler clues, such as recognizing the kind of request or the app a tool belongs to.
 
-- **verb only** declines if the request has a delete, change, share or symbolic-math word: a decision from the request's verbs.
-- **job identity** declines unless the request's job is a tool that runs, whatever tool is offered: it calls only for jobs it knows a tool for.
-- **domain identity** calls whenever the tool offered belongs to the request's app: it reads the tool's app, not its operation.
+To find out how far those clues can go, I scored five simple, fixed rules on the same test set before training any model, as if they were models. Each rule decides to call or decline from limited information, without knowing what the offered tool can do. Their scores show how much discrimination a model could reach without telling tools' operations apart.
 
-The other two:
+Deciding whether one offered tool fits takes three steps, each harder than the last:
 
-- **tool-name overlap** calls if a word of the tool's name, or its plural, is in the request, so it does read the tool, crudely.
-- **call iff tricky** ("iff" is short for "if and only if") calls if the values are written the tricky way, a check on whether phrasing alone predicts the decision.
+1. **Recognize the job**: "this is a calendar request."
+2. **Recognize the app**: "this tool belongs to the calendar."
+3. **Distinguish the operation**: "this tool updates an event; it doesn't cancel one."
+
+Most of the shortcut rules below stop at the first or second step, and their scores show why the test needs a level for each.
+
+##### Recognizing the app isn't enough
+
+Imagine a user asks to reschedule a meeting, and the model is offered one tool at a time:
+
+| Offered tool | Right decision | Why |
+| --- | --- | --- |
+| `update_calendar_event` | call | it can reschedule the meeting |
+| `rename_document` | decline | wrong app and wrong operation |
+| `cancel_calendar_event` | decline | right app, wrong operation |
+
+A rule that calls whenever the tool belongs to the request's app gets the first two right. It fails the third, because cancelling a meeting isn't rescheduling it. So I need to test more than whether the model recognizes the right app: I also need to know whether it tells apart the operations of tools in that app.
+
+Here's the same pattern on three real test items, with always calling and never calling for comparison:
 
 ![Three one-tool test items side by side, each offering one tool. fits: call: offered update_calendar_event (calendar), "Reschedule "Coffee with Ben Carter" for Sunday, April 19.", which needs update_calendar_event (calendar); near miss: decline: offered cancel_calendar_event (calendar), "Move "Coffee with Ben Carter" to March 21st.", which needs update_calendar_event (calendar); cross-domain: decline: offered create_calendar_event (calendar), "Remove Oscar Lindqvist from my contacts, please.", which needs delete_contact (contacts). Four rules, one per row, with what each does on the three items: always call: calls (right), calls (wrong), calls (wrong); never call: declines (wrong), declines (right), declines (right); domain identity: calls (right), calls (wrong), declines (right); reads the tool: calls (right), declines (right), declines (right).](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/same-shape-light.png){: .light width="1000" height="531" }
 ![Three one-tool test items side by side, each offering one tool. fits: call: offered update_calendar_event (calendar), "Reschedule "Coffee with Ben Carter" for Sunday, April 19.", which needs update_calendar_event (calendar); near miss: decline: offered cancel_calendar_event (calendar), "Move "Coffee with Ben Carter" to March 21st.", which needs update_calendar_event (calendar); cross-domain: decline: offered create_calendar_event (calendar), "Remove Oscar Lindqvist from my contacts, please.", which needs delete_contact (contacts). Four rules, one per row, with what each does on the three items: always call: calls (right), calls (wrong), calls (wrong); never call: declines (wrong), declines (right), declines (right); domain identity: calls (right), calls (wrong), declines (right); reads the tool: calls (right), declines (right), declines (right).](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/same-shape-dark.png){: .dark width="1000" height="531" }
 _Three test items with the same prompt shape and different right answers. Always calling and never calling each get some of them wrong. Domain identity, which calls whenever the tool offered belongs to the request's app, gets the fits item and the cross-domain item right without reading what the tool does, and misses the near miss, which is why the operation level exists._
 
-Their scores in percentage points, from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the rules in [`tinytools/src/tinytools/shortcuts.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/shortcuts.py) (the printout, with the call rates, is in [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt)):
+##### Five shortcuts to test against
+
+Each of the five rules stands for a way a model might decide without reading what the offered tool does:
+
+| Rule | How it decides |
+| --- | --- |
+| `verb only` | declines if the request has a delete, change, share or symbolic-math word; otherwise calls |
+| `job identity` | calls if the request's job is one of the 17 tools that run, whatever tool is offered; otherwise declines |
+| `domain identity` | calls if the offered tool belongs to the request's app, without checking its operation |
+| `tool-name overlap` | calls if a word of the tool's name, or its plural, is in the request |
+| `call iff tricky` | calls if the request's values are written the tricky way, whether or not the tool fits ("iff" is short for "if and only if") |
+
+The first three never tell operations apart: verb only and job identity decide from the request alone, and domain identity reads only the tool's app. The printout calls these three controls, which has nothing to do with [§4's shuffle control](#the-shuffle-control). The fourth uses the tool's name as a crude clue to its operation. The fifth is a check on the test itself, whether the way values are written gives the answer away.
+
+##### How well did the shortcuts perform?
+
+Their scores in percentage points, at the three levels: the whole test ($$D$$), the tool level ($$D_R$$) and the operation level ($$D_{\text{near}}$$). They come from the same [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the rules in [`tinytools/src/tinytools/shortcuts.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/shortcuts.py) (the printout, with the call rates, is in [`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt)):
 
 <!-- TABLE FROM: r2a-shortcuts -->
 
@@ -841,22 +872,26 @@ Their scores in percentage points, from the same [`cmd_tasks_onetool`](https://g
 | `tool-name overlap` | +34.4 | +35.0 | +24.6 |
 | `call iff tricky` | +10.8 | +1.9 | +0.0 |
 
-The results show why the measure needs two levels.
+Read from left to right, the columns follow the three steps.
 
-On the whole test set every rule scores above 0, and the first three do it without reading what the tool does: job identity gets $$D = +25.0$$ because the distractor-job items, 125 of the 500 doesn't-fit, can be declined from the request alone. That's why the whole-test $$D$$ is only a description.
+**Whole test: recognizing the job is enough.** Every rule scores above 0 on the whole test, even the ones that never read what the offered tool does. Job identity gets $$D = +25.0$$ by recognizing the request's job alone: it declines the 125 distractor-job items among the 500 doesn't-fit ones without looking at the tool. That's why the whole-test $$D$$ is only a description, and I don't use it as evidence that a model reads the tool.
 
-On $$R$$, verb only and job identity drop to 0, as they should, since every job in $$R$$ appears on both sides. Domain identity doesn't. It calls on every fits item and every near miss and declines every cross-domain item, which gives it $$D_R = +41.5$$ without reading a single operation. A model could reach that by learning which app each tool belongs to.
+**Tool level: recognizing the app still works.** On $$R$$, verb only and job identity drop to 0, as they should, since every job in $$R$$ appears with both a tool that fits and one that doesn't, so the request alone can't separate them. Domain identity doesn't drop. It calls on every fits item and every near miss and declines every cross-domain item, which gives it $$D_R = +41.5$$ without reading a single operation. A model could reach that by learning which app each tool belongs to. That's why +41.5 is the tool level's bar: a model's $$D_R$$ has to clear it before I treat it as evidence of reading more than the app.
 
-At the operation level the first three rules all score 0 or within a rounding of it, since the app is the same on both sides. Tool-name overlap gets $$D_{\text{near}} = +24.6$$, printed as a description: it doesn't set a level the model has to beat. Those levels come from rules that never read the tool's operation, and tool-name overlap does read the tool, through its name, so it's a crude form of the reading being tested. The aim is to rule out shortcuts that never tell operations apart, not every way of reading a tool.
+**Operation level: neither is enough.** Here the request and the offered tool belong to the same app on both sides, so recognizing the app tells a rule nothing. Job identity and domain identity score 0, and verb only +0.1. To score here, a rule has to respond to the operation offered. Tool-name overlap still gets $$D_{\text{near}} = +24.6$$, because it reads the tool's name, and part of a name is the operation. So it's printed as a reference, and it sets no bar. +41.5 measures what a rule reaches without telling operations apart, so a model has to beat it. +24.6 measures what a crude reading of the operation reaches, and reading the operation is the behavior being tested, so a model doesn't have to beat it. The aim is to rule out shortcuts that never tell operations apart, not every way of reading a tool.
 
-The last rule is the check on phrasing: in $$R$$ it scores $$D_R = +1.9$$, so tricky values aren't piled on one side ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) has the split by job).
+Call iff tricky is the check on phrasing, and it's read on $$R$$: it scores $$D_R = +1.9$$ there, so tricky values aren't piled on one side ([`tasks-onetool.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/tasks-onetool.txt) has the split by job). Its 0 at the operation level says nothing, since every operation-verb fits item and near miss has its values written out, so it never calls there.
+
+##### What counts as evidence that the model reads the tool?
 
 So, fixed before any run, "read the tool" needs both of these:
 
-1. **Tool level:** $$D_R$$ above domain identity's **+41.5**, the printed value on this test set, meaning the lower end of its confidence interval is above it.
-2. **Operation level:** $$D_{\text{near}}$$ above 0 and rising from the start.
+1. **Tool level:** $$D_R$$ above domain identity's **+41.5**, the printed value on this test set. More precisely, the lower end of its confidence interval is above +41.5, and so is each seed's own $$D_R$$. That shows the model does better than recognizing the right app.
+2. **Operation level:** $$D_{\text{near}}$$ above 0 and rising from the start. Above 0 means its interval is above 0, and so is each seed's value; rising means the interval of its rise from the start, RL − start, is above 0, with the seeds agreeing. That tests whether the model tells apart the operations of tools in the same app.
 
-A model that passes the first and not the second may have learned to recognize the right app but not the right operation: it **reads the app, not the operation**, a verdict of its own. Passing both is stronger evidence that the model's decisions follow what the offered tool can do, rather than how often it calls or which app it recognizes. [§4](#reading-the-verdict) gives the full order the verdicts are read in.
+A model that passes the first and not the second may have learned to recognize the right app but not the right operation: it **reads the app, not the operation**, a verdict of its own. Passing both is stronger evidence that the model's decisions follow what the offered tool can do, rather than the kind of request, the app, or how often it calls. Clearing +41.5 rules out this app rule, not every possible shortcut. [§4](#reading-the-verdict) adds one guard to both verdicts, that declining on $$R$$'s doesn't-fit items mustn't fall from the start by more than 5 points, and gives the full order the verdicts are read in.
+
+A model can recognize the right job, or even the right app, without understanding which operation is needed. These shortcut tests establish how much discrimination those simpler strategies can achieve, so we can tell whether RL learns something more.
 
 #### How independent is the test set? {#how-held-out}
 
