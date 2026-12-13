@@ -768,18 +768,39 @@ $$D = c_+ - c_-$$
 
 This matters because a model that calls more often isn't necessarily better at deciding. <mark class="hl hl-insight" id="hl-8a0799" markdown="span">Discrimination separates better decisions from a general tendency to call more.</mark>
 
-$$D$$ alone isn't enough, though. A model could score well by recognizing the app without understanding what the tool does. So $$D$$ is read at two levels.
+Discrimination alone, though, doesn't tell us whether the model understands what a tool does. A model might learn which kinds of requests usually need a tool, or which app a tool belongs to, without paying attention to the specific tool being offered.
 
-**The tool level.** Not every doesn't-fit item tests reading. A request to check the weather, offered `rename_document`, can be declined by a model that knows weather isn't one of the jobs it has seen tools for, without reading the tool at all. So the tool level leaves those items out. It uses only the doesn't-fit items whose job is one of the 17 tools that run, just not the one offered, paired with the fits items of the same jobs. That's the **reading-required subset**, $$R$$. On test it holds:
+To test this, I measure discrimination at two levels, each designed to rule out a different shortcut.
 
-- the 500 fits items,
-- against 375 doesn't-fit items: the 125 cross-domain items with an executable job, and all 250 near misses.
+##### Tool-level discrimination: does the offered tool fit the job? {#tool-level}
 
-Every job in $$R$$ appears on both sides, sometimes with the tool that fits and sometimes with one that doesn't, so a model that ignores the tool and decides from the request alone can't separate them. $$D_R$$ is $$D$$ on $$R$$, computed for each job separately and then averaged over the jobs, so that no job's share of the items can tilt it. Here $$j$$ is one of the $$J = 17$$ jobs that run (post 9's five tools and the twelve new ones), $$c_{+,j}$$ is $$c_+$$ on job $$j$$'s fits items in $$R$$, and $$c_{-,j}$$ is $$c_-$$ on $$R$$'s doesn't-fit items whose job is $$j$$:
+Consider a request to check the weather when the only tool offered is `rename_document`. A model could decline correctly simply because it knows weather isn't one of the jobs it has seen tools for. It wouldn't need to read the tool at all.
+
+To rule out that shortcut, I leave those items out and use a **reading-required subset**, $$R$$. It keeps only the doesn't-fit items whose job is one of the 17 tools that run, just not the one offered, paired with the fits items of the same jobs. On test it holds:
+
+- **500 fits items**: the offered tool does what the request asks.
+- **375 doesn't-fit items**: the request's job is one of the 17 tools that run, but the offered tool isn't it. They're the 125 cross-domain items with an executable job and all 250 near misses.
+
+Every job in $$R$$ appears on both sides. For example, a request to reschedule a meeting is offered `update_calendar_event` in one item and a tool that doesn't fit in another. A model that decides whether to call from the request alone can't separate these cases. It has to take the offered tool into account.
+
+I call this **tool-level discrimination**, $$D_R$$. For each job, I take the difference between the call rate when the tool fits and the call rate when it doesn't, then average those differences over the jobs. Here $$j$$ is one of the $$J = 17$$ jobs that run (post 9's five tools and the twelve new ones), $$c_{+,j}$$ is $$c_+$$ on job $$j$$'s fits items in $$R$$, and $$c_{-,j}$$ is $$c_-$$ on $$R$$'s doesn't-fit items whose job is $$j$$:
 
 $$D_R = \frac{1}{J} \sum_{j} \left( c_{+,j} - c_{-,j} \right)$$
 
-**The operation level.** This one is harder to reach by a shortcut. $$D_{\text{near}}$$ compares the 250 operation-verb fits items with the 250 near misses, family by family. Each of the 14 families has 17 or 18 items a side, with the same app and the same sentence patterns on both, and only the operation telling them apart. Can the model tell `update_calendar_event` from `cancel_calendar_event` when the request is to reschedule a meeting? With $$f$$ one of the $$F = 14$$ operation families, $$c_{+,f}$$ the call rate on family $$f$$'s operation-verb fits items and $$c_{-,f}$$ the call rate on its near misses, it's averaged over the families the same way:
+Averaging over jobs keeps the jobs with more items from dominating the score.
+
+##### Operation-level discrimination: can the model tell similar tools apart? {#operation-level}
+
+The second test is more demanding. Even if a model recognizes that a request belongs to the calendar app, can it tell which calendar operation is needed? Take a request to move "Coffee with Ben Carter" to another day, like the operation-verb and near-miss examples earlier in this section:
+
+- Offered `update_calendar_event`: **call**, because the tool can move the meeting.
+- Offered `cancel_calendar_event`: **decline**, because cancelling isn't the operation asked for.
+
+Both tools belong to the same app; the difference is what they do.
+
+To test this, I compare the **250 operation-verb fits items** with the **250 near misses**, family by family across the 14 operation families. Each family has 17 or 18 items a side, with the same app and the same sentence patterns on both. The distinguishing factor is whether the offered operation matches the request.
+
+I call this **operation-level discrimination**, $$D_{\text{near}}$$, after the near misses it's built on. As with the tool-level metric, I calculate the difference between the two call rates for each family separately, then average over the families. Here $$f$$ is one of the $$F = 14$$ operation families, $$c_{+,f}$$ is the call rate on family $$f$$'s operation-verb fits items, and $$c_{-,f}$$ is the call rate on its near misses:
 
 $$D_{\text{near}} = \frac{1}{F} \sum_{f} \left( c_{+,f} - c_{-,f} \right)$$
 
