@@ -618,17 +618,17 @@ These come from [`_setup`](https://github.com/bearbearyu1223/tinytools/blob/main
 
 ##### A note on probability ratios and clipping
 
-In GRPO, the **probability ratio** measures how much the model's probability of a token has changed since the reply was sampled. A ratio of 1 means it hasn't changed. Once it moves more than 0.2 away from 1, the clip stops the update from gaining anything by pushing that token further. With one inner step, the model hasn't been updated between sampling the replies and computing the update on them, so in principle every ratio is 1 and the clip never acts ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)).
+One implementation detail changes how the ratio behaves in these runs:
 
-My implementation has a complication: **generating replies and training use two different code paths.** The replies are sampled with faster generation code, while training computes token probabilities through the adapter's own forward pass. Even with identical weights, the two can give slightly different probabilities, because their numerics differ.
-
-That creates a problem. If I divided one path's probabilities by the other's, the ratio could differ from 1 before the model had been updated at all, and GRPO would treat a numerical difference between two implementations as a change in the model.
-
-**To avoid this, I compute both sides of the ratio with the training forward pass.** The denominator is a copy of that pass's probabilities with gradients switched off, and the numerator is the same probabilities with gradients kept.
-
-As a result, the ratio is exactly 1 during the update, and the clip never acts in these K = 1 runs. **The model still learns**, because gradients flow through the numerator, so the advantages can raise or lower the probabilities of the sampled tokens.
-
-There's one tradeoff: a ratio of 1 can no longer tell whether the generation code and the training forward pass agree. To measure that separately, [§5](#what-training-looked-like) reports the **sampler gap**, the difference between the probabilities the replies were drawn with and those recomputed in training.
+| | What happens |
+| --- | --- |
+| **The probability ratio** | How much the model's probability of a token has changed since the reply was sampled. 1 means unchanged; once it moves more than 0.2 from 1, the clip stops the update from gaining anything by pushing that token further. |
+| **With one inner step** | The model hasn't been updated between sampling and the update, so in principle every ratio is 1 and the clip never acts ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)). |
+| **The complication** | Replies are sampled with faster generation code; training computes token probabilities through the adapter's own forward pass. With identical weights, the two can still give slightly different probabilities. |
+| **The risk** | Dividing one path's probabilities by the other's would make the ratio differ from 1 before any update, and GRPO would treat a numerical difference between two implementations as a change in the model. |
+| **The fix** | Both sides of the ratio come from the training forward pass: the denominator with gradients switched off, the numerator with gradients kept. |
+| **The result** | The ratio is exactly 1 during the update, and the clip never acts in these K = 1 runs. The model still learns, because gradients flow through the numerator. |
+| **The tradeoff** | A ratio of 1 can't show whether the two code paths agree, so [§5](#what-training-looked-like) reports the **sampler gap**: the difference between the probabilities the replies were drawn with and those recomputed in training. |
 
 With this detail settled, the question the rest of the post asks is whether RL improves the model's ability to **decide when a tool is needed**, rather than simply making it call tools more or less often.
 
