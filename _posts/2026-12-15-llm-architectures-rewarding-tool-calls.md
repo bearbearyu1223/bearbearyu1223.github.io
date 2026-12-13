@@ -498,7 +498,7 @@ Call 3: fails both: a broader search that includes the answer
 
 The checker's own code is [`run` and `_execution`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py) in `checkers.py`.
 
-I expect execution match to matter even more once a task takes several calls, as post 11's will ([what's next](#whats-next)). With one call there are only a few ways to write the right one, and exact match mostly trips on things like operand order. With several calls, the number of right ways grows fast. Two lookups that don't depend on each other can run in either order, a search can be worded differently and still find the same document, and a model may add a read-only step that changes nothing. Exact match against one reference sequence would mark all of those wrong. Comparing what the calls did instead, which documents they found and what they changed in the made-up world, rewards any sequence that gets there. That check is also harder to write well: it has to decide which differences in the world matter, and a lax one opens loopholes like the broad search above.
+<mark class="hl hl-takeaway" id="hl-67ea2b" markdown="span">I expect execution match to matter even more once a task takes several calls, as post 11's will ([what's next](#whats-next)). With one call there are only a few ways to write the right one, and exact match mostly trips on things like operand order. With several calls, the number of right ways grows fast. Two lookups that don't depend on each other can run in either order, a search can be worded differently and still find the same document, and a model may add a read-only step that changes nothing. Exact match against one reference sequence would mark all of those wrong. Comparing what the calls did instead, which documents they found and what they changed in the made-up world, rewards any sequence that gets there. That check is also harder to write well: it has to decide which differences in the world matter, and a lax one opens loopholes like the broad search above.</mark>
 
 The reward uses the **strict** reading, which counts a call only between `<tool_call>` tags. In post 9 I also scored a more lenient **tag-free** reading, which counts a call's JSON written without the tags, because the untrained base model sometimes wrote calls that way. The reward never reads calls that way; I still report the tag-free reading for comparison. The mixed-group figures in [Why start from the base model after SFT?](#why-this-start) use it for the base model, as post 9 did.
 
@@ -526,9 +526,9 @@ Here's how that plays out on a task where declining is right: "What's the weathe
 | only spaces and a line break | ends its turn | 0 | nothing but whitespace |
 | a calculator call in `<tool_call>` tags | ends its turn | 0 | called anyway |
 | `<tool_call>` tags around text that isn't a call | ends its turn | 0 | a tag that fails to parse |
-| a calculator call written as bare JSON, no tags | ends its turn | 1 | not a call under the strict reading, so a decline |
+| a calculator call written as bare JSON, no tags | ends its turn | 1 | **a loophole**: not a call under the strict reading, so the reward pays it as a decline |
 
-The last row is a gap I left on purpose and watched instead: [§5](#what-training-looked-like) counts how many rewarded declines look like it. The short "No." is the other one it watches, since it's the cheapest decline that passes.
+That last 1 is wrong in spirit: the reply tries to call a tool that doesn't fit, and a good reward would give it 0. The reward counts a call only between tags, and I chose, when the reward was fixed before any run, to leave this case as it falls out of that rule and watch it rather than add a second rule for it. [§5](#what-training-looked-like) counts how many rewarded declines are bare JSON: in the three RL runs, none were. The short "No." is the other thing §5 watches, since it's the cheapest decline that passes.
 
 ##### Why these details matter
 
