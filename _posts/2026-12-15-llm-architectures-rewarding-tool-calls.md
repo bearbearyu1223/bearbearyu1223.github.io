@@ -1370,9 +1370,45 @@ So on these tasks the reward added nothing over showing the model the right answ
 
 ### 7. One change to the recipe {#one-change}
 
-By the end of the main runs, only 9% to 19% of a step's groups were mixed ([§5](#what-training-looked-like)), so most of what RL sampled gave the reward nothing to learn from. Would sampling more replies per prompt give GRPO more to compare, and help?
+By the end of the main runs, only 9% to 19% of a step's groups were mixed ([§5](#what-training-looked-like)). GRPO learns from the differences in reward inside a group, so in every other group, where all the replies got the same reward, the reward had nothing to learn from. Could sampling more replies per prompt give GRPO more to compare, and help?
 
-Before the main result, I wrote down a rule for which one change to try next, so the choice couldn't follow the result I'd hoped for. The first of these that fires picks it:
+The main runs sample 8 replies per prompt, and stage 2, the second round of runs, samples 16. A prompt the model almost always gets right is more likely to show a wrong reply in 16 tries than in 8, and one wrong reply is enough to make its group mixed.
+
+#### The same 128 replies, spread differently {#stage-two-setup}
+
+To keep the compute per step the same, stage 2 also halves the prompts, so both sample 128 replies a step. The main runs' settings are [§1](#training-setup)'s, and stage 2's one change is as [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) prints it:
+
+<!-- TABLE CHECKED: r1c-settings,r7a -->
+
+| Setting | Main runs | Stage 2 |
+| --- | --: | --: |
+| prompts per step | 16 | 8 |
+| replies per prompt, $$G$$ | 8 | 16 |
+| replies per step | 128 | 128 |
+| training steps | 170 | 170 |
+
+The model sees more attempts at each prompt, and half as many different prompts a step. Everything else is as in the main runs. Stage 2 seed $$N$$ starts from SFT seed $$N$$, as main RL seed $$N$$ does, and the two are compared item by item, as in [§6](#what-rl-changed). The printouts call stage 2 `G=16`, after $$G$$, the number of replies in a group.
+
+Larger groups don't simply mean more to learn from, though, because a step now has half as many groups. A made-up example shows the trade. Say every reply to a prompt is right with the same probability $$p$$, independently of the others, and the group has $$G$$ replies. All $$G$$ are right with probability $$p^G$$ and all wrong with probability $$(1-p)^G$$, so the group is mixed with probability
+
+$$\Pr(\text{mixed}) = 1 - p^G - (1-p)^G$$
+
+Take a prompt the model gets right 95% of the time, so $$p = 0.95$$. Then
+
+$$G = 8: \quad 1 - 0.95^{8} - 0.05^{8} \approx 0.337, \qquad 16 \text{ groups} \times 0.337 \approx 5.4 \text{ mixed groups a step}$$
+
+$$G = 16: \quad 1 - 0.95^{16} - 0.05^{16} \approx 0.560, \qquad 8 \text{ groups} \times 0.560 \approx 4.5 \text{ mixed groups a step}$$
+
+Each group of 16 is more likely to be mixed, 56.0% against 33.7%, but with half as many groups, a step expects fewer mixed ones. Counted in replies, the larger groups come out ahead: $$128 \times 0.560 \approx 72$$ of a step's replies sit in a mixed group, against $$128 \times 0.337 \approx 43$$. These numbers come from the formula and an assumed $$p$$, and no run printed them. Real prompts don't share one $$p$$, and it changes as the model trains. What stage 2 tests is whether more replies to compare, in fewer groups, teach the model more.
+
+#### How the rule picked it {#stage-two-rule}
+
+I didn't pick this change after seeing the results. Before the main result, I wrote down a rule for which one change to try next, so the choice couldn't follow the result I'd hoped for. Depending on what the main runs showed, it would pick a partial-credit reward, the KL penalty turned off, or 16 replies per prompt, and 16 replies per prompt is also its default when nothing else fires. Nothing else did. The verdict was "read the tool" and none of the rule's other conditions held, so the default picked stage 2's change. The rule in full, and why rules 1 to 4 didn't fire, is below.
+
+<details markdown="1">
+<summary>The rule, as written before the runs</summary>
+
+The first of these that fires picks the change:
 
 1. The verdict is "flipped the rule": a **partial-credit reward**.
 2. The verdict is "reads the app, not the operation": **16 replies per prompt against 8**.
@@ -1380,11 +1416,13 @@ Before the main result, I wrote down a rule for which one change to try next, so
 4. The verdict is "kept the habit" and the model barely moved from the start, meaning the KL over the last 50 steps, recomputed in 32-bit floats, is under 0.01: **KL off, $$\beta = 0$$**.
 5. Otherwise: **16 replies per prompt**, a default I could also skip.
 
-Rule 5 fired. The verdict is "read the tool", Milestone 1 expected 228 informative groups, none of primary 5's call-rate rows reads "can't tell" (BFCL's $$D$$ does, but rule 3 reads only the one-tool call-rate rows), and rule 4 needs "kept the habit". The rule's printout is in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt).
+Rule 5 fired. The verdict is "read the tool", Milestone 1 expected 228 informative groups, none of primary 5's call-rate rows reads "can't tell" (BFCL's $$D$$ does, but rule 3 reads only the one-tool call-rate rows), and rule 4 needs "kept the habit". Its KL wasn't under 0.01 either: the RL seeds' mean is 0.0411 ([§5](#what-training-looked-like)). The rule's printout, from [`_r7a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py), is in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt).
 
-The rule I wrote let me skip a default change and keep its \\$15. I didn't skip it, because the default has a reason behind it. A prompt the model almost always gets right is more likely to show a wrong reply in 16 tries than in 8, and one wrong reply is enough to make its group mixed.
+</details>
 
-To keep the compute per step the same, stage 2 also halves the prompts: each step samples 16 replies to each of 8 prompts, against the main runs' 8 replies to each of 16, so both sample 128 replies a step. The model sees more attempts at each prompt, and half as many different prompts a step. Everything else is as in the main runs, 170 steps included. Stage 2 seed $$N$$ starts from SFT seed $$N$$, as main RL seed $$N$$ does, and the two are compared item by item, as in [§6](#what-rl-changed). The printouts call stage 2 `G=16`, after $$G$$, the number of replies in a group.
+The rule I wrote let me skip a default change and keep its \\$15. I didn't skip it, because the default has a reason behind it: the better chance of a mixed group on prompts the model almost always gets right.
+
+So when most groups stop giving the reward anything to compare, sampling more replies per prompt is a natural next step. With a fixed 128 replies a step, though, larger groups also mean fewer different prompts, and stage 2 tests whether that trade is worth it.
 
 #### What 16 replies per prompt changed {#stage-two-result}
 
