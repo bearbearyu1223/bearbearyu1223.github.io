@@ -1486,19 +1486,19 @@ I started with a question: can RL teach a small model to make better decisions a
 
 <mark class="hl hl-takeaway" id="hl-c97b75" markdown="span">The second finding needs context. SFT on the same prompts had the right answer to every prompt, because my generator writes it along with the task. That's a fair comparison when such answers exist, and it says nothing about tasks where writing them down is expensive or hard. The times are training time only, for one seed, and leave out the cost of preparing the answers or the reward. So this experiment doesn't show that SFT always beats RL. It shows that when right answers are easy to get, RL has to offer something beyond what SFT can already learn from them.</mark>
 
-My takeaway is that SFT and RL solve related but different problems.
+<mark class="hl hl-takeaway" id="hl-ff2dc5" markdown="span">My takeaway is that SFT and RL solve related but different problems.</mark>
 
-SFT is a good starting point when we know what the correct response should look like and can provide examples. RL becomes more interesting when we can reliably judge whether an outcome is good, but can't easily demonstrate the best way to achieve it.
+<mark class="hl hl-takeaway" id="hl-d2553a" markdown="span">SFT is a good starting point when we know what the correct response should look like and can provide examples. RL becomes more interesting when we can reliably judge whether an outcome is good, but can't easily demonstrate the best way to achieve it.</mark>
 
-Combining them makes sense when SFT can teach the basic skill and RL has something meaningful left to improve.
+<mark class="hl hl-takeaway" id="hl-09072f" markdown="span">Combining them makes sense when SFT can teach the basic skill and RL has something meaningful left to improve.</mark>
 
 In this experiment, RL successfully learned to distinguish useful tools from irrelevant ones. But on our tasks, SFT learned the same behavior more efficiently when given correct answers to the same prompts.
 
-That doesn't mean RL is unnecessary. It means **we should have a specific reason to use RL, rather than treating it as an automatic upgrade over SFT.**
+<mark class="hl hl-takeaway" id="hl-61f5d6" markdown="span">That doesn't mean RL is unnecessary. It means **we should have a specific reason to use RL, rather than treating it as an automatic upgrade over SFT.**</mark>
 
 #### How I'd choose, for now
 
-This is my rule of thumb, not something the experiment tested across different kinds of task:
+<mark class="hl hl-takeaway" id="hl-02d9c2" markdown="span">This is my rule of thumb, not something the experiment tested across different kinds of task:</mark>
 
 | Situation | What I'd try | Why |
 | --- | --- | --- |
@@ -1509,11 +1509,11 @@ This is my rule of thumb, not something the experiment tested across different k
 | The model already succeeds sometimes, the reward is reliable, and its tries vary | Consider RL directly | SFT first may not be needed |
 | The model gets nearly every sampled answer wrong | SFT, or another way to get it started, first | The reward gives no push to a group where every reply fails ([§1](#the-loop-on-tool-calls)) |
 
-When I combine them, the order I'd follow is SFT to teach the format and the skill, RL to improve the decisions on outcomes that can be checked, and then a comparison against SFT alone, on accuracy, transfer to other tests, what got worse, and cost. This post is a case for that last step. SFT followed by RL isn't guaranteed to beat SFT alone, and here it didn't. Other people's results point the same way, in different settings, so they don't make a general rule either: ToolRL's GRPO did better on BFCL overall with no SFT first, and Tool-N1 found SFT followed by RL and RL alone 0.07 points apart ([What others found](#what-others-found)).
+<mark class="hl hl-takeaway" id="hl-06e98d" markdown="span">When I combine them, the order I'd follow is SFT to teach the format and the skill, RL to improve the decisions on outcomes that can be checked, and then a comparison against SFT alone, on accuracy, transfer to other tests, what got worse, and cost.</mark> This post is a case for that last step. SFT followed by RL isn't guaranteed to beat SFT alone, and here it didn't. Other people's results point the same way, in different settings, so they don't make a general rule either: ToolRL's GRPO did better on BFCL overall with no SFT first, and Tool-N1 found SFT followed by RL and RL alone 0.07 points apart ([What others found](#what-others-found)).
 
 #### Where RL might do better: tasks with several steps
 
-What follows is what I expect, not what this post measured. In multi-step tool use, it's often easier to check whether the final outcome is right than to write down the best sequence of actions. Multi-step tasks don't favor RL by themselves, though. What matters is how hard good demonstrations are to produce compared with how easy outcomes are to check.
+What follows is what I expect, not what this post measured. <mark class="hl hl-takeaway" id="hl-37f3c9" markdown="span">In multi-step tool use, it's often easier to check whether the final outcome is right than to write down the best sequence of actions. Multi-step tasks don't favor RL by themselves, though. What matters is how hard good demonstrations are to produce compared with how easy outcomes are to check.</mark>
 
 Imagine a user asks an agent to schedule a 30-minute meeting with Alice and Bob next week, at a time when everyone is free, and send an invitation, with three tools to do it: `get_calendar`, `find_available_slots` and `create_event`. For SFT, you'd write out successful runs: check both calendars, find a common free slot, create the event. Real runs vary, though. A calendar can be unavailable, a tool can fail, the time can be taken, and the demonstrations have to cover those cases or the model has to generalize past them. For RL, the agent tries different sequences in a simulated environment, and each attempt is scored on how it ended. One that books a free slot earns 1, and so does one that hits an error, retries and then books correctly; one that books a time when Bob is busy, or sends duplicate invitations, earns 0. Nobody has to write the ideal sequence for every situation.
 
