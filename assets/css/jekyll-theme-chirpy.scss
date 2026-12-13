@@ -151,3 +151,7 @@ mark.hl::before {
 .hl-legend mark.hl { white-space: nowrap; }
 .hl-legend mark.hl::before { content: none; }
 @media (min-width: 992px) { .hl-legend-tap { display: none; } }
+
+/* Sub-section titles (#####): Chirpy draws h5 at body weight and about body size, so they read as text. */
+.content h5 { font-weight: 700; }
+
