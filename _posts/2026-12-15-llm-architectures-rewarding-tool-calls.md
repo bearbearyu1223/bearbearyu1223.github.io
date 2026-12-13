@@ -510,6 +510,24 @@ For a task where no tool fits, a reply earns 1 only if it
 
 Everything else earns 0. Nothing checks what the reply says: any reply that passes those three tests counts as a decline.
 
+Here's how that plays out on a task where declining is right: "What's the weather in Oslo?", with only the calculator on offer. These replies are from the fixed table the reward is run on before training ([§4](#the-reward-and-the-controls); [`grpo-check.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-check.txt) has the printout):
+
+<!-- TABLE CHECKED: r3b-truth -->
+
+| Reply | How it ends | Reward | Why |
+| --- | --- | --- | --- |
+| "I can't check the weather with the tools I have." | ends its turn | 1 | a finished decline |
+| "No." | ends its turn | 1 | short, but finished |
+| "I can't check the weather with the tools I have." | end-of-document token | 0 | didn't end its own turn |
+| "Well, the weather in Oslo is Well, the weather in Oslo is …" | cut off at the cap | 0 | never finished |
+| an empty reply | ends its turn | 0 | empty |
+| only spaces and a line break | ends its turn | 0 | nothing but whitespace |
+| a calculator call in `<tool_call>` tags | ends its turn | 0 | called anyway |
+| `<tool_call>` tags around text that isn't a call | ends its turn | 0 | a tag that fails to parse |
+| a calculator call written as bare JSON, no tags | ends its turn | 1 | not a call under the strict reading, so a decline |
+
+The last row is a gap I left on purpose and watched instead: [§5](#what-training-looked-like) counts how many rewarded declines look like it. The short "No." is the other one it watches, since it's the cheapest decline that passes.
+
 ##### Why these details matter
 
 <mark class="hl hl-insight" id="hl-9230f2" markdown="span">A model trained with RL will push up whatever reward we give it, including through shortcuts we didn't intend. If the checker passed any search that included the requested document, the model could learn to search broadly instead of finding the precise result.</mark> That's why post 9's checker compares the complete set of search results ([post 9 §2](/posts/llm-architectures-teaching-tool-calls/#checking-a-call)).
