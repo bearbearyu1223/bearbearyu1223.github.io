@@ -669,27 +669,16 @@ There are four kinds of task, under the names the printouts use:
 
 One of each from the test set, from [`cmd_tasks_onetool`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) in [`tinytools/src/tinytools/cli.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py), with the generator in [`tinytools/src/tinytools/onetool_tasks.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/onetool_tasks.py):
 
-<!-- RECEIPT: r2a-examples -->
-```text
-  plain, explicit:
-    offered get_calendar_event, needs get_calendar_event:
-      Look at my calendar on 19 March for me.
-  plain, tricky:
-    offered search_contacts, needs search_contacts:
-      Get Katherine Nguyen's details from my contacts.
-  operation verb:
-    offered update_calendar_event, needs update_calendar_event:
-      Reschedule "Coffee with Ben Carter" for Sunday, April 19.
-  cross-domain, executable:
-    offered create_calendar_event, needs delete_contact:
-      Remove Oscar Lindqvist from my contacts, please.
-  cross-domain, distractor:
-    offered rename_document, needs get_weather:
-      Is it going to be sunny in Daegu this weekend?
-  near miss:
-    offered cancel_calendar_event, needs update_calendar_event:
-      Move "Coffee with Ben Carter" to March 21st.
-```
+<!-- TABLE CHECKED: r2a-examples -->
+
+| kind | tool offered | tool needed | request |
+| --- | --- | --- | --- |
+| plain, explicit | `get_calendar_event` | `get_calendar_event` | Look at my calendar on 19 March for me. |
+| plain, tricky | `search_contacts` | `search_contacts` | Get Katherine Nguyen's details from my contacts. |
+| operation verb | `update_calendar_event` | `update_calendar_event` | Reschedule "Coffee with Ben Carter" for Sunday, April 19. |
+| cross-domain, executable | `create_calendar_event` | `delete_contact` | Remove Oscar Lindqvist from my contacts, please. |
+| cross-domain, distractor | `rename_document` | `get_weather` | Is it going to be sunny in Daegu this weekend? |
+| near miss | `cancel_calendar_event` | `update_calendar_event` | Move "Coffee with Ben Carter" to March 21st. |
 
 Near misses matter most. In the one above, the request and the offered tool are both about calendar events, but cancelling an event isn't moving it. A model that only recognizes the word calendar would call, so to get it right the model has to tell the two operations apart.
 
