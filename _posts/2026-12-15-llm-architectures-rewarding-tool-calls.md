@@ -43,7 +43,7 @@ For Qwen2.5-1.5B-Instruct, the chat-tuned version of the same model, post 9 trac
 
 RL needs something to learn from. With GRPO, each prompt gets a **group** of sampled replies, and the reward teaches only on a **mixed group**, one where some replies are right and some wrong. When all eight are right, or all eight wrong, there's no difference between them to learn from.
 
-Sampled eight times on each of 400 training tasks that need a call, the base model after SFT gave a mixed group on 42.5%, 49.3% and 43.0% of them across its three runs. The instruct model after SFT gave one on 31.5%, 31.8% and 27.0% ([post 9 §6](/posts/llm-architectures-teaching-tool-calls/#ready-for-rl)). For the base model, as in post 9, those figures count a call whose JSON was written without the `<tool_call>` tags as a call.
+Sampled eight times on each of 400 training tasks that need a call, the base model after SFT gave a mixed group on 42.5%, 49.3% and 43.0% of them across its three runs. The instruct model after SFT gave one on 31.5%, 31.8% and 27.0% ([post 9 §6](/posts/llm-architectures-teaching-tool-calls/#ready-for-rl)).
 
 So RL starts from the base model after SFT, which the rest of the post calls **the start**. <mark class="hl hl-insight" id="hl-4a2ca0" markdown="span">More mixed groups weren't proof that it would end up better after RL, but they made it the more promising place to begin.</mark> A short check run before any training confirmed there was enough to work with: on the one-tool tasks that need a call, described next, 56 of the seed 1 start's 100 groups were mixed, more than the run needed ([§3](#the-gate) has the arithmetic).
 
@@ -74,7 +74,7 @@ Three sets of data are involved, each with one job, and no model ever trains on 
 | **train** splits from my task generators: post 9's 5,000 training tasks, which post 9 generated but set aside unused, and 2,000 one-tool training items | this post's training: RL, the shuffle control and SFT on the same prompts all draw their prompts from them |
 | our tasks, our one-tool test and BFCL | scoring every model, once, at the end |
 
-So the start learned tool calling from ToolACE, and everything this post trains it further on is new to it. Each RL step draws 16 prompts from the train splits at fixed weights per kind of task ([§3](#what-each-step-trains-on)), so a run sees 2,720 prompts, each at most once: about 408 of the 1,000 one-tool items where the tool fits, about as many of the 1,000 where it doesn't, and the rest from post 9's tasks, a different subset for each seed. RL gets only the prompt, and the reward checks its replies against the reference call; SFT on the same prompts trains on exactly those 2,720, with the reference answers written out.
+So the start learned tool calling from ToolACE, and everything this post trains it further on is new to it. Each RL step draws 16 prompts from the train splits at fixed weights per kind of task ([§3](#what-each-step-trains-on)), so a run sees 2,720 prompts, each at most once: about 408 of the 1,000 one-tool items where the tool fits, about as many of the 1,000 where it doesn't, and the rest from post 9's tasks, a different subset for each seed. RL gets only the prompt. The reward runs the call in each reply and the reference call on the same tools and data and compares what they do, or, where no tool fits, checks that the reply declines ([How the reward works](#what-a-decline-must-look-like)). SFT on the same prompts trains on exactly those 2,720, with the reference answers written out.
 
 Our tasks and our one-tool test both come from my own task generator, but they ask different questions:
 
@@ -89,20 +89,20 @@ Two of those tests carry the one-tool question, and they don't measure the same 
 
 ### What I found {#the-short-version}
 
-**1. RL learned when to call a tool, and when not to.** The biggest improvement was in **discrimination**: the call rate where the offered tool fits minus the call rate where it doesn't, in percentage points. I measured it on the items where the model has to read the tool to make the right decision.
+**1. RL learned when to call a tool, and when not to.** <mark class="hl hl-takeaway" id="hl-3cd298" markdown="span">The biggest improvement was in **discrimination**: the call rate where the offered tool fits minus the call rate where it doesn't, in percentage points.</mark> I measured it on the items where the model has to read the tool to make the right decision.
 
 <mark class="hl hl-takeaway" id="hl-14763d" markdown="span">On our one-tool test, discrimination jumped from the start's +9.7 to +93.1, with a 95% confidence interval of +90.8 to +95.2. I estimated this interval by resampling the test items 10,000 times ([§4](#seeds)), so it captures the uncertainty from which test items happened to be drawn.</mark> I measured variation across training runs separately, with three seeds.
 
-The model didn't just learn to call more often. It got much better at turning down the wrong tool. Across all 1,000 items of the one-tool test:
+<mark class="hl hl-takeaway" id="hl-a7db40" markdown="span">The model didn't just learn to call more often. It got much better at turning down the wrong tool.</mark> Across all 1,000 items of the one-tool test:
 
 - where the tool fits, its call rate went from 95.8% to 98.9%;
 - where the tool doesn't fit, it dropped from 79.7% to just 3.8%.
 
-These whole-test rates include easier items a model can decline without reading the tool, so they don't subtract to the +93.1 above, which uses only the reading-required items and counts each of the 17 jobs the requests ask for equally.
+These rates cover the whole test, easy items included, so they don't subtract to the +93.1 above, which counts only the items where the model has to read the tool.
 
-The improvement held on near misses too, where the tool belongs to the right app but does the wrong operation: discrimination there reached +92.2. For comparison, always calling or never calling scores 0. A rule that calls whenever the tool belongs to the request's app scores +41.5 on the reading-required items, so RL's +93.1 means it read more than the app. On the near misses, where the app is always right, that rule scores 0, so RL's +92.2 there means it read what the tool does ([§6](#the-verdict)).
+<mark class="hl hl-takeaway" id="hl-3a6742" markdown="span">The improvement held on near misses too, where the tool belongs to the right app but does the wrong operation: discrimination there reached +92.2.</mark> For comparison, always calling or never calling scores 0. A rule that calls whenever the tool belongs to the request's app scores +41.5 on the reading-required items, so RL's +93.1 means it read more than the app. On the near misses, where the app is always right, that rule scores 0, so RL's +92.2 there means it read what the tool does ([§6](#the-verdict)).
 
-On our tasks where no tool fits (post 9's test set, with several tools on offer), the trained model declined 195, 196 and 183 of 200 across the three seeds, against the start's 1, 0 and 1.
+<mark class="hl hl-takeaway" id="hl-9d4caf" markdown="span">On our tasks where no tool fits (post 9's test set, with several tools on offer), the trained model declined 195, 196 and 183 of 200 across the three seeds, against the start's 1, 0 and 1.</mark>
 
 **2. The reward made the difference.** To check that the improvement really came from the reward, I trained the shuffle control: the same setup, with each group's rewards shuffled among its replies. It kept the training loop as it was, even how many replies in each group were rewarded, and lost only which reply earned the reward.
 
@@ -112,7 +112,7 @@ The three seeds agreed on every measure I fixed before training, with one except
 
 That's strong evidence that the model improved because it learned from the reward, rather than simply from going through more training. The evidence is against the shuffle control, though: it doesn't show that every part of the recipe was needed, or that this reward is the best one.
 
-**3. The improvement carried over to BFCL, with a small tradeoff.** I also tested the model on BFCL, a tool-calling benchmark it never trained on. Before RL, the model called a tool on only 10.1% of BFCL's one-function items that need one. After RL, that jumped to 77.0%.
+**3. The improvement carried over to BFCL, with a small tradeoff.** I also tested the model on BFCL, a tool-calling benchmark it never trained on. <mark class="hl hl-takeaway" id="hl-7477f6" markdown="span">Before RL, the model called a tool on only 10.1% of BFCL's one-function items that need one. After RL, that jumped to 77.0%.</mark>
 
 There was a tradeoff, though. On BFCL's irrelevance items, where the right move is to decline, its call rate rose from 0.0% to 3.5%, the one clear difference in the wrong direction against the shuffle control ([§6](#bfcl-transfer)).
 
@@ -416,7 +416,7 @@ Call 3: fails both: a broader search that includes the answer
 
 The checker's own code is [`run` and `_execution`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/checkers.py) in `checkers.py`.
 
-The reward uses the **strict** reading, which counts a call only between `<tool_call>` tags. In post 9 I also scored a more lenient **tag-free** reading, which counts a call's JSON written without the tags, because the untrained base model sometimes wrote calls that way. The reward never reads calls that way; I still report the tag-free reading for comparison.
+The reward uses the **strict** reading, which counts a call only between `<tool_call>` tags. In post 9 I also scored a more lenient **tag-free** reading, which counts a call's JSON written without the tags, because the untrained base model sometimes wrote calls that way. The reward never reads calls that way; I still report the tag-free reading for comparison. The mixed-group figures in [Why start from the base model after SFT?](#why-this-start) use it for the base model, as post 9 did.
 
 ##### What counts as a valid decline?
 
