@@ -751,11 +751,22 @@ The near misses are organized by **operation family**. There are 14: the twelve 
 
 Counting how often the model calls isn't enough: a model that always calls looks good on every item that needs a call, while failing every item where it should decline.
 
-So I measure **discrimination**: how much more often the model calls where the tool fits than where it doesn't. Two call rates go into it. $$c_+$$ is the **call rate where a call is needed**, the share of fits items on which the model calls (right or wrong), and $$c_-$$ is the **call rate where it isn't**, the share of doesn't-fit items on which it calls. There every call is wrong, since declining is right, so it counts any call, whatever it calls. In both rates a reply counts as a call if it has a `<tool_call>` tag, even one that fails to parse. Discrimination, $$D$$, is the gap between them, in percentage points:
+To measure this, I use **discrimination**: the difference between how often the model calls a tool when one is needed and how often it calls when none fits.
+
+I calculate two call rates:
+
+- **Call rate when the tool fits** ($$c_+$$): the share of items that need a call on which the model calls, whether the call is right or not.
+- **Call rate when no tool fits** ($$c_-$$): the share of items where declining is right on which the model calls anyway. Every such call is a mistake, whatever tool it picks.
+
+For both rates, any reply with a `<tool_call>` tag counts as a call, even if the call can't be parsed.
+
+**Discrimination** is the difference between the two rates, in percentage points:
 
 $$D = c_+ - c_-$$
 
-A call rate of 60% where the tool fits against 45% where it doesn't is a discrimination of 15 points. A model that calls on everything has $$c_+ = c_- = 100\%$$ and $$D = 0$$, and so does a model that never calls, at 0%. Only a model that calls more where it should than where it shouldn't scores above 0, and a model that gets every one-tool item right scores 100. Right (an execution match) is reported beside $$c_+$$, since calling isn't the same as calling well.
+A higher score means the model is better at telling when to call from when to decline. For example, if it calls on 90% of the items that need a call but also on 30% of those that don't, its discrimination is 60 points. A model that always calls has $$c_+ = c_- = 100\%$$ and $$D = 0$$, and so does one that never calls, at 0%; a model that gets every one-tool item right scores 100. Right (an execution match) is reported beside $$c_+$$, since calling isn't the same as calling well.
+
+This matters because a model that calls more often isn't necessarily better at deciding. Discrimination separates better decisions from a general tendency to call more.
 
 $$D$$ alone isn't enough, though. A model could score well by recognizing the app without understanding what the tool does. So $$D$$ is read at two levels.
 
