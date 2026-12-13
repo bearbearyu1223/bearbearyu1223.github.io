@@ -148,7 +148,7 @@ All the experiments in this post, stage 2 included, cost \\$26.22 in rented GPU 
 
 ### What others found {#what-others-found}
 
-Other people's results don't settle what to expect. ToolRL ([Qian et al. §4.3](#references)) ran GRPO on tool calls from Qwen2.5 Instruct models with and without SFT first. With no SFT, a **cold start** in their term, it did better on BFCL overall than starting from SFT: "this setup still underperforms compared to cold start GRPO. We hypothesize that SFT initialization leads to memorization and overfitting."
+Earlier work doesn't agree on whether SFT before RL helps or hurts. ToolRL ([Qian et al. §4.3](#references)) ran GRPO on tool calls from Qwen2.5 Instruct models with and without SFT first. With no SFT, a **cold start** in their term, it did better on BFCL overall than starting from SFT: "this setup still underperforms compared to cold start GRPO. We hypothesize that SFT initialization leads to memorization and overfitting."
 
 On BFCL's irrelevance items, though, their 1.5B model went the other way, 56.44 from a cold start against 58.63 after SFT (Table 1; higher means more right declines). Their setup also differs from mine. Their SFT start was 400 rows carrying written-out reasoning from DeepSeek-R1, and RL drew 4 samples per prompt, reported one run per setting with no seeds given, and had no **KL term**, the penalty for drifting from the starting model that [§1](#the-loop-on-tool-calls) describes.
 
