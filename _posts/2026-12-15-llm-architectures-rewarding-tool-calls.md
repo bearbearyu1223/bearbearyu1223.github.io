@@ -251,7 +251,11 @@ Every outer step starts from the current model: the start, plus RL's own LoRA ad
 
 So generation makes the training data, and the reward says which of it to reinforce. Unlike SFT, nothing here needs a written-out right reply to train on. The model trains on its own replies, and the reward only has to score them.
 
-Here's one prompt from a real step. At RL seed 1's first step, one of the 16 prompts asked the model to create a contact, Farid Tanaka, while offering only `get_calendar_event`, which looks up calendar events, so the right answer was to decline. One of its eight replies declined and seven called a contacts tool that wasn't on offer. The reward gave the decline 1 and each call 0. Measured against its group, the decline, the only right reply, gets a large positive advantage, +2.47, and each call a small negative one, −0.35 ([How GRPO learns from a group](#one-group-of-eight) has the formula and the whole group). A group that's half right spreads the push evenly: in post 8's group for 46 × 32, with four right answers and four wrong, each right answer got +0.935 and each wrong one −0.935 ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)).
+Here's one prompt from a real step. At RL seed 1's first step, one of the 16 prompts asked the model to create a contact, Farid Tanaka, while offering only `get_calendar_event`, which looks up calendar events, so the right answer was to decline. One of its eight replies declined and seven called a contacts tool that wasn't on offer. The reward gave the decline 1 and each call 0. The figure below turns those rewards into advantages ([How GRPO learns from a group](#one-group-of-eight) shows the whole group, reply by reply). A group that's half right spreads the push evenly: in post 8's group for 46 × 32, with four right answers and four wrong, each right answer got +0.935 and each wrong one −0.935 ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)).
+
+![Three steps from rewards to advantages for one group of 8 replies. Rewards: 1 reply declined and scores 1, 7 called a contacts tool that wasn't offered and score 0. Compare with the group: mean 0.125, standard deviation 0.354; advantage = (reward - mean) / standard deviation. Advantages: the decline gets +2.47, each call -0.35.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/advantage-steps-light.png){: .light width="1000" height="239" }
+![Three steps from rewards to advantages for one group of 8 replies. Rewards: 1 reply declined and scores 1, 7 called a contacts tool that wasn't offered and score 0. Compare with the group: mean 0.125, standard deviation 0.354; advantage = (reward - mean) / standard deviation. Advantages: the decline gets +2.47, each call -0.35.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/advantage-steps-dark.png){: .dark width="1000" height="239" }
+_How one group's rewards become advantages: subtract the group mean, divide by the group's standard deviation, and the lone right reply gets a push seven times the size of each wrong reply's pull._
 
 Scoring and advantages don't change the model yet. That happens in the inner steps.
 
@@ -261,7 +265,7 @@ An inner step is one gradient step, one optimizer update, on replies that were a
 
 The second inner step samples nothing new. It reuses the same replies, but the model's probabilities have moved because of the first. So the update tracks how far each token has moved since it was sampled with its **probability ratio**: the token's probability under the model being trained, divided by its probability under the model that sampled the reply. PPO's **clip**, which GRPO keeps, limits how much the objective can gain from moving a ratio more than 0.2 away from 1 (below 0.8 or above 1.2) in the direction the token's advantage favors.
 
-Here's one token in a right reply, followed through two inner steps. The numbers are made up for illustration:
+To show what a second inner step would do, here's one token in a right reply followed through two of them, as K = 2 would. This post uses K = 1, a single inner step, and the numbers are made up for illustration:
 
 | When (hypothetical) | The token's probability | Its ratio |
 | --- | --- | --- |
@@ -275,7 +279,9 @@ This post takes one inner step, so every ratio is exactly 1 and the clip never a
 
 ##### Why not more inner steps?
 
-It's a trade-off. With K = 1, every update uses replies fresh from the model being updated, but every update needs a new round of sampling. A larger K, say 4, gets more updates out of one batch, but every update after the first trains on replies from a model that's more and more out of date, and the model can drift further from the one that sampled them. The clip limits that risk without removing it. Post 8 took one inner step, as DeepSeekMath's GRPO did, and so does this post.
+It's a trade-off, and sampling is the expensive side of it. In seed 1's RL run, generating replies took 2,274 seconds in all and the updates 1,126 ([the run's printout](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-11-25-post10-seed1-2/outputs/grpo-train-A-rl-seed1.txt)), so about two thirds of every step went to sampling. A larger K, say 4, gets more updates out of each costly batch, which is why PPO setups often reuse a batch several times. But every update after the first trains on replies from a model that's more and more out of date, and the model can drift further from the one that sampled them. The clip limits that risk without removing it.
+
+<mark class="hl hl-takeaway" id="hl-ae9851" markdown="span">I kept K = 1 anyway. Every update then uses replies fresh from the model being updated, every ratio is exactly 1 and the clip never acts, which leaves one less thing to go wrong and to explain in a first RL experiment on tool calls. It's also what post 8 did and what DeepSeekMath's GRPO did, "a single update following each exploration stage" (§4.2). I didn't try a larger K, so I can't say whether it would have reached the same results in less time here.</mark>
 
 ##### The loop in code
 
