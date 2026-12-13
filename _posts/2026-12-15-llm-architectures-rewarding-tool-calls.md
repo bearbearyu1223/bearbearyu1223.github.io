@@ -1523,7 +1523,7 @@ That example suggests three ways RL might help, none of which this post tests:
 - <mark class="hl hl-takeaway" id="hl-e05b84" markdown="span">**The environment checks the outcome.** Running a tool shows whether an action worked, so if the reward can be computed automatically, RL learns from attempts without a reference run for each one.</mark>
 - <mark class="hl hl-takeaway" id="hl-7b52fc" markdown="span">**Success depends on a sequence.** Each call can be well formed and the result still wrong. RL can score the final result of several actions, where SFT matches calls one at a time.</mark>
 
-There's a catch. When the reward only arrives at the end, it's harder to tell which actions earned it, RL may need many attempts, and a badly designed reward can teach shortcuts. And if good demonstrations covering the important cases are cheap to produce, SFT may still be the better choice. So these are potential advantages, not guarantees.
+<mark class="hl hl-takeaway" id="hl-e8783d" markdown="span">There's a catch. When the reward only arrives at the end, it's harder to tell which actions earned it, RL may need many attempts, and a badly designed reward can teach shortcuts. And if good demonstrations covering the important cases are cheap to produce, SFT may still be the better choice. So these are potential advantages, not guarantees.</mark>
 
 How this post's tasks compare with that kind of task, as I see it:
 
