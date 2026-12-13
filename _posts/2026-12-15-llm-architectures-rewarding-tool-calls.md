@@ -538,7 +538,7 @@ I also added two checks for behavior I didn't intend:
 - [§4](#the-reward-and-the-controls) runs the reward on a fixed table of example replies, to confirm it scores each one as intended.
 - [§5](#what-training-looked-like) counts how many rewarded declines are under 5 tokens long, in case the model finds the shortest decline that still passes.
 
-A reward is only as good as the behavior it measures. <mark class="hl hl-takeaway" id="hl-c43964" markdown="span">Execution match rewards a call for what it does rather than for how plausible it looks, and the decline rules keep empty or unfinished replies from earning anything.</mark>
+<mark class="hl hl-takeaway" id="hl-9619c3" markdown="span">A reward is only as good as the behavior it measures.</mark> <mark class="hl hl-takeaway" id="hl-c43964" markdown="span">Execution match rewards a call for what it does rather than for how plausible it looks, and the decline rules keep empty or unfinished replies from earning anything.</mark>
 
 #### How GRPO learns from a group {#one-group-of-eight}
 
@@ -571,15 +571,15 @@ _One decline among seven calls: it gets +2.47 and each call −0.35, so this gro
 
 GRPO learns by comparing replies within a group. When all eight replies get the same reward, every $$r_i$$ equals $$\bar r$$ and every advantage is 0, so the reward gives no learning signal. A group with both right and wrong replies is a **mixed group**, and with a 0/1 reward it's the only kind that gives one ([post 9 §6](/posts/llm-architectures-teaching-tool-calls/#ready-for-rl)). In a mixed group the model has shown it can sometimes get the prompt right, and RL can reinforce those right replies.
 
-There's one nuance: a zero advantage doesn't always mean a zero update.
+<mark class="hl hl-pitfall" id="hl-2ac19d" markdown="span">There's one nuance: a zero advantage doesn't always mean a zero update.</mark>
 
-The reward gives no gradient when every reply in a group has the same score. But the loss here also keeps post 8's **KL term**, a penalty for drifting from a fixed reference model, measured token by token with KL (Kullback-Leibler) divergence, a measure of how far apart two probability distributions are ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)).
+<mark class="hl hl-pitfall" id="hl-c90023" markdown="span">The reward gives no gradient when every reply in a group has the same score. But the loss here also keeps post 8's **KL term**, a penalty for drifting from a fixed reference model, measured token by token with KL (Kullback-Leibler) divergence, a measure of how far apart two probability distributions are ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)).</mark>
 
-Unlike the reward, the KL term can still contribute a gradient when every reply gets the same reward, pulling the model back toward the reference. It can also contribute nothing: its gradient is zero wherever the model still matches the reference, as at RL's first step, when the new adapter's added weights are still all zero.
+<mark class="hl hl-pitfall" id="hl-dac550" markdown="span">Unlike the reward, the KL term can still contribute a gradient when every reply gets the same reward, pulling the model back toward the reference. It can also contribute nothing: its gradient is zero wherever the model still matches the reference, as at RL's first step, when the new adapter's added weights are still all zero.</mark>
 
 This also explains a line in the DAPO paper: "A zero advantage results in zero policy gradients" ([Yu et al. §3.2](#references)). That's said of the advantage-based policy-gradient term, and DAPO's loss has no KL term (§2.3), while mine does.
 
-So mixed groups are what the reward learns from, but not every part of an update comes from the reward.
+<mark class="hl hl-pitfall" id="hl-888efe" markdown="span">So mixed groups are what the reward learns from, but not every part of an update comes from the reward.</mark>
 
 #### Training setup {#training-setup}
 
@@ -592,7 +592,7 @@ I then add a fresh LoRA adapter for RL to train. Like post 9's, it sits on every
 **Training settings.** I kept most of post 8's GRPO setup, with a few changes for tool calling. A quick explanation of the key settings:
 
 - **LoRA rank and alpha.** A LoRA adapter is two small matrices whose product is added to a weight matrix. Its **rank** is their inner width, which sets their size, and **alpha** scales the adapter's contribution by alpha / rank ([post 6](/posts/llm-architectures-lora/)).
-- **Temperature.** Controls how random sampling is: it divides the model's scores before they're turned into sampling probabilities. At 1, written `T=1` in the printouts, the model samples from its own probabilities unchanged.
+- **Temperature.** Controls how random sampling is: it divides the model's scores before they're turned into sampling probabilities. <mark class="hl hl-takeaway" id="hl-b5a1d4" markdown="span">At 1, written `T=1` in the printouts, the model samples from its own probabilities unchanged.</mark>
 - **Probability ratio and clip.** A token's probability ratio is its probability under the model being trained, divided by its probability under the model that sampled the reply, so 1 means unchanged. PPO's clip, which GRPO keeps, limits how much the objective can gain from moving a ratio more than 0.2 away from 1 in the direction the token's advantage favors: past that point the token gets no further push.
 - **Inner steps.** The gradient steps taken on one batch of sampled replies before sampling again.
 
