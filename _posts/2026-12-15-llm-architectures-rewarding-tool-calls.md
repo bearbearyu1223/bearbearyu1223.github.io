@@ -1105,23 +1105,48 @@ _The share of each step's 16 groups that are mixed, pooled over 10 steps, thin p
 
 #### Did the model exploit the reward?
 
-Two loopholes were watched: very short declines, and a call written as bare JSON without its tags, which the strict reading would reward as a decline ([§4](#the-reward-and-the-controls)). RL never found either. Across the three RL runs, 2 of 16,792 rewarded declines were under 5 tokens, one each in seeds 1 and 2, and none was a call written without its tags ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) counts them exactly; the training log's whole percents round a single one to 0%). Only 1 of seed 1's 21,760 replies ran into the 512-token cap. That doesn't prove the reward has no loopholes, only that the model didn't use the ones I watched for.
+A reward can rise without the model learning what it was meant to, if the model finds a cheap way to pass ([§1](#what-a-decline-must-look-like)). I watched for two such loopholes: very short declines, in case the model finds the shortest decline that still passes, and a call written as bare JSON without its tags, which the strict reading would reward as a decline ([§4](#the-reward-and-the-controls)). Neither showed up in the recorded runs. Across the three RL runs, 2 of 16,792 rewarded declines were under 5 tokens, one each in seeds 1 and 2, and none was a call written without its tags ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) counts them exactly; the training log's whole percents round a single one to 0%). Only 1 of seed 1's 21,760 replies ran into the 512-token cap. These checks don't prove there are no loopholes, only that the model didn't use the two I watched for.
 
-The same log also prints the probability ratio's range and how often the clip acted. They read 1.0000, 1.0000 and 0.0% in every row, here and in the other five runs' captures. That's by construction rather than a test of [§1](#the-loop-on-tool-calls)'s inference: the update takes the ratio's denominator from its own forward pass, so at its one inner step the ratio is exactly 1 and the clip can't act. (The K = 3 follow-up in [§7](#three-inner-steps) is the one run where it does, at its second and third inner steps.) The **sampler gap** says how far that forward pass is from the probabilities the replies were actually drawn with: for the same token, the two log-probabilities differ by 7.56e-03 on average and by up to 7.30e-01 in seed 1. Had the ratio used the generation code's numbers, it wouldn't have been 1 even at the first inner step. The update doesn't correct for the gap, so the results hold for this setup as it ran.
+##### Implementation note: why the clip stayed at zero
 
-#### How far the model moved
+The same log also prints the probability ratio's range and how often the clip acted (the clip stops the update gaining anything from a token once its ratio is more than 0.2 from 1). They read 1.0000, 1.0000 and 0.0% in every row, here and in the other five runs' captures. That's by construction and says nothing about how far the model moved, which is the KL's job below. As [§1's note on the ratio](#training-setup) describes, at the one inner step the ratio divides the update's own forward pass by a copy of itself with gradients switched off, so it's exactly 1 and the clip can't act, while the model still learns through the numerator. The reference model, the merged start with the new adapter off, is a separate pass that feeds only the KL term. The K = 3 follow-up in [§7](#three-inner-steps) is the one run where the clip acts, at its second and third inner steps.
 
-The KL to the merged start says how far each run moved. Training runs in **bfloat16** (bf16), a 16-bit number format that keeps far fewer digits than the usual 32-bit floats, and the KL that training logs inherits its rounding. A check before the runs found that while the new adapter's weights are still tiny, the logged KL reads about the same however far the model has moved: tinytools adds the adapter's small correction to a bf16 result, and a small enough correction is lost in the rounding. So after each RL run, the KL over its last 50 steps is recomputed with every weight in 32-bit floats, and that's the number [§7](#one-change)'s rule reads. It's 0.0413, 0.0441 and 0.0379 for the three seeds, 0.0411 on average ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) has the receipt), against the logged 0.0457, 0.0457 and 0.0345. Late in these runs the two readings are within about a tenth of each other in every seed, but the logged value can't be trusted early in a run, which is why the rule doesn't use it.
+The **sampler gap** measures what this choice sets aside: how far the update's forward pass is from the probabilities the replies were actually drawn with. For the same token, the two log-probabilities differ by 7.56e-03 on average and by up to 7.30e-01 in seed 1. Had the ratio used the generation code's numbers, it wouldn't have been 1 even at the first inner step. The update doesn't correct for the gap, so the results hold for this setup as it ran, and they don't show that the gap has no effect.
 
-The shuffle control's logged KL was about RL's in seed 1 (0.0520) and much lower in seeds 2 and 3 (0.0051 and 0.0060). The loop moves the model even without a reward that knows which reply was right, so a change in the weights, or in the KL, isn't evidence of useful learning on its own. [§6](#does-the-reward-matter) shows how little that movement bought.
+#### How far did the model move during training?
+
+The reward says the replies got better; the KL to the merged start says how far the model's probabilities moved to get there. Training runs in **bfloat16** (bf16), a 16-bit number format that keeps far fewer digits than the usual 32-bit floats, and the KL that training logs inherits its rounding. A check before the runs found that while the new adapter's weights are still tiny, the logged KL reads about the same however far the model has moved: tinytools adds the adapter's small correction to a bf16 result, and a small enough correction is lost in the rounding. So after each RL run, the KL over its last 50 steps is recomputed with every weight in 32-bit floats, and that's the number [§7](#one-change)'s rule reads ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) has both):
+
+<!-- TABLE CHECKED: r4a,r7a -->
+
+| RL seed | KL, recomputed | KL, as logged in bf16 |
+| --- | --: | --: |
+| 1 | 0.0413 | 0.0457 |
+| 2 | 0.0441 | 0.0457 |
+| 3 | 0.0379 | 0.0345 |
+| mean | 0.0411 | 0.0419 |
+
+Late in these runs the two readings are within about a tenth of each other in every seed, but the logged value can't be trusted early in a run, when the adapter's changes are smallest, which is why the rule doesn't use it.
+
+The shuffle control's logged KL was about RL's in seed 1 (0.0520 against 0.0457, both as logged) and much lower in seeds 2 and 3 (0.0051 and 0.0060). The loop moves the model even without a reward that knows which reply was right. So the KL measures how far the model moved, not whether it moved the right way; [§6](#does-the-reward-matter) shows how little the shuffle control's movement bought.
 
 #### Time and cost {#time-and-cost}
 
-Seed 1's RL run took 57.8 minutes, a median of 18.7 seconds a step with a 95th percentile of 28.7, a little faster than Milestone 1's timing. A whole seed experiment, with the start's scoring, the three training runs, their scoring and the KL recomputation, took 2.64 to 2.86 hours. The three seed experiments cost \\$16.20 together, against the \\$34 set aside for them, and stage 2's three runs ([§7](#one-change)) \\$6.63 against its \\$15. The K = 3 follow-up ([§7](#three-inner-steps)) cost \\$4.42 of the \\$7 set aside for it: \\$1.03 for a first attempt whose setup timed out, and \\$3.39 for the run. With Milestone 1 and two small runs that did no training, everything in this post cost \\$30.64 over 15.66 hours of rented GPU time, at each run's price from Lambda's API at launch ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) has the ledger, run by run).
+The last check is whether an experiment like this fits a modest GPU budget. Seed 1's RL run took 57.8 minutes, a median of 18.7 seconds a step with a 95th percentile of 28.7, a little faster than Milestone 1's timing. A whole seed experiment took 2.64 to 2.86 hours: scoring the start, training and scoring the three trained [arms](#the-arms) (RL, SFT on the same prompts and the shuffle control), and recomputing the RL run's KL. Each part cost less than I'd set aside for it:
 
-So training did what the reward asked: the reward rose under RL and not under the shuffle, the model became more selective about calling with one tool, and it didn't take the two shortcuts I watched for. Learning slowed as the groups turned all right. Whether any of this holds on held-out tasks, carries over to BFCL, or beats SFT on the same prompts is the next section's question.
+<!-- TABLE CHECKED: r4b -->
 
----
+| Part | Cost | Set aside |
+| --- | --: | --: |
+| the three seed experiments | \\$16.20 | \\$34 |
+| stage 2's three runs ([§7](#one-change)) | \\$6.63 | \\$15 |
+| the K = 3 follow-up ([§7](#three-inner-steps)) | \\$4.42 | \\$7 |
+
+The K = 3 follow-up's cost is \\$1.03 for a first attempt whose setup timed out, before any training, and \\$3.39 for the run. With Milestone 1 and two small runs that did no training (the kill test, and seed 1's first launch, refused for lack of capacity), everything in this post cost \\$30.64 over 15.66 hours of rented GPU time, at each run's price from Lambda's API at launch ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) has the ledger, run by run).
+
+#### What did training establish?
+
+So training did what the reward asked: the reward rose under RL and not under the shuffle control, on the one-tool training prompts the model kept calling where the tool fits and called less and less where it doesn't, and neither loophole I watched for showed up. As more groups came back all right, RL had less left to learn from. Whether any of this holds on held-out tasks, carries over to BFCL, or beats SFT on the same prompts is the next section's question.
 
 ### 6. What RL changed on held-out tasks {#what-rl-changed}
 
