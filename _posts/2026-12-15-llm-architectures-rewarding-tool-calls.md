@@ -100,7 +100,7 @@ Two of those tests carry the one-tool question, and they don't measure the same 
 
 These rates cover the whole test, easy items included, so they don't subtract to the +93.1 above, which counts only the items where the model has to read the tool.
 
-<mark class="hl hl-takeaway" id="hl-3a6742" markdown="span">The improvement held on near misses too, where the tool belongs to the right app but does the wrong operation: discrimination there reached +92.2.</mark> For comparison, always calling or never calling scores 0. A rule that calls whenever the tool belongs to the request's app scores +41.5 on the reading-required items, so RL's +93.1 means it read more than the app. On the near misses, where the app is always right, that rule scores 0, so RL's +92.2 there means it read what the tool does ([§6](#the-verdict)).
+<mark class="hl hl-takeaway" id="hl-3a6742" markdown="span">The improvement held on near misses too, where the tool belongs to the right app but does the wrong operation: discrimination there reached +92.2.</mark> For comparison, always calling or never calling scores 0. A rule that calls whenever the tool belongs to the request's app scores +41.5 on those same items, the ones where the model has to read the tool, so RL's +93.1 means it read more than the app. On the near misses, where the app is always right, that rule scores 0, so RL's +92.2 there means it read what the tool does ([§6](#the-verdict)).
 
 <mark class="hl hl-takeaway" id="hl-9d4caf" markdown="span">On our tasks where no tool fits (post 9's test set, with several tools on offer), the trained model declined 195, 196 and 183 of 200 across the three seeds, against the start's 1, 0 and 1.</mark>
 
@@ -150,11 +150,11 @@ All the experiments in this post, stage 2 included, cost \\$30.64 in rented GPU 
 
 Earlier work doesn't agree on whether SFT before RL helps or hurts. Some studies find that starting RL straight from the model works better, others find little difference, and one finds that too much SFT can cost a model generality that RL then can't win back.
 
-**ToolRL ([Qian et al. §4.3](#references)) found that skipping SFT can work better.** The authors ran GRPO on tool calls from Qwen2.5 Instruct models, with and without SFT first. On BFCL overall, GRPO with no SFT, a **cold start** in their term, did better than SFT followed by GRPO: "this setup still underperforms compared to cold start GRPO. We hypothesize that SFT initialization leads to memorization and overfitting."
+**ToolRL ([Qian et al. §4.3](#references)) found that skipping SFT can work better.** The authors ran GRPO on tool calls from Qwen2.5 Instruct models, with and without SFT first. On BFCL overall, GRPO with no SFT, a **cold start** in their term, did better than SFT followed by GRPO: "this setup still underperforms compared to cold start GRPO. We hypothesize that SFT initialization leads to memorization and overfitting".
 
-The result didn't hold everywhere, though. On BFCL's irrelevance items, which check that a model declines when no function should be called, their 1.5B model scored 56.44 from a cold start against 58.63 after SFT (Table 1; higher means more right declines). There, SFT first helped a little, even though it hurt overall.
+The result didn't hold everywhere, though. On BFCL's irrelevance items, which check that a model declines when no function should be called, their 1.5B model scored 56.44 from a cold start against 58.63 when GRPO followed SFT (Table 1; higher means more right declines). There, SFT first helped a little, even though it hurt overall.
 
-Their setup also differs from mine in ways that make a direct comparison hard. Their SFT start was 400 rows carrying written-out reasoning from DeepSeek-R1, RL drew 4 samples per prompt, they reported one run per setting with no seeds given, and they trained with no **KL term**, the penalty for drifting from the starting model that [§1](#the-loop-on-tool-calls) describes.
+Their setup also differs from mine in ways that make a direct comparison hard. Their SFT start was 400 rows carrying written-out reasoning from DeepSeek-R1, RL drew 4 samples per prompt, they reported one result per setting, with no seeds or run counts given, and they trained with no **KL term**, the penalty for drifting from the starting model that [§1](#the-loop-on-tool-calls) describes.
 
 **Tool-N1 ([Zhang et al. §5.3](#references)) found almost no difference.** On the same data budget, SFT followed by RL scored 83.17% and RL alone 83.24%, just 0.07 points apart. Its SFT data also had reasoning written out by DeepSeek-R1, and the table doesn't say which model size it was, which limits how far the result carries to the 1.5B model here. Separately, it reports that "performance improvements from post-training are limited for smaller models (0.5B and 1.5B)", so at this size neither order might make much difference.
 
@@ -167,6 +167,7 @@ Their setup also differs from mine in ways that make a direct comparison hard. T
 The code is [`tinytools`](https://github.com/bearbearyu1223/tinytools), post 9's project, with GRPO ported from post 8's [`grpo_objective`](https://github.com/bearbearyu1223/llm-architectures-refresher/blob/main/src/llmrefresher/demos/d08_rewards.py) into [`tinytools/src/tinytools/grpo.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/grpo.py), with a test that the two agree on a fixed batch. As in post 9, every number this post quotes is printed by one of its commands, each block of output (a **receipt**) names the function that prints it, and the commands that print them (the **recipes**) are below and in [Reproducing the experiment](#recipes). To run the parts that need no GPU:
 
 ```bash
+git lfs install   # the trained adapters are Git LFS files
 git clone https://github.com/bearbearyu1223/tinytools
 cd tinytools
 uv sync
@@ -195,6 +196,12 @@ uv run tinytools grpo-report
 scripts/lambda.sh run post10-stage2-seed1
 # the report again, now with §7's result
 uv run tinytools grpo-report
+# the K = 3 follow-up, seed 1, and its comparison with main RL seed 1
+scripts/lambda.sh run post10-k3-seed1
+uv run tinytools grpo-k3-compare
+# §1's K = 3 follow-up, seed 1, then its comparison (on the Mac)
+scripts/lambda.sh run post10-k3-seed1
+uv run tinytools grpo-k3-compare
 ```
 
 <mark class="hl hl-try" id="hl-36e93a" markdown="span">**The model.** I started RL from the base model I fine-tuned in post 9: [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B), with its trained LoRA adapter and four special-token embeddings. LoRA (low-rank adaptation) lets the model learn through a small set of extra weights while its own weights stay frozen. The four embeddings are the vectors for the special tokens that open and close a turn and a tool call, which the base model hadn't learned to tell apart before SFT ([post 9 §4](/posts/llm-architectures-teaching-tool-calls/#the-base-model)).</mark>
@@ -281,7 +288,7 @@ This post's main runs take one inner step, so every ratio is exactly 1 and the c
 
 It's a trade-off, and sampling is the expensive side of it. In seed 1's RL run, generating replies took 2,274 seconds in all and the updates 1,126 ([the run's printout](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-11-25-post10-seed1-2/outputs/grpo-train-A-rl-seed1.txt)), so about two thirds of every step went to sampling. A larger K, say 4, gets more updates out of each costly batch, which is why PPO setups often reuse a batch several times. But every update after the first trains on replies from a model that's more and more out of date, and the model can drift further from the one that sampled them. The clip limits that risk without removing it.
 
-<mark class="hl hl-takeaway" id="hl-ae9851" markdown="span">I kept K = 1 anyway. Every update then uses replies fresh from the model being updated, every ratio is exactly 1 and the clip never acts, which leaves one less thing to go wrong and to explain in a first RL experiment on tool calls. It's also what post 8 did and what DeepSeekMath's GRPO did, "a single update following each exploration stage" (§4.2).</mark>
+<mark class="hl hl-takeaway" id="hl-ae9851" markdown="span">I kept K = 1 anyway. Every update then uses replies fresh from the model being updated, every ratio is exactly 1 and the clip never acts, which leaves one less thing to go wrong and to explain in a first RL experiment on tool calls. It's also what post 8 did and what DeepSeekMath's GRPO did, "a single update following each exploration stage" ([Shao et al. 2024 §4.2](#references)).</mark>
 
 ##### What three inner steps changed {#three-inner-steps}
 
@@ -355,7 +362,7 @@ These intervals only cover which test items were drawn, not the randomness of tr
 
 ##### The loop in code
 
-<mark class="hl hl-takeaway" id="hl-d82338" markdown="span">A simplified sketch of one run, leaving out micro-batches, padding and logging (the real code is [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) and [`grpo_objective`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/grpo.py)):</mark><label class="hl-mark hl-takeaway" for="hl-d82338-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-d82338-n"><span class="hl-note hl-takeaway" markdown="span">Also see similar sketch of the code in Pytorch inhttps://bearbearyu1223.github.io/posts/cs336-reinforcement-learning-for-language-model/#the-pytorch-connection</span>
+<mark class="hl hl-takeaway" id="hl-d82338" markdown="span">A simplified sketch of one run, leaving out micro-batches, padding and logging (the real code is [`run_grpo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlrun.py) and [`grpo_objective`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/grpo.py)):</mark><label class="hl-mark hl-takeaway" for="hl-d82338-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-d82338-n"><span class="hl-note hl-takeaway" markdown="span">Also see similar sketch of the code in Pytorch in https://bearbearyu1223.github.io/posts/cs336-reinforcement-learning-for-language-model/#the-pytorch-connection</span>
 
 ```python
 for step in range(170):                               # outer steps
@@ -455,7 +462,7 @@ The calculator is restricted too. It reads the expression as a syntax tree and c
 
 ##### Why compare execution results instead of exact text?
 
-Two calls can look different and do exactly the same thing. Post 9's [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) checks two calls both ways, by **exact match**, which compares a call's text with the reference's, and by execution match. The first writes the multiplication the other way round: exact match rejects it, and execution match accepts it, because both expressions compute the same number and swapping the numbers in a multiplication doesn't change the work. The second searches for "sales report": it finds the requested document, but three others too, so its search was too broad and it fails both:
+Two calls can look different and do exactly the same thing. Post 9's [`cmd_check_demo`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/cli.py) checks three calls both ways, two of them below,, by **exact match**, which compares a call's text with the reference's, and by execution match. The first writes the multiplication the other way round: exact match rejects it, and execution match accepts it, because both expressions compute the same number and swapping the numbers in a multiplication doesn't change the work. The second searches for "sales report": it finds the requested document, but three others too, so its search was too broad and it fails both:
 
 <!-- RECEIPT: r1c-execmatch -->
 ```text
@@ -559,7 +566,7 @@ Read it left to right: subtract the group's mean, so a right reply in a group th
 
 Here's what that does to the contacts task above. It came up at RL seed 1's first step, so its eight replies were sampled from the start, the model RL begins from. Seven of them call a contacts tool that wasn't offered, and one declines (the full printout, reply by reply, from the same [`_r1`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/rlreport.py), is in [`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt)).
 
-One right reply in eight makes the group's mean 0.125 and its standard deviation 0.354 (the $$n - 1$$ version), so the decline's advantage is (1 − 0.125) / 0.354 ≈ +2.47 and each call's is (0 − 0.125) / 0.354 ≈ −0.35. GRPO pushes the model toward the decline and, more gently, away from each of the seven calls. The calls name `add_contact` or `update_contact`, two of the tools [§2](#twelve-tools-that-run) adds, or `create_contact`, which doesn't exist anywhere in the task set.
+That's the arithmetic the [first figure](#the-grpo-loop) walked through, with the standard deviation in its $$n - 1$$ version: +2.47 for the decline and −0.35 for each call. The calls name `add_contact` or `update_contact`, two of the tools [§2](#twelve-tools-that-run) adds, or `create_contact`, which doesn't exist anywhere in the task set.
 
 The reply that declines gives the wrong reason, though. It starts "The given question lacks the param...", as if a value were missing, when the real problem is that the one tool offered doesn't do the job. The reward checks the decision, not the explanation. That's a limit of rewarding outcomes: a right decision doesn't mean the model reached it for the right reason.
 
@@ -593,8 +600,7 @@ I then add a fresh LoRA adapter for RL to train. Like post 9's, it sits on every
 
 - **LoRA rank and alpha.** A LoRA adapter is two small matrices whose product is added to a weight matrix. Its **rank** is their inner width, which sets their size, and **alpha** scales the adapter's contribution by alpha / rank ([post 6](/posts/llm-architectures-lora/)).
 - **Temperature.** Controls how random sampling is: it divides the model's scores before they're turned into sampling probabilities. <mark class="hl hl-takeaway" id="hl-b5a1d4" markdown="span">At 1, written `T=1` in the printouts, the model samples from its own probabilities unchanged.</mark>
-- **Probability ratio and clip.** A token's probability ratio is its probability under the model being trained, divided by its probability under the model that sampled the reply, so 1 means unchanged. PPO's clip, which GRPO keeps, limits how much the objective can gain from moving a ratio more than 0.2 away from 1 in the direction the token's advantage favors: past that point the token gets no further push.
-- **Inner steps.** The gradient steps taken on one batch of sampled replies before sampling again.
+- **Probability ratio, clip and inner steps** are as defined in [the GRPO loop](#the-grpo-loop).
 
 For more on GRPO, the KL term and the clip, see [post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update).
 
@@ -828,15 +834,7 @@ Most of the shortcut rules below stop at the first or second step, and their sco
 
 ##### Recognizing the app isn't enough
 
-Imagine a user asks to reschedule a meeting, and the model is offered one tool at a time:
-
-| Offered tool | Right decision | Why |
-| --- | --- | --- |
-| `update_calendar_event` | call | it can reschedule the meeting |
-| `rename_document` | decline | wrong app and wrong operation |
-| `cancel_calendar_event` | decline | right app, wrong operation |
-
-A rule that calls whenever the tool belongs to the request's app gets the first two right. It fails the third, because cancelling a meeting isn't rescheduling it. So I need to test more than whether the model recognizes the right app: I also need to know whether it tells apart the operations of tools in that app.
+Imagine a user asks to reschedule a meeting, and the model is offered one tool at a time: `update_calendar_event`, which can do it (call); `rename_document`, wrong app and wrong operation (decline); or `cancel_calendar_event`, right app and wrong operation (decline). A rule that calls whenever the tool belongs to the request's app gets the first two right. It fails the third, because cancelling a meeting isn't rescheduling it. So I need to test more than whether the model recognizes the right app: I also need to know whether it tells apart the operations of tools in that app.
 
 Here's the same pattern on three real test items, with always calling and never calling for comparison:
 
@@ -998,7 +996,7 @@ The one-tool tasks look promising: 56 of 100 groups are mixed where the tool fit
 
 The one-tool fits tasks got a target of their own, since, going by post 9's BFCL habit, I expected RL would have to teach the start to call when offered one tool, and a fits task teaches only when its group of eight is mixed. A mixed group there is an **informative group**, and I'd required the run to expect at least 200 of them, a pass-or-fail check I call **the gate**. One-tool fits tasks are 15 of every 100 prompts, so over 170 steps of 16 prompts that's 0.15 × 16 × 170 = 408 of them, and at the start's 56% about 228 informative groups, past 200 with the planned weights. I had fallback rules fixed in advance for a start that fell short, more weight on the one-tool tasks or another start; none was needed (they're written out in [`branch_on_a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone1.py)).
 
-One more rule, fixed before the run, applied first: if the start, greedy, already called on 80% or more of the dev one-tool fits items, post 9's habit of rarely calling with one tool wasn't in our tasks to fix, and RL would run from base + SFT anyway. It calls on 38 of the 40, 95%, and on 26 of the 40 where declining is right, so that rule fired. Whether RL gets the model calling when one function is offered is read on BFCL only, as transfer. Whether it reads the tool is still read on our one-tool test, where the start's problem is calling too much.
+One more rule, fixed before the run, applied first: if the start, greedy, already called on 80% or more of the dev one-tool fits items, post 9's habit of rarely calling with one tool wasn't in our tasks to fix, and RL would run from base + SFT anyway. It calls on 38 of the 40, 95%, and on 26 of the 40 where declining is right, so that rule fired.
 
 #### The learning rate, the token cap and the steps {#milestone-1-settings}
 
@@ -1266,7 +1264,7 @@ RL declined selectively. On $$R$$'s 375 doesn't-fit items its declining rose 80.
 
 ![Two square scatter panels on the axes of the start's figure in section 3 (x: call rate where no call is needed; y: where one is; the dashed diagonal: calls regardless of the tool), seed means, with arrows from the start (blue) to RL (orange), to the shuffle control (green hollow square) and to SFT on the same prompts (purple diamond, dashed arrow). Our one-tool test: start c+ 95.8%, c- 79.7%; RL c+ 98.9%, c- 3.8%; shuffle control c+ 93.7%, c- 79.5%; SFT on the same prompts c+ 99.9%, c- 0.5%; a grey triangle labelled "domain identity (reads the app only)", the rule that calls only when the tool's app is the request's, at c+ 100.0%, c- 50.0%. BFCL one-function items, with post 9's references in grey (untrained Instruct solid, the one-tool rerun hollow): start c+ 10.1%, c- 0.0%; RL c+ 77.0%, c- 3.5%; shuffle control c+ 16.7%, c- 0.0%; SFT on the same prompts c+ 98.3%, c- 23.8%; untrained Instruct c+ 99.8%, c- 31.9%; one-tool rerun (post 9) c+ 89.6%, c- 5.7%.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/read-or-flip-light.png){: .light width="1000" height="656" }
 ![Two square scatter panels on the axes of the start's figure in section 3 (x: call rate where no call is needed; y: where one is; the dashed diagonal: calls regardless of the tool), seed means, with arrows from the start (blue) to RL (orange), to the shuffle control (green hollow square) and to SFT on the same prompts (purple diamond, dashed arrow). Our one-tool test: start c+ 95.8%, c- 79.7%; RL c+ 98.9%, c- 3.8%; shuffle control c+ 93.7%, c- 79.5%; SFT on the same prompts c+ 99.9%, c- 0.5%; a grey triangle labelled "domain identity (reads the app only)", the rule that calls only when the tool's app is the request's, at c+ 100.0%, c- 50.0%. BFCL one-function items, with post 9's references in grey (untrained Instruct solid, the one-tool rerun hollow): start c+ 10.1%, c- 0.0%; RL c+ 77.0%, c- 3.5%; shuffle control c+ 16.7%, c- 0.0%; SFT on the same prompts c+ 98.3%, c- 23.8%; untrained Instruct c+ 99.8%, c- 31.9%; one-tool rerun (post 9) c+ 89.6%, c- 5.7%.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/read-or-flip-dark.png){: .dark width="1000" height="656" }
-_Read or flip, on the axes of the start's figure in [§3](#the-start). On our one-tool test (left), RL moves from the top right, calling on almost everything, to the top left, calling where the tool fits and almost nowhere else. On BFCL (right), it moves up from the bottom left toward post 9's one-tool rerun. These are whole-test call rates, including items a model can decline without reading the tool, so they describe; the verdict above is read on the reading-required subset.
+_Read or flip, on the axes of the start's figure in [§3](#the-start). On our one-tool test (left), RL moves from the top right, calling on almost everything, to the top left, calling where the tool fits and almost nowhere else. On BFCL (right), it moves up from the bottom left toward post 9's one-tool rerun. These are whole-test call rates, including items a model can decline without reading the tool, so they describe; the verdict above is read on the reading-required subset.__
 
 ##### Could simpler shortcuts explain it?
 
@@ -1509,7 +1507,7 @@ In this experiment, RL successfully learned to distinguish useful tools from irr
 | The model already succeeds sometimes, the reward is reliable, and its tries vary | Consider RL directly | SFT first may not be needed |
 | The model gets nearly every sampled answer wrong | SFT, or another way to get it started, first | The reward gives no push to a group where every reply fails ([§1](#the-loop-on-tool-calls)) |
 
-<mark class="hl hl-takeaway" id="hl-06e98d" markdown="span">When I combine them, the order I'd follow is SFT to teach the format and the skill, RL to improve the decisions on outcomes that can be checked, and then a comparison against SFT alone, on accuracy, transfer to other tests, what got worse, and cost.</mark> This post is a case for that last step. SFT followed by RL isn't guaranteed to beat SFT alone, and here it didn't. Other people's results point the same way, in different settings, so they don't make a general rule either: ToolRL's GRPO did better on BFCL overall with no SFT first, and Tool-N1 found SFT followed by RL and RL alone 0.07 points apart ([What others found](#what-others-found)).
+<mark class="hl hl-takeaway" id="hl-06e98d" markdown="span">When I combine them, the order I'd follow is SFT to teach the format and the skill, RL to improve the decisions on outcomes that can be checked, and then a comparison against SFT alone, on accuracy, transfer to other tests, what got worse, and cost.</mark> This post is a case for that last step. SFT followed by RL isn't guaranteed to beat SFT alone, and here it didn't. Other people's results don't make a general rule either, and they mostly answer a different question, whether SFT before RL beats RL alone: ToolRL's GRPO did better on BFCL overall with no SFT first, and Tool-N1 found SFT followed by RL and RL alone 0.07 points apart ([What others found](#what-others-found)). Against SFT alone, their SFT-then-RL runs came out ahead, in settings unlike this one: ToolRL's on all four models it tried, and Tool-N1's by 83.17 against 82.71.
 
 #### Where RL might do better: tasks with several steps
 
@@ -1561,7 +1559,7 @@ Everything needed to rerun the experiment is in [`tinytools`](https://github.com
 
 **The experiment files.** Milestone 1 is the commands in [`tinytools/experiments/milestone1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone1.toml), run at tinytools commit `74d9050`. Its capture is in [`tinytools/runs/2026-11-25-milestone1/outputs`](https://github.com/bearbearyu1223/tinytools/tree/main/runs/2026-11-25-milestone1/outputs), where one fixed note line was reworded by hand after the run, and no measurement changed. Each seed experiment is the commands in its own file, [`post10-seed1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed1.toml) (and [`seed2`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed2.toml), [`seed3`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed3.toml)): score the start on the held-out sets and its train-sample groups, train RL, train SFT on the same prompts, score both, train the shuffle control and score it, and last, recompute the RL run's KL to the start in 32-bit floats for [§7](#one-change)'s rule. No command passes a training setting, so every run uses `grpo.MAIN`, the settings in [§1](#the-loop-on-tool-calls)'s table, at the commit the experiment runs from. Stage 2's runs are [`post10-stage2-seed1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-stage2-seed1.toml) (and [`seed2`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-stage2-seed2.toml), [`seed3`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-stage2-seed3.toml)): train RL with the one change, which each run reads from `outputs/grpo/stage2-design.txt`, the file [§7](#one-change)'s rule wrote, and score it on the held-out sets. Seed 1 ran from `553599d`, the commit that adds the main result and that file, seed 2 from `8f78546` and seed 3 from `64ab6b9`, the commits that add the previous stage 2 seed's results. The K = 3 follow-up ([§1](#three-inner-steps)) is [`post10-k3-seed1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-k3-seed1.toml): train RL seed 1 with three inner steps and nothing else changed, score it, and recompute its KL. It ran from `58a1b60`; a first attempt from `04150f1` stopped when copying the code to the machine timed out, before any training.
 
-**The model and the hardware.** The model is [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B) at revision `8faed761d45a`, read with Qwen2.5-1.5B-Instruct's tokenizer at `989aa7980e4c`, and each start's adapter is checked against post 9's `checkpoints.json` before it's used ([§4](#the-arms)). Each run used one A100 40 GB from Lambda at \\$1.99 an hour, the price their API gave at launch, and everything cost \\$30.64 over 15.66 hours ([§5](#time-and-cost)). Every capture's header names the GPU and the PyTorch build, and each run's `run.json` lists the other library versions.
+**The model and the hardware.** The model is [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B) at revision `8faed761d45a`, read with Qwen2.5-1.5B-Instruct's tokenizer at `989aa7980e4c`, and each start's adapter is checked against post 9's `checkpoints.json` before it's used ([§4](#the-arms)). Each run that trained or scored used one A100 40 GB from Lambda at \\$1.99 an hour, the price their API gave at launch (the kill test, which trained nothing, ran on an A10 at \\$1.29), and everything cost \\$30.64 over 15.66 hours ([§5](#time-and-cost)). Every capture's header names the GPU and the PyTorch build, and each run's `run.json` lists the other library versions.
 
 **Stopping and resuming.** A seed experiment runs for hours on a rented machine that can stop under it, so training saves a checkpoint as it goes (the adapter, the optimizer's state and the random-number generators' state), and a stopped run continues from its last one. Milestone 1 checked that a resumed run is the same run. It trained the chosen learning rate's first 10 steps again, stopped after step 5, resumed from that checkpoint, and compared everything with the uninterrupted run. From [`run`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone1.py) with the comparison in [`step_differences`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone1.py):
 
@@ -1583,7 +1581,7 @@ Everything needed to rerun the experiment is in [`tinytools`](https://github.com
 
 Every logged field of the 10 steps, all 1,280 replies and the adapter's tensors came out the same, timings aside. It's one test of two things, determinism and resuming, so a difference wouldn't have said which broke, and there was none. That was on the A100 the seed experiments also use; on other hardware I wouldn't expect the same bits.
 
-Every command also has a `--quick` mode that runs the whole pipeline end to end on a Mac with Qwen2.5-0.5B stand-ins in place of the 1.5B starts. Its numbers check that the code runs; none of them is a result, and none appears in this post.
+Every command that trains, scores or reports also has a `--quick` mode that runs the whole pipeline end to end on a Mac with Qwen2.5-0.5B stand-ins in place of the 1.5B starts. Its numbers check that the code runs; none of them is a result, and none appears in this post.
 
 ---
 
@@ -1619,9 +1617,9 @@ The terms this post leans on; anything not listed is defined where it first appe
 | group, $$G$$ | the replies sampled for one prompt, compared with each other | 8; 16 in stage 2 |
 | mixed group | a group with some right and some wrong replies | the only kind the reward learns from |
 | advantage $$\hat A_i$$ | a reply's reward minus its group's mean, over the group's spread | §1 |
-| probability ratio | a token's probability under the model being trained over its probability under the model that sampled the reply | 1 throughout, §5 |
-| clip | PPO's cap: no further push on a token once its ratio has moved more than 0.2 from 1 in the pushed direction | never acts here |
-| inner steps | gradient steps on one batch of sampled replies before sampling again | 1 |
+| probability ratio | a token's probability under the model being trained over its probability under the model that sampled the reply | 1 in the main runs, §5; moves away from 1 at the K = 3 follow-up's later inner steps, §1 |
+| clip | PPO's cap: no further push on a token once its ratio has moved more than 0.2 from 1 in the pushed direction | never acts in the main runs; acts in the K = 3 follow-up |
+| inner steps | gradient steps on one batch of sampled replies before sampling again | 1; 3 in the K = 3 follow-up |
 | LoRA rank, alpha | the inner width of the adapter's two small matrices; alpha scales its update by alpha / rank | 16, 32 |
 | temperature $$T$$ | divides the model's scores before sampling; at 1 it samples from its own probabilities | 1 |
 | strict, tag-free reading | a call counts only between `<tool_call>` tags; a call's bare JSON counts too | the reward is strict |
@@ -1664,7 +1662,7 @@ The terms this post leans on; anything not listed is defined where it first appe
 
 ### References
 
-- Qian et al., [ToolRL: Reward is All Tool Learning Needs](https://arxiv.org/abs/2504.13958) (NeurIPS 2025; arXiv v1) — cold-start against SFT-initialized GRPO, cited in the introduction. §4.3: "this setup still underperforms compared to cold start GRPO. We hypothesize that SFT initialization leads to memorization and overfitting", and "PPO benefits from SFT initialization ... whereas GRPO performs better when trained from scratch". Table 1, irrelevance, Qwen2.5-1.5B: 56.44 from a cold start, 58.63 after SFT on 400 rows (the reversal). Appendix B: the 400 SFT rows "differ in content" from the RL data and include "a <think> field ... distilled from Deepseek-R1"; Table 8: 4 rollouts, "KL Loss Used False". The memorization cause is their hypothesis.
+- Qian et al., [ToolRL: Reward is All Tool Learning Needs](https://arxiv.org/abs/2504.13958) (NeurIPS 2025; arXiv v1) — cold-start against SFT-initialized GRPO, cited in the introduction. §4.3: "this setup still underperforms compared to cold start GRPO. We hypothesize that SFT initialization leads to memorization and overfitting", and "PPO benefits from SFT initialization ... whereas GRPO performs better when trained from scratch". Table 1, irrelevance, Qwen2.5-1.5B: 56.44 from a cold start, 58.63 for GRPO after SFT on 400 rows (the reversal). Appendix B: the 400 SFT rows "differ in content" from the RL data and include "a <think> field ... distilled from Deepseek-R1"; Table 8: 4 rollouts, "KL Loss Used False". The memorization cause is their hypothesis.
 - Zhang et al., [Nemotron-Research-Tool-N1: Exploring Tool-Using Language Models with Reinforced Reasoning](https://arxiv.org/abs/2505.00024) (ICLR 2026; arXiv v2) — cited in the introduction and §4. §4.3, Equation 5: the reward is 1 only if the reply "contains both <think>...</think> and <tool_call>...</tool_call> tags" and the call "exactly matches the ground-truth call ... in both tool name and all argument key-value pairs", with no path for declining. §5.3.1: "performance improvements from post-training are limited for smaller models (0.5B and 1.5B)". §5.3.2, Table 3: "we do not observe improved performance under equal data budgets ... (83.17% vs. 83.24%)" for SFT followed by RL against RL alone (model size not stated there). Table 4 and Finding 3: without the reasoning format, 76.24 against 80.38 on BFCL's live items; "Binary rewards lead to superior performance compared to fine-grained rewards".
 - Chu et al., [SFT Memorizes, RL Generalizes: A Comparative Study of Foundation Model Post-training](https://arxiv.org/abs/2501.17161) (ICML 2025; arXiv v2) — cited in the introduction. Llama-3.2-Vision-11B trained with PPO on card arithmetic (GeneralPoints) and navigation (V-IRL), both RL and SFT from an SFT start. §6: "RL is unable to recover out-of-distribution performance when starting from such a checkpoint", about an overly tuned SFT checkpoint; §5.4: "SFT is necessary for RL training when the backbone model does not follow instructions".
 - Patil et al., [The Berkeley Function Calling Leaderboard (BFCL): From Tool Use to Agentic Evaluation of Large Language Models](https://proceedings.mlr.press/v267/patil25a.html) (ICML 2025, PMLR 267) — cited in §2. App. C.2: "Irrelevance (I): Single or multiple available tools, but no function invocation is expected". App. B: irrelevance items built by Function Parameter Removal, "This will be used in the irrelevance category". The one-function count is from `bfcl-eval` 2025.12.17's data files, printed in §2, not from the paper.
@@ -1673,4 +1671,5 @@ The terms this post leans on; anything not listed is defined where it first appe
 - Shao et al., [DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models](https://arxiv.org/abs/2402.03300) (2024) — GRPO (§4.1), the objective post 8 implemented and this post reuses, with $$\beta = 0.04$$ and "a single update following each exploration stage" (§4.2).
 - Yu et al., [DAPO: An Open-Source LLM Reinforcement Learning System at Scale](https://arxiv.org/abs/2503.14476) (NeurIPS 2025) — "A zero advantage results in zero policy gradients" (§3.2, said of GRPO's advantage term; DAPO's own loss drops the KL term, §2.3); with the KL term on, an all-equal group gets no push from the reward only (this post's §1).
 - Liu et al., [ToolACE: Winning the Points of LLM Function Calling](https://arxiv.org/abs/2409.00920) (ICLR 2025) — the SFT data behind the start, from post 9.
-- Qwen Team, [Qwen2.5 Technical Report](https://arxiv.org/abs/2412.15115) (2024) — the model family.
+- Qwen Team, [Qwen2.5 Technical Report](https://arxiv.org/abs/2412.15115) (2024; arXiv v2) — the model family, cited in §6. §1 lists "easier tool use" among the improvements; §2 adds "two new tokens for tool functionality"; the post-training sections (§4) describe no tool-use data.
+- Qwen Team, [Function Calling](https://qwen.readthedocs.io/en/v2.5/framework/function_call.html) (Qwen documentation, v2.5) — cited in §6: "Qwen2.5 were pre-trained with various types of templates that could support function calling".
