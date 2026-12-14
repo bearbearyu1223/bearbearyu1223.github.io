@@ -169,7 +169,9 @@ Their setup also differs from mine in ways that make a direct comparison hard. T
 The code is [`tinytools`](https://github.com/bearbearyu1223/tinytools), post 9's project, with GRPO ported from post 8's [`grpo_objective`](https://github.com/bearbearyu1223/llm-architectures-refresher/blob/main/src/llmrefresher/demos/d08_rewards.py) into [`tinytools/src/tinytools/grpo.py`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/grpo.py), with a test that the two agree on a fixed batch. As in post 9, every number this post quotes is printed by one of its commands, each block of output (a **receipt**) names the function that prints it, and the commands that print them (the **recipes**) are below and in [Reproducing the experiment](#recipes). To run the parts that need no GPU:
 
 ```bash
-git lfs install   # the trained adapters are Git LFS files
+# once per machine, with Git LFS installed (git-lfs.com): clone then downloads
+# the trained adapters themselves, not the small pointer files that stand in for them
+git lfs install
 git clone https://github.com/bearbearyu1223/tinytools
 cd tinytools
 uv sync
