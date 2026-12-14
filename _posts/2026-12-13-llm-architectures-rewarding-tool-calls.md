@@ -11,7 +11,7 @@ description: >-
   offered, but SFT on the same prompts did better on our tasks and trained
   far faster, and on BFCL neither comes out ahead.
 math: true
-pin: false
+pin: true
 published: true
 ---
 
