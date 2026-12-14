@@ -43,7 +43,7 @@ For Qwen2.5-1.5B-Instruct, the chat-tuned version of the same model, post 9 trac
 
 RL needs something to learn from. With GRPO, each prompt gets a **group** of sampled replies, and the reward teaches only on a **mixed group**, one where some replies are right and some wrong. When all eight are right, or all eight wrong, there's no difference between them to learn from.
 
-Sampled eight times on each of 400 training tasks that need a call, the base model after SFT gave a mixed group on 42.5%, 49.3% and 43.0% of them across its three runs. The instruct model after SFT gave one on 31.5%, 31.8% and 27.0% ([post 9 §6](/posts/llm-architectures-teaching-tool-calls/#ready-for-rl)).
+Sampled eight times on each of 400 training tasks that need a call, the base model after SFT gave a mixed group on 42.5%, 49.3% and 43.0% of them across its three runs. The instruct model after SFT gave one on 31.5%, 31.8% and 27.0% ([post 9 §6](/posts/llm-architectures-teaching-tool-calls/#ready-for-rl)). Post 9 counted the base model's calls with or without their `<tool_call>` tags, since untrained it sometimes left them off, and the instruct model's only between the tags. After SFT the two ways of counting give these same shares for both models, so the comparison is like for like ([How the reward works](#what-a-decline-must-look-like) has the two readings).
 
 So RL starts from the base model after SFT, which the rest of the post calls **the start**. <mark class="hl hl-insight" id="hl-4a2ca0" markdown="span">More mixed groups weren't proof that it would end up better after RL, but they made it the more promising place to begin.</mark> A short check run before any training confirmed there was enough to work with: on the one-tool tasks that need a call, described next, 56 of the seed 1 start's 100 groups were mixed, more than the run needed ([§3](#the-gate) has the arithmetic).
 
@@ -78,6 +78,8 @@ So the start learned tool calling from ToolACE, and everything this post trains 
 
 Our tasks and our one-tool test both come from my own task generator, but they ask different questions:
 
+<!-- TABLE CHECKED: r2a-kinds,r5a -->
+
 | | **Our tasks** (from post 9) | **Our one-tool test** (new in this post) |
 |---|---|---|
 | tools offered per item | 3 to 5 | exactly 1 |
@@ -100,7 +102,7 @@ Two of those tests carry the one-tool question, and they don't measure the same 
 
 These rates cover the whole test, easy items included, so they don't subtract to the +93.1 above, which counts only the items where the model has to read the tool.
 
-<mark class="hl hl-takeaway" id="hl-3a6742" markdown="span">The improvement held on near misses too, where the tool belongs to the right app but does the wrong operation: discrimination there reached +92.2.</mark> For comparison, always calling or never calling scores 0. A rule that calls whenever the tool belongs to the request's app scores +41.5 on those same items, the ones where the model has to read the tool, so RL's +93.1 means it read more than the app. On the near misses, where the app is always right, that rule scores 0, so RL's +92.2 there means it read what the tool does ([§6](#the-verdict)).
+<mark class="hl hl-takeaway" id="hl-3a6742" markdown="span">The improvement held on near misses too, where the tool belongs to the right app but does the wrong operation: discrimination there reached +92.2.</mark> For comparison, always calling or never calling scores 0. A shortcut I'll call **domain identity**, a rule that calls whenever the tool belongs to the request's app without reading what it does, scores +41.5 on those same items, the ones where the model has to read the tool, so RL's +93.1 means it read more than the app. On the near misses, where the app is always right, domain identity scores 0, so RL's +92.2 there means it read what the tool does ([§6](#the-verdict)).
 
 <mark class="hl hl-takeaway" id="hl-9d4caf" markdown="span">On our tasks where no tool fits (post 9's test set, with several tools on offer), the trained model declined 195, 196 and 183 of 200 across the three seeds, against the start's 1, 0 and 1.</mark>
 
@@ -140,9 +142,9 @@ I didn't separate these factors, so I can't say which mattered most. The result 
 
 **5. More replies per prompt didn't help.** Before seeing the main result, I wrote down a rule for picking one change to the recipe, to test in a second round of runs I call **stage 2**. The rule picked a larger group: 16 replies per prompt instead of 8, its default when nothing else fires. To keep each training step at 128 sampled replies, I halved the number of prompts. I wanted to see whether more replies to compare within each group would help RL learn better.
 
-It didn't. The model became a little more likely to call where the tool doesn't fit, and its discrimination dropped 5.1 percentage points, to +87.9. That's still far above the app rule's +41.5, so it still "read the tool": good at telling a tool that fits from one that doesn't, just not as good as before. BFCL looked somewhat better on average, but the three seeds disagreed, so I wouldn't draw a conclusion from it ([§7](#one-change)).
+It didn't. The model became a little more likely to call where the tool doesn't fit, and its discrimination dropped 5.1 percentage points, to +87.9. That's still far above domain identity's +41.5, so it still "read the tool": good at telling a tool that fits from one that doesn't, just not as good as before. BFCL looked somewhat better on average, but the three seeds disagreed, so I wouldn't draw a conclusion from it ([§7](#one-change)).
 
-All the experiments in this post, stage 2 included, cost \\$30.64 in rented GPU time, \\$4.42 of it for a one-seed follow-up that updates three times on each batch of replies ([§1](#three-inner-steps)).
+All the experiments in this post, stage 2 included, cost \\$30.64 in rented GPU time, \\$4.42 of it for a one-seed follow-up that updates three times on each batch of replies ([§7](#three-inner-steps)).
 
 <mark class="hl hl-takeaway" id="hl-d43632" markdown="span">My biggest takeaway is that RL can teach a small model better decisions about calling a tool, and some of that carries over to a benchmark it never trained on. But RL wasn't the best approach in this experiment: given the right answers to the same prompts, SFT learned faster and did better on our own tests. When I'd reach for each is in [§8, What I learned](#sft-rl-or-both), and the harder question, whether RL earns its place when the right answer is hard to demonstrate but easy to check, is where the next posts go ([what's next](#whats-next)).</mark>
 
@@ -196,10 +198,7 @@ uv run tinytools grpo-report
 scripts/lambda.sh run post10-stage2-seed1
 # the report again, now with §7's result
 uv run tinytools grpo-report
-# the K = 3 follow-up, seed 1, and its comparison with main RL seed 1
-scripts/lambda.sh run post10-k3-seed1
-uv run tinytools grpo-k3-compare
-# §1's K = 3 follow-up, seed 1, then its comparison (on the Mac)
+# §7's K = 3 follow-up, seed 1, then its comparison (on the Mac)
 scripts/lambda.sh run post10-k3-seed1
 uv run tinytools grpo-k3-compare
 ```
@@ -233,7 +232,7 @@ Then [reproducing the experiment](#recipes), [what's next](#whats-next) and [all
 
 In [post 8](/posts/llm-architectures-learning-from-rewards/) I used GRPO to teach a small model multiplication. The training loop was straightforward: give the model a question, sample several answers, score them, and update the model to favor the answers that scored better than their group's average ([post 8 §4](/posts/llm-architectures-learning-from-rewards/#groups-and-advantages)). <mark class="hl hl-concept" id="hl-a47568" markdown="span">Each sampled answer is a **rollout**, and the answers to one prompt are its **group**.</mark>
 
-<mark class="hl hl-try" id="hl-ffbd27" markdown="span">If RL itself is new to you, my earlier study note, [a beginner's guide to RL for language models](/posts/cs336-reinforcement-learning-for-language-model/), builds up the foundations this post leans on: policy gradients, baselines, GRPO's group-normalized advantage and the clipped objective, with the PyTorch behind each.</mark><label class="hl-mark hl-try" for="hl-ffbd27-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-ffbd27-n"><span class="hl-note hl-try" markdown="span">I have also double checked and updated this post from my cs336 study notes series: https://bearbearyu1223.github.io/posts/cs336-reinforcement-learning-for-language-model/</span>
+<mark class="hl hl-try" id="hl-ffbd27" markdown="span">If RL itself is new to you, my earlier study note, [a beginner's guide to RL for language models](/posts/cs336-reinforcement-learning-for-language-model/), builds up the foundations this post leans on: policy gradients, baselines, GRPO's group-normalized advantage and the clipped objective, with the PyTorch behind each.</mark><label class="hl-mark hl-try" for="hl-ffbd27-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-ffbd27-n"><span class="hl-note hl-try" markdown="span">I have also double checked and updated this post from my cs336 study notes series.</span>
 
 Here I reuse the same loop for tool calling. The main difference is how we decide whether an answer is right.
 
@@ -253,7 +252,7 @@ Every outer step starts from the current model: the start, plus RL's own LoRA ad
 2. **Sample replies**: eight to each prompt, 128 in all. Each prompt's eight replies are its group.
 3. **Score them**: the reward gives each reply 1 or 0.
 4. **Compare within each group**: each reply gets an **advantage**, a number saying how much better or worse it did than the rest of its group.
-5. **Update**: take K inner steps on these 128 replies. Here K = 1 (one follow-up run uses K = 3, [below](#three-inner-steps)).
+5. **Update**: take K inner steps on these 128 replies. Here K = 1 (one follow-up run uses K = 3, [§7](#three-inner-steps)).
 6. **Repeat**: the next outer step samples fresh replies from the updated model.
 
 So generation makes the training data, and the reward says which of it to reinforce. Unlike SFT, nothing here needs a written-out right reply to train on. The model trains on its own replies, and the reward only has to score them.
@@ -282,7 +281,7 @@ To show what a second inner step would do, here's one token in a right reply fol
 
 At inner step 1 the ratio is 1. At inner step 2 it's 1.15, still inside 1.2, so the objective still rewards making this token more likely. After inner step 2 it's 1.30, past 1.2, so a third inner step would gain nothing from pushing this token higher, although updates made for other tokens could still move it. Real updates aren't this smooth. In post 8, one update on the 46 × 32 group moved the ratios to between 0.0001 and 1.4386, well outside 0.8 to 1.2, because the clip takes away the reason to push a token further without stopping it there ([post 8 §5](/posts/llm-architectures-learning-from-rewards/#one-update)).
 
-This post's main runs take one inner step, so every ratio is exactly 1 and the clip never acts; the K = 3 follow-up [below](#three-inner-steps) is where it does. [Training setup](#training-setup) says how the code makes that so, and why the model still learns.
+This post's main runs take one inner step, so every ratio is exactly 1 and the clip never acts; the K = 3 follow-up in [§7](#three-inner-steps) is where it does. [Training setup](#training-setup) says how the code makes that so, and why the model still learns.
 
 ##### Why not more inner steps?
 
@@ -290,75 +289,7 @@ It's a trade-off, and sampling is the expensive side of it. In seed 1's RL run, 
 
 <mark class="hl hl-takeaway" id="hl-ae9851" markdown="span">I kept K = 1 anyway. Every update then uses replies fresh from the model being updated, every ratio is exactly 1 and the clip never acts, which leaves one less thing to go wrong and to explain in a first RL experiment on tool calls. It's also what post 8 did and what DeepSeekMath's GRPO did, "a single update following each exploration stage" ([Shao et al. 2024 §4.2](#references)).</mark>
 
-##### What three inner steps changed {#three-inner-steps}
-
-After the main experiments, I explored whether increasing the number of GRPO updates per batch would make a difference. I reran RL seed 1 with **K = 3**, meaning three inner steps on each batch of 128 replies, and compared it against the main seed 1 run with **K = 1**.
-
-**Everything else was held constant.** The comparison script verified that K was the only configuration difference. Both runs also started with exactly the same batch of 128 replies, identical token for token.
-
-Because this comparison uses only one seed per setting, I treat the results as exploratory rather than evidence of a real effect. To put any observed differences in context, I compare them against the **seed-to-seed variability** in the three main RL runs (seeds 1 to 3), which used identical training settings. Each of them starts from its own SFT seed's checkpoint, so that variability covers the start as well as the RL seed. Specifically, I use their **spread**, the difference between the highest and lowest of the three on the same measure, as a reference for how much results can vary from seed to seed alone.
-
-All results below come from the [comparison output](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-k3-compare.txt), generated by [`grpo-k3-compare`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/k3compare.py).
-
-Here a **step** is an outer step ([the GRPO loop](#the-grpo-loop)): one batch of 128 sampled replies, then K inner steps on it. The main numbers, side by side:
-
-<!-- TABLE CHECKED: r1d-k3 -->
-
-| Measure | K = 1 | K = 3 |
-| --- | --- | --- |
-| Mean reward, steps 1 to 170 | 0.8705 | 0.9074 |
-| Mean reward, last 10 steps | 0.963 | 0.967 |
-| Reward at 56.7 minutes of training, when K = 1 finished (average of each run's 10 most recent steps) | 0.9625 (170 steps) | 0.9383 (115 steps) |
-| Run time, with loading and checkpoints | 57.8 min | 84.5 min |
-| KL to the start, last 50 steps | 4.132e-02 | 4.076e-02 |
-| Our tasks: tool-call accuracy | 95.2% | 96.2% |
-| Our tasks: declined where no tool fits | 97.5% | 99.5% |
-| BFCL: called where a call is needed | 77.0% | 73.1% |
-
-**K = 3 learned faster per step.** Across all 170 steps, its mean reward was 0.9074, against 0.8705 for K = 1. The difference, +0.0369, is larger than the main RL runs' spread on the same measure, 0.0125. With only three seeds that spread is itself a noisy estimate, so I read it as a rough guide.
-
-Most of the gain came early. In steps 31 to 40, K = 3's mean reward was 0.828 against 0.698 for K = 1. By the last 10 steps the two had nearly met, at 0.967 and 0.963. The extra updates helped K = 3 improve faster at first, but by the end its lead had almost gone.
-
-**Per minute of training, the lead disappeared.** Each K = 3 step does three updates instead of one, so it takes longer. To allow for that, I also compared the runs at the same training time, counted as the seconds spent generating replies and updating the model, summed.
-
-K = 1 finished all 170 steps at 56.7 minutes. By then K = 3 had finished only 115, and the mean reward of its last 10 steps was 0.9383, against 0.9625 for K = 1. The difference, −0.0242, is inside the seeds' spread at that point, 0.0773. So K = 3 learned more from each batch, but not more from each minute.
-
-![More GRPO updates improve learning per step, but not per minute. Two line charts of mean reward, K = 1 (main RL) in blue and K = 3 in orange, each step faint and each 10-step mean bold. Left: against the training step; right: against cumulative training minutes (generation + update). K = 1 (main RL): mean reward 0.651 in steps 1-10 to 0.963 in steps 161-170, 170 steps in 56.7 min; K = 3: mean reward 0.708 in steps 1-10 to 0.967 in steps 161-170, 170 steps in 83.3 min. Over the same steps K = 3 minus K = 1 is +0.0369 (main RL seeds 1-3 spread 0.0125). On the right, diamonds mark both runs at 56.7 min, when K = 1 finished: K = 1 0.9625 after 170 steps, K = 3 0.9383 after 115 steps (mean of each run's last 10 steps by then); the difference is -0.024, within the seed spread (0.077). One seed each.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/k-compare-light.png){: .light width="1000" height="573" }
-![More GRPO updates improve learning per step, but not per minute. Two line charts of mean reward, K = 1 (main RL) in blue and K = 3 in orange, each step faint and each 10-step mean bold. Left: against the training step; right: against cumulative training minutes (generation + update). K = 1 (main RL): mean reward 0.651 in steps 1-10 to 0.963 in steps 161-170, 170 steps in 56.7 min; K = 3: mean reward 0.708 in steps 1-10 to 0.967 in steps 161-170, 170 steps in 83.3 min. Over the same steps K = 3 minus K = 1 is +0.0369 (main RL seeds 1-3 spread 0.0125). On the right, diamonds mark both runs at 56.7 min, when K = 1 finished: K = 1 0.9625 after 170 steps, K = 3 0.9383 after 115 steps (mean of each run's last 10 steps by then); the difference is -0.024, within the seed spread (0.077). One seed each.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/k-compare-dark.png){: .dark width="1000" height="573" }
-_Going from one update per batch (K = 1) to three (K = 3). Against training steps (left), K = 3 reaches a higher reward sooner. Against training minutes (right), its lead goes: at 56.7 minutes, where K = 1 has finished, the two marked points differ by less than the spread of the three main RL runs. Both panels show training reward, not held-out results, from one seed per setting._
-
-**The extra time went into the updates.** Each step still samples its 128 replies once, so generation took about the same time in both runs: 2,271 seconds at K = 3 and 2,274 at K = 1. The updates took 2,725 seconds at K = 3, against 1,126 at K = 1. With loading and checkpoints, the whole run took 84.5 minutes against 57.8.
-
-Sampling was about two thirds of a K = 1 step, but the two extra updates still cost enough time to cancel K = 3's lead per step.
-
-**With K = 3, the clip finally acts.** At the first inner step the ratio is exactly 1, on all 170 steps, so the clip has nothing to do. The second and third inner steps reuse the same replies after the model has already changed, so the ratio moves away from 1.
-
-The clip acted on at least one token in 133 of the 170 steps at the second inner step, and in 146 at the third. It touched few tokens, though. Only replies in mixed groups have a nonzero advantage, and their tokens were 17.8% of all reply tokens. Of those, the clipped share was between 0.3% and 1.5% in each 10-step window.
-
-Some ratios moved far outside 0.8 to 1.2, up to 11.0179 at the third inner step in steps 141 to 150. But that range counts every reply token, including those with advantage 0. The clipped part of the objective multiplies the ratio by the advantage, so for those tokens it's 0 whatever the ratio, and the clip can't change what they contribute. The KL term, weighted 0.04, still acts on them. So a ratio past 1.2 doesn't mean the clip changed the loss.
-
-K = 3 switched the clip on, but it touched only a small share of the tokens the advantage pushes on.
-
-**Drift and reward shortcuts showed little change.** Over the last 50 steps, the KL to the start, recomputed in 32-bit floats as in [§5](#what-training-looked-like), was 4.076e-02 at K = 3 and 4.132e-02 at K = 1. I also checked the two reward shortcuts [§5](#what-training-looked-like) watches for:
-
-- **Very short declines.** Rewarded declines under 5 tokens were 3 of 5,940 at K = 3, against 1 of 5,683 at K = 1, too few to compare.
-- **Bare-JSON calls.** A model can write a call as plain JSON without its tags, which the strict reward pays as a decline ([§4](#the-reward-and-the-controls)). This showed up in one 10-step window of K = 3's training log, 1% of the rewarded declines in steps 81 to 90 ([the run's printout](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-12-13-post10-k3-seed1/outputs/grpo-train-A-rl-k3-seed1.txt)).
-
-<mark class="hl hl-takeaway" id="hl-a5bf22" markdown="span">Neither gives clear evidence that K = 3 moved the model further from the start or encouraged shortcuts.</mark>
-
-**On the held-out tests, small differences in both directions.** I scored both models greedy on the same test items and paired the results by task, with 95% intervals from resampling the items 10,000 times, as in [§4](#seeds). On our tasks, K = 3 did slightly better:
-
-- **Tool-call accuracy**, right on the tasks that need a call: 96.2% against 95.2% for K = 1, a difference of +1.0 points [+0.2, +1.9].
-- **Correct declines**, on the tasks where no tool fits: 99.5% against 97.5%, +2.0 [+0.5, +4.0].
-- **Discrimination on our one-tool test**, on the items where the model has to read the tool, barely moved: +0.9 [−1.0, +3.1].
-
-On BFCL the direction reversed. K = 3 called on 73.1% of the one-function items that need a call, against 77.0% for K = 1, and its discrimination fell 3.4 points, from +73.3 to +69.9 [−5.5, −1.3].
-
-These intervals only cover which test items were drawn, not the randomness of training. With one seed for each K, they can't say whether a gap would hold up across independent training runs. [§4](#seeds)'s rule needs three seeds agreeing, so none of these counts as a finding.
-
-**What does this mean for K = 1?** In this experiment, K = 3 raised the training reward faster per step, but not per minute. Its held-out results were mixed, slightly better on our tasks and slightly worse on BFCL, and one seed can't establish a reliable difference. So K = 3 got more out of each batch of replies, without a gain per minute of training or on the held-out tests.
-
-<mark class="hl hl-try" id="hl-3d8117" markdown="span">For this setup, K = 1 remains a reasonable default. It avoids the extra update time, and it keeps every ratio at 1, so the clip never acts. That doesn't make K = 1 the best choice. This was one seed per setting, and I haven't tried other values of K. The evidence just doesn't show a clear benefit from going to K = 3.</mark><label class="hl-mark hl-try" for="hl-3d8117-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-3d8117-n"><span class="hl-note hl-try" markdown="span">It will be interesting to expand this experiment with more different values of K</span>
+After the main runs I tried K = 3 once, on seed 1, and [§7](#three-inner-steps) has what changed.
 
 ##### The loop in code
 
@@ -834,7 +765,7 @@ Most of the shortcut rules below stop at the first or second step, and their sco
 
 ##### Recognizing the app isn't enough
 
-Imagine a user asks to reschedule a meeting, and the model is offered one tool at a time: `update_calendar_event`, which can do it (call); `rename_document`, wrong app and wrong operation (decline); or `cancel_calendar_event`, right app and wrong operation (decline). A rule that calls whenever the tool belongs to the request's app gets the first two right. It fails the third, because cancelling a meeting isn't rescheduling it. So I need to test more than whether the model recognizes the right app: I also need to know whether it tells apart the operations of tools in that app.
+Imagine a user asks to reschedule a meeting, and the model is offered one tool at a time: `update_calendar_event`, which can do it (call); `rename_document`, wrong app and wrong operation (decline); or `cancel_calendar_event`, right app and wrong operation (decline). Domain identity, the rule that calls whenever the tool belongs to the request's app, gets the first two right. It fails the third, because cancelling a meeting isn't rescheduling it. So I need to test more than whether the model recognizes the right app: I also need to know whether it tells apart the operations of tools in that app.
 
 Here's the same pattern on three real test items, with always calling and never calling for comparison:
 
@@ -996,7 +927,7 @@ The one-tool tasks look promising: 56 of 100 groups are mixed where the tool fit
 
 The one-tool fits tasks got a target of their own, since, going by post 9's BFCL habit, I expected RL would have to teach the start to call when offered one tool, and a fits task teaches only when its group of eight is mixed. A mixed group there is an **informative group**, and I'd required the run to expect at least 200 of them, a pass-or-fail check I call **the gate**. One-tool fits tasks are 15 of every 100 prompts, so over 170 steps of 16 prompts that's 0.15 × 16 × 170 = 408 of them, and at the start's 56% about 228 informative groups, past 200 with the planned weights. I had fallback rules fixed in advance for a start that fell short, more weight on the one-tool tasks or another start; none was needed (they're written out in [`branch_on_a`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/milestone1.py)).
 
-One more rule, fixed before the run, applied first: if the start, greedy, already called on 80% or more of the dev one-tool fits items, post 9's habit of rarely calling with one tool wasn't in our tasks to fix, and RL would run from base + SFT anyway. It calls on 38 of the 40, 95%, and on 26 of the 40 where declining is right, so that rule fired.
+One more rule, fixed before the run, applied first: if the start, greedy, already called on 80% or more of the dev one-tool fits items, post 9's habit of rarely calling with one tool wasn't in our tasks to fix, and RL would run from start A anyway. It calls on 38 of the 40, 95%, and on 26 of the 40 where declining is right, so that rule fired.
 
 #### The learning rate, the token cap and the steps {#milestone-1-settings}
 
@@ -1170,7 +1101,7 @@ _The share of each step's 16 groups that are mixed, pooled over 10 steps, thin p
 
 Two loopholes were watched: very short declines, and a call written as bare JSON without its tags, which the strict reading would reward as a decline ([§4](#the-reward-and-the-controls)). RL never found either. Across the three RL runs, 2 of 16,792 rewarded declines were under 5 tokens, one each in seeds 1 and 2, and none was a call written without its tags ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) counts them exactly; the training log's whole percents round a single one to 0%). Only 1 of seed 1's 21,760 replies ran into the 512-token cap. That doesn't prove the reward has no loopholes, only that the model didn't use the ones I watched for.
 
-The same log also prints the probability ratio's range and how often the clip acted. They read 1.0000, 1.0000 and 0.0% in every row, here and in the other five runs' captures. That's by construction rather than a test of [§1](#the-loop-on-tool-calls)'s inference: the update takes the ratio's denominator from its own forward pass, so at its one inner step the ratio is exactly 1 and the clip can't act. (The K = 3 follow-up in [§1](#three-inner-steps) is the one run where it does, at its second and third inner steps.) The **sampler gap** says how far that forward pass is from the probabilities the replies were actually drawn with: for the same token, the two log-probabilities differ by 7.56e-03 on average and by up to 7.30e-01 in seed 1. Had the ratio used the generation code's numbers, it wouldn't have been 1 even at the first inner step. The update doesn't correct for the gap, so the results hold for this setup as it ran.
+The same log also prints the probability ratio's range and how often the clip acted. They read 1.0000, 1.0000 and 0.0% in every row, here and in the other five runs' captures. That's by construction rather than a test of [§1](#the-loop-on-tool-calls)'s inference: the update takes the ratio's denominator from its own forward pass, so at its one inner step the ratio is exactly 1 and the clip can't act. (The K = 3 follow-up in [§7](#three-inner-steps) is the one run where it does, at its second and third inner steps.) The **sampler gap** says how far that forward pass is from the probabilities the replies were actually drawn with: for the same token, the two log-probabilities differ by 7.56e-03 on average and by up to 7.30e-01 in seed 1. Had the ratio used the generation code's numbers, it wouldn't have been 1 even at the first inner step. The update doesn't correct for the gap, so the results hold for this setup as it ran.
 
 #### How far the model moved
 
@@ -1180,7 +1111,7 @@ The shuffle control's logged KL was about RL's in seed 1 (0.0520) and much lower
 
 #### Time and cost {#time-and-cost}
 
-Seed 1's RL run took 57.8 minutes, a median of 18.7 seconds a step with a 95th percentile of 28.7, a little faster than Milestone 1's timing. A whole seed experiment, with the start's scoring, the three training runs, their scoring and the KL recomputation, took 2.64 to 2.86 hours. The three seed experiments cost \\$16.20 together, against the \\$34 set aside for them, and stage 2's three runs ([§7](#one-change)) \\$6.63 against its \\$15. The K = 3 follow-up ([§1](#three-inner-steps)) cost \\$4.42 of the \\$7 set aside for it: \\$1.03 for a first attempt whose setup timed out, and \\$3.39 for the run. With Milestone 1 and two small runs that did no training, everything in this post cost \\$30.64 over 15.66 hours of rented GPU time, at each run's price from Lambda's API at launch ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) has the ledger, run by run).
+Seed 1's RL run took 57.8 minutes, a median of 18.7 seconds a step with a 95th percentile of 28.7, a little faster than Milestone 1's timing. A whole seed experiment, with the start's scoring, the three training runs, their scoring and the KL recomputation, took 2.64 to 2.86 hours. The three seed experiments cost \\$16.20 together, against the \\$34 set aside for them, and stage 2's three runs ([§7](#one-change)) \\$6.63 against its \\$15. The K = 3 follow-up ([§7](#three-inner-steps)) cost \\$4.42 of the \\$7 set aside for it: \\$1.03 for a first attempt whose setup timed out, and \\$3.39 for the run. With Milestone 1 and two small runs that did no training, everything in this post cost \\$30.64 over 15.66 hours of rented GPU time, at each run's price from Lambda's API at launch ([`grpo-report.txt`](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-report.txt) has the ledger, run by run).
 
 So training did what the reward asked: the reward rose under RL and not under the shuffle, the model became more selective about calling with one tool, and it didn't take the two shortcuts I watched for. Learning slowed as the groups turned all right. Whether any of this holds on held-out tasks, carries over to BFCL, or beats SFT on the same prompts is the next section's question.
 
@@ -1470,6 +1401,74 @@ Why did discrimination fall? This experiment doesn't say. Seeing half as many di
 
 So for this recipe, this model and a fixed 128 replies a step, spending them on half as many prompts with twice as many replies each gained nothing on what the verdict reads, and cost a few points of discrimination on our one-tool test. That doesn't show smaller groups are better in general. It shows that more replies per prompt isn't automatically an improvement: how the groups are built matters, not only the reward.
 
+#### What three inner steps changed {#three-inner-steps}
+
+Stage 2 is the one change the rule picked. Afterwards, outside the rule and on one seed, I tried a different setting of the loop: K, the number of inner steps each batch of replies gets ([§1](#the-grpo-loop)). I reran RL seed 1 with **K = 3**, meaning three inner steps on each batch of 128 replies, and compared it against the main seed 1 run with **K = 1**.
+
+**Everything else was held constant.** The comparison script verified that K was the only configuration difference. Both runs also started with exactly the same batch of 128 replies, identical token for token.
+
+Because this comparison uses only one seed per setting, I treat the results as exploratory rather than evidence of a real effect. To put any observed differences in context, I compare them against the **seed-to-seed variability** in the three main RL runs (seeds 1 to 3), which used identical training settings. Since each starts from its own SFT seed ([§4](#seeds)), that variability covers the start as well as the RL seed. Specifically, I use their **spread**, the difference between the highest and lowest of the three on the same measure, as a reference for how much results can vary from seed to seed alone.
+
+All results below come from the [comparison output](https://github.com/bearbearyu1223/tinytools/blob/main/outputs/grpo-k3-compare.txt), generated by [`grpo-k3-compare`](https://github.com/bearbearyu1223/tinytools/blob/main/src/tinytools/k3compare.py).
+
+Here a **step** is an outer step ([the GRPO loop](#the-grpo-loop)): one batch of 128 sampled replies, then K inner steps on it. The K = 1 column is main RL seed 1 alone, so its numbers differ a little from [§6](#rl-against-the-start)'s means over three seeds: right on 95.2% of our call tasks here against 95.4% there, and BFCL's $$D$$ +73.3 against +73.5. The main numbers, side by side:
+
+<!-- TABLE CHECKED: r1d-k3 -->
+
+| Measure, RL seed 1 | K = 1 (the main run) | K = 3 |
+| --- | --- | --- |
+| Mean reward, steps 1 to 170 | 0.8705 | 0.9074 |
+| Mean reward, last 10 steps | 0.963 | 0.967 |
+| Reward at 56.7 minutes of training, when K = 1 finished (average of each run's 10 most recent steps) | 0.9625 (170 steps) | 0.9383 (115 steps) |
+| Run time, with loading and checkpoints | 57.8 min | 84.5 min |
+| KL to the start, last 50 steps | 4.132e-02 | 4.076e-02 |
+| Our call tasks: right | 95.2% | 96.2% |
+| Our no-fit tasks: declined | 97.5% | 99.5% |
+| BFCL: called where a call is needed | 77.0% | 73.1% |
+
+**K = 3 learned faster per step.** Across all 170 steps, its mean reward was 0.9074, against 0.8705 for K = 1. The difference, +0.0369, is larger than the main RL runs' spread on the same measure, 0.0125. With only three seeds that spread is itself a noisy estimate, so I read it as a rough guide.
+
+Most of the gain came early. In steps 31 to 40, K = 3's mean reward was 0.828 against 0.698 for K = 1. By the last 10 steps the two had nearly met, at 0.967 and 0.963. The extra updates helped K = 3 improve faster at first, but by the end its lead had almost gone.
+
+**Per minute of training, the lead disappeared.** Each K = 3 step does three updates instead of one, so it takes longer. To allow for that, I also compared the runs at the same training time, counted as the seconds spent generating replies and updating the model, summed.
+
+K = 1 finished all 170 steps at 56.7 minutes. By then K = 3 had finished only 115, and the mean reward of its last 10 steps was 0.9383, against 0.9625 for K = 1. The difference, −0.0242, is inside the seeds' spread at that point, 0.0773. So K = 3 learned more from each batch, but not more from each minute.
+
+![More GRPO updates improve learning per step, but not per minute. Two line charts of mean reward, K = 1 (main RL) in blue and K = 3 in orange, each step faint and each 10-step mean bold. Left: against the training step; right: against cumulative training minutes (generation + update). K = 1 (main RL): mean reward 0.651 in steps 1-10 to 0.963 in steps 161-170, 170 steps in 56.7 min; K = 3: mean reward 0.708 in steps 1-10 to 0.967 in steps 161-170, 170 steps in 83.3 min. Over the same steps K = 3 minus K = 1 is +0.0369 (main RL seeds 1-3 spread 0.0125). On the right, diamonds mark both runs at 56.7 min, when K = 1 finished: K = 1 0.9625 after 170 steps, K = 3 0.9383 after 115 steps (mean of each run's last 10 steps by then); the difference is -0.024, within the seed spread (0.077). One seed each.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/k-compare-light.png){: .light width="1000" height="573" }
+![More GRPO updates improve learning per step, but not per minute. Two line charts of mean reward, K = 1 (main RL) in blue and K = 3 in orange, each step faint and each 10-step mean bold. Left: against the training step; right: against cumulative training minutes (generation + update). K = 1 (main RL): mean reward 0.651 in steps 1-10 to 0.963 in steps 161-170, 170 steps in 56.7 min; K = 3: mean reward 0.708 in steps 1-10 to 0.967 in steps 161-170, 170 steps in 83.3 min. Over the same steps K = 3 minus K = 1 is +0.0369 (main RL seeds 1-3 spread 0.0125). On the right, diamonds mark both runs at 56.7 min, when K = 1 finished: K = 1 0.9625 after 170 steps, K = 3 0.9383 after 115 steps (mean of each run's last 10 steps by then); the difference is -0.024, within the seed spread (0.077). One seed each.](/assets/picture/2026-12-15-llm-architectures-rewarding-tool-calls/k-compare-dark.png){: .dark width="1000" height="573" }
+_Going from one update per batch (K = 1) to three (K = 3). Against training steps (left), K = 3 reaches a higher reward sooner. Against training minutes (right), its lead goes: at 56.7 minutes, where K = 1 has finished, the two marked points differ by less than the spread of the three main RL runs. Both panels show training reward, not held-out results, from one seed per setting._
+
+**The extra time went into the updates.** Each step still samples its 128 replies once, so generation took about the same time in both runs: 2,271 seconds at K = 3 and 2,274 at K = 1. The updates took 2,725 seconds at K = 3, against 1,126 at K = 1. With loading and checkpoints, the whole run took 84.5 minutes against 57.8.
+
+Sampling was about two thirds of a K = 1 step, but the two extra updates still cost enough time to cancel K = 3's lead per step.
+
+**With K = 3, the clip finally acts.** At the first inner step the ratio is exactly 1, on all 170 steps, so the clip has nothing to do. The second and third inner steps reuse the same replies after the model has already changed, so the ratio moves away from 1.
+
+The clip acted on at least one token in 133 of the 170 steps at the second inner step, and in 146 at the third. It touched few tokens, though. Only replies in mixed groups have a nonzero advantage, and their tokens were 17.8% of all reply tokens. Of those, the clipped share was between 0.3% and 1.5% in each 10-step window.
+
+Some ratios moved far outside 0.8 to 1.2, up to 11.0179 at the third inner step in steps 141 to 150. But that range counts every reply token, including those with advantage 0. The clipped part of the objective multiplies the ratio by the advantage, so for those tokens it's 0 whatever the ratio, and the clip can't change what they contribute. The KL term, weighted 0.04, still acts on them. So a ratio past 1.2 doesn't mean the clip changed the loss.
+
+**Drift and reward shortcuts showed little change.** Over the last 50 steps, the KL to the start, recomputed in 32-bit floats as in [§5](#what-training-looked-like), was 4.076e-02 at K = 3 and 4.132e-02 at K = 1. I also checked the two reward shortcuts [§5](#what-training-looked-like) watches for:
+
+- **Very short declines.** Rewarded declines under 5 tokens were 3 of 5,940 at K = 3, against 1 of 5,683 at K = 1, too few to compare.
+- **Bare-JSON calls.** A model can write a call as plain JSON without its tags, which the strict reward pays as a decline ([§4](#the-reward-and-the-controls)). This showed up in one 10-step window of K = 3's training log, 1% of the rewarded declines in steps 81 to 90 ([the run's printout](https://github.com/bearbearyu1223/tinytools/blob/main/runs/2026-12-13-post10-k3-seed1/outputs/grpo-train-A-rl-k3-seed1.txt)).
+
+<mark class="hl hl-takeaway" id="hl-a5bf22" markdown="span">Neither gives clear evidence that K = 3 moved the model further from the start or encouraged shortcuts.</mark>
+
+**On the held-out tests, small differences in both directions.** I scored both models greedy on the same test items and paired the results by task, with 95% intervals from resampling the items 10,000 times, as in [§4](#seeds). On our tasks, K = 3 did slightly better:
+
+- **Right on our call tasks**: 96.2% against 95.2% for K = 1, a difference of +1.0 points [+0.2, +1.9].
+- **Declined on our no-fit tasks**: 99.5% against 97.5%, +2.0 [+0.5, +4.0].
+- **$$D_R$$ on the one-tool test**, discrimination on the reading subset, barely moved: +0.9 [−1.0, +3.1].
+
+On BFCL the direction reversed. K = 3 called on 73.1% of the one-function items that need a call, against 77.0% for K = 1, and its discrimination fell 3.4 points, from +73.3 to +69.9 [−5.5, −1.3].
+
+These intervals only cover which test items were drawn, not the randomness of training. With one seed for each K, they can't say whether a gap would hold up across independent training runs. [§4](#seeds)'s rule needs three seeds agreeing, so none of these counts as a finding.
+
+**What does this mean for K = 1?** In this experiment, K = 3 raised the training reward faster per step, but not per minute. Its held-out results were mixed, slightly better on our tasks and slightly worse on BFCL, and one seed can't establish a reliable difference.
+
+<mark class="hl hl-try" id="hl-3d8117" markdown="span">For this setup, K = 1 remains a reasonable default. It avoids the extra update time, and it keeps every ratio at 1, so the clip never acts. That doesn't make K = 1 the best choice. This was one seed per setting, and I haven't tried other values of K. The evidence just doesn't show a clear benefit from going to K = 3.</mark><label class="hl-mark hl-try" for="hl-3d8117-n" title="Note"></label><input type="checkbox" class="hl-tog" id="hl-3d8117-n"><span class="hl-note hl-try" markdown="span">It will be interesting to expand this experiment with more different values of K</span>
+
 ---
 
 ### 8. What I learned: when should we use SFT or RL? {#sft-rl-or-both}
@@ -1555,9 +1554,11 @@ Everything needed to rerun the experiment is in [`tinytools`](https://github.com
 | `runs/2026-12-13-post10-k3-seed1/outputs/grpo-*.txt` | `scripts/lambda.sh run post10-k3-seed1` | A100, 1.70 h |
 | `outputs/grpo-k3-compare.txt` | `uv run tinytools grpo-k3-compare` | Mac, from the saved replies |
 
+**Before you rerun the A100 part.** The [tinytools README](https://github.com/bearbearyu1223/tinytools#post-10-rewarding-tool-calls-with-grpo) lists the rerun step by step ("Rerunning post 10 on Lambda, in order"); these are the parts you can't skip. Clone with Git LFS, as in [Setup](#setup): start A's adapters are LFS files, and a plain clone gets placeholder files the start refuses to load. The runner needs a Lambda account and its keys in `lambda.env`, as [`docs/lambda-playbook.md`](https://github.com/bearbearyu1223/tinytools/blob/main/docs/lambda-playbook.md) describes, and launches nothing until you approve its cost estimate. Two things in the repo belong to my runs and have to be set aside first: `runs/ledger.csv`, the spend record each experiment's cost cap is charged against, so a rerun under the same name is refused, and the links in `outputs/grpo/` that point `grpo-report` at my run folders. After each seed experiment, link its runs there instead. And the runner copies only committed files to the machine, so commit `outputs/grpo/stage2-design.txt`, which `grpo-report` writes, before launching stage 2.
+
 **What was fixed, and when.** The training settings, the scoring rules, the thresholds and the rule that picked stage 2's change were fixed at tinytools commit [`2340019`](https://github.com/bearbearyu1223/tinytools/commit/2340019), before any seed ran. Seed 1 ran from `12b61cd`, which adds only a line to the run record, seed 2 from `64ef1d7` and seed 3 from `55b2cbb`, the commits that add the previous seed's results. Between `2340019` and `55b2cbb`, the other commits add post 9's review tools and the figure code; none changes the training, the scoring or the experiment files. Seed 1's first launch was refused for lack of capacity, so its run folder is `2026-11-25-post10-seed1-2`, the second try.
 
-**The experiment files.** Milestone 1 is the commands in [`tinytools/experiments/milestone1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone1.toml), run at tinytools commit `74d9050`. Its capture is in [`tinytools/runs/2026-11-25-milestone1/outputs`](https://github.com/bearbearyu1223/tinytools/tree/main/runs/2026-11-25-milestone1/outputs), where one fixed note line was reworded by hand after the run, and no measurement changed. Each seed experiment is the commands in its own file, [`post10-seed1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed1.toml) (and [`seed2`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed2.toml), [`seed3`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed3.toml)): score the start on the held-out sets and its train-sample groups, train RL, train SFT on the same prompts, score both, train the shuffle control and score it, and last, recompute the RL run's KL to the start in 32-bit floats for [§7](#one-change)'s rule. No command passes a training setting, so every run uses `grpo.MAIN`, the settings in [§1](#the-loop-on-tool-calls)'s table, at the commit the experiment runs from. Stage 2's runs are [`post10-stage2-seed1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-stage2-seed1.toml) (and [`seed2`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-stage2-seed2.toml), [`seed3`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-stage2-seed3.toml)): train RL with the one change, which each run reads from `outputs/grpo/stage2-design.txt`, the file [§7](#one-change)'s rule wrote, and score it on the held-out sets. Seed 1 ran from `553599d`, the commit that adds the main result and that file, seed 2 from `8f78546` and seed 3 from `64ab6b9`, the commits that add the previous stage 2 seed's results. The K = 3 follow-up ([§1](#three-inner-steps)) is [`post10-k3-seed1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-k3-seed1.toml): train RL seed 1 with three inner steps and nothing else changed, score it, and recompute its KL. It ran from `58a1b60`; a first attempt from `04150f1` stopped when copying the code to the machine timed out, before any training.
+**The experiment files.** Milestone 1 is the commands in [`tinytools/experiments/milestone1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/milestone1.toml), run at tinytools commit `74d9050`. Its capture is in [`tinytools/runs/2026-11-25-milestone1/outputs`](https://github.com/bearbearyu1223/tinytools/tree/main/runs/2026-11-25-milestone1/outputs), where one fixed note line was reworded by hand after the run, and no measurement changed. Each seed experiment is the commands in its own file, [`post10-seed1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed1.toml) (and [`seed2`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed2.toml), [`seed3`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-seed3.toml)): score the start on the held-out sets and its train-sample groups, train RL, train SFT on the same prompts, score both, train the shuffle control and score it, and last, recompute the RL run's KL to the start in 32-bit floats for [§7](#one-change)'s rule. No command passes a training setting, so every run uses `grpo.MAIN`, the settings in [§1](#the-loop-on-tool-calls)'s table, at the commit the experiment runs from. Stage 2's runs are [`post10-stage2-seed1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-stage2-seed1.toml) (and [`seed2`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-stage2-seed2.toml), [`seed3`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-stage2-seed3.toml)): train RL with the one change, which each run reads from `outputs/grpo/stage2-design.txt`, the file [§7](#one-change)'s rule wrote, and score it on the held-out sets. Seed 1 ran from `553599d`, the commit that adds the main result and that file, seed 2 from `8f78546` and seed 3 from `64ab6b9`, the commits that add the previous stage 2 seed's results. The K = 3 follow-up ([§7](#three-inner-steps)) is [`post10-k3-seed1.toml`](https://github.com/bearbearyu1223/tinytools/blob/main/experiments/post10-k3-seed1.toml): train RL seed 1 with three inner steps and nothing else changed, score it, and recompute its KL. It ran from `58a1b60`; a first attempt from `04150f1` stopped when copying the code to the machine timed out, before any training.
 
 **The model and the hardware.** The model is [Qwen2.5-1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B) at revision `8faed761d45a`, read with Qwen2.5-1.5B-Instruct's tokenizer at `989aa7980e4c`, and each start's adapter is checked against post 9's `checkpoints.json` before it's used ([§4](#the-arms)). Each run that trained or scored used one A100 40 GB from Lambda at \\$1.99 an hour, the price their API gave at launch (the kill test, which trained nothing, ran on an A10 at \\$1.29), and everything cost \\$30.64 over 15.66 hours ([§5](#time-and-cost)). Every capture's header names the GPU and the PyTorch build, and each run's `run.json` lists the other library versions.
 
@@ -1617,7 +1618,7 @@ The terms this post leans on; anything not listed is defined where it first appe
 | group, $$G$$ | the replies sampled for one prompt, compared with each other | 8; 16 in stage 2 |
 | mixed group | a group with some right and some wrong replies | the only kind the reward learns from |
 | advantage $$\hat A_i$$ | a reply's reward minus its group's mean, over the group's spread | §1 |
-| probability ratio | a token's probability under the model being trained over its probability under the model that sampled the reply | 1 in the main runs, §5; moves away from 1 at the K = 3 follow-up's later inner steps, §1 |
+| probability ratio | a token's probability under the model being trained over its probability under the model that sampled the reply | 1 in the main runs, §5; moves away from 1 at the K = 3 follow-up's later inner steps, §7 |
 | clip | PPO's cap: no further push on a token once its ratio has moved more than 0.2 from 1 in the pushed direction | never acts in the main runs; acts in the K = 3 follow-up |
 | inner steps | gradient steps on one batch of sampled replies before sampling again | 1; 3 in the K = 3 follow-up |
 | LoRA rank, alpha | the inner width of the adapter's two small matrices; alpha scales its update by alpha / rank | 16, 32 |
