@@ -12,7 +12,7 @@ description: >-
   far faster, and on BFCL neither comes out ahead.
 math: true
 pin: false
-published: false
+published: true
 ---
 
 {% include hl-legend.html %}
