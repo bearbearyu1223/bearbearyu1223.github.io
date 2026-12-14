@@ -1,6 +1,6 @@
 ---
 title: "LLM Architecture Refresh [10]: Rewarding Tool Calls"
-date: 2026-12-15 09:00:00 -0800
+date: 2026-12-13 09:00:00 -0800
 categories: [LLM Architecture Refresh, Tool Use]
 tags: [tool-calling, function-calling, reinforcement-learning, grpo, sft, bfcl, lora, qwen, pytorch]
 description: >-
